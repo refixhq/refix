@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.6](https://github.com/refixhq/refix/compare/refix-v0.3.5...refix-v0.3.6) - 2026-12-01
+
+### Other
+
+- measure writing in the benchmarks ([#218](https://github.com/refixhq/refix/pull/218))
+
 ## [0.3.5](https://github.com/refixhq/refix/compare/refix-v0.3.4...refix-v0.3.5) - 2026-11-28
 
 ### Other
