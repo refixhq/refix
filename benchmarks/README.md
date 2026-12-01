@@ -1,7 +1,8 @@
 # Benchmarks
 
-ReFIX against the Python FIX libraries [simplefix](https://pypi.org/project/simplefix/) and
-[QuickFIX](https://pypi.org/project/quickfix/), on reading messages.
+ReFIX against [simplefix](https://pypi.org/project/simplefix/) and the Python bindings of
+[QuickFIX](https://pypi.org/project/quickfix/), on reading and writing messages. All three are called from
+Python, so these are not numbers for QuickFIX in C++.
 
 ## Running
 
@@ -19,37 +20,39 @@ just pycompare
 
 ## Results
 
-Measured on two machines:
-
-- A MacBook Pro with an Apple M3 Max, running macOS 26.3 and Python 3.12.13.
-- An AWS c7a.xlarge with an AMD EPYC 9R14, running Ubuntu 26.04 and Python 3.12.16.
+Measured on a MacBook Pro with an Apple M3 Max, running macOS 26.3 and Python 3.12.13.
 
 | Library   | Version |
 |-----------|---------|
-| refix     | 0.7.1   |
+| refix     | 0.13.1  |
 | simplefix | 1.0.17  |
 | quickfix  | 1.16.0  |
 
-### Read one message
-
-Parse a 30-field ExecutionReport and read ClOrdID, OrderQty, Price and TransactTime. Raw
-values are returned as the library stores them. Typed values are a `str`, an `int`, a
-`Decimal` and a `datetime`.
+The message is a 30-field ExecutionReport. Raw values are handled as the library stores them. Typed
+values are a `str`, an `int`, a `Decimal`, a `date` and a `datetime`.
 
 Median in microseconds, with the ratio to ReFIX.
 
-Apple M3 Max:
+### Read one message
+
+Parse the message and read ClOrdID, OrderQty, Price and TransactTime.
 
 |           | Raw values  | Typed values |
 |-----------|-------------|--------------|
 | ReFIX     | 0.50        | 0.88         |
-| QuickFIX  | 3.37 (6.8x) | 6.54 (7.5x)  |
-| simplefix | 40.50 (81x) | 44.04 (50x)  |
+| QuickFIX  | 3.46 (6.9x) | 6.67 (7.6x)  |
+| simplefix | 41.46 (83x) | 44.92 (51x)  |
 
-AMD EPYC 9R14:
+### Write one message
 
-|           | Raw values  | Typed values |
-|-----------|-------------|--------------|
-| ReFIX     | 0.73        | 1.35         |
-| QuickFIX  | 5.86 (8.0x) | 10.98 (8.1x) |
-| simplefix | 64.94 (89x) | 70.56 (52x)  |
+Write the 4 header fields and 22 body fields, and frame them with BodyLength and CheckSum.
+
+|           | Raw values   | Typed values |
+|-----------|--------------|--------------|
+| ReFIX     | 1.83         | 2.29         |
+| simplefix | 14.21 (7.7x) | 20.88 (9.1x) |
+| QuickFIX  | 20.79 (11x)  | 25.88 (11x)  |
+
+> [!WARNING]
+> The QuickFIX row is not a fair comparison. QuickFIX writes the header fields in its own order and the body
+> fields by tag number. ReFIX and simplefix write them in the order given.
