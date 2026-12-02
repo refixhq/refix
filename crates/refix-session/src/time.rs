@@ -1,5 +1,16 @@
+use refix_message::UtcTimestamp;
 use std::ops::Add;
 use std::time::Duration;
+
+/// The time of a call into the session, read from both clocks.
+///
+/// Deadlines are counted on the monotonic clock.
+/// The UTC time goes into the messages the session writes.
+#[derive(Clone, Copy, Debug)]
+pub struct Now {
+    pub monotonic: MonotonicTime,
+    pub utc: UtcTimestamp,
+}
 
 /// A reading of a clock that never goes backwards.
 ///
@@ -11,6 +22,9 @@ pub struct MonotonicTime {
 }
 
 impl MonotonicTime {
+    /// The last reading the clock has.
+    pub(crate) const LAST: Self = Self { nanos: u64::MAX };
+
     /// The reading `nanos` nanoseconds after the clock started.
     pub const fn from_nanos(nanos: u64) -> Self {
         Self { nanos }
