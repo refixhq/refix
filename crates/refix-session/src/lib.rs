@@ -2,6 +2,7 @@
 
 mod config;
 mod effect;
+mod messages;
 mod tags;
 mod time;
 
