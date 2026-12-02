@@ -1,0 +1,103 @@
+use crate::tags;
+use refix_message::{FieldWriter, TimePrecision, WriteError};
+use std::time::Duration;
+
+/// What a session knows about itself and its counterparty.
+///
+/// BeginString and the two CompIDs are given to [`SessionConfig::new`].
+/// Every other setting has a default and a method that changes it.
+#[derive(Clone, Debug)]
+pub struct SessionConfig {
+    pub(crate) begin_string: String,
+    pub(crate) sender_comp_id: String,
+    pub(crate) target_comp_id: String,
+    pub(crate) heartbeat_seconds: u32,
+    pub(crate) logon_timeout: Duration,
+    pub(crate) sending_time_precision: TimePrecision,
+}
+
+impl SessionConfig {
+    /// The settings of a session between this side, `sender_comp_id`, and `target_comp_id`.
+    ///
+    /// It is an error for a value to be empty or to hold the field separator.
+    pub fn new(
+        begin_string: &str,
+        sender_comp_id: &str,
+        target_comp_id: &str,
+    ) -> Result<Self, WriteError> {
+        // Writing a value is how refix-message checks it.
+        let mut checked = FieldWriter::new();
+        checked.write_str(tags::BEGIN_STRING, begin_string)?;
+        checked.write_str(tags::SENDER_COMP_ID, sender_comp_id)?;
+        checked.write_str(tags::TARGET_COMP_ID, target_comp_id)?;
+        Ok(Self {
+            begin_string: begin_string.to_owned(),
+            sender_comp_id: sender_comp_id.to_owned(),
+            target_comp_id: target_comp_id.to_owned(),
+            heartbeat_seconds: 30,
+            logon_timeout: Duration::from_secs(10),
+            sending_time_precision: TimePrecision::MILLIS,
+        })
+    }
+
+    /// The seconds between heartbeats that the logon asks for.
+    ///
+    /// The default is 30.
+    pub fn with_heartbeat_seconds(self, seconds: u32) -> Self {
+        Self {
+            heartbeat_seconds: seconds,
+            ..self
+        }
+    }
+
+    /// How long the counterparty has to answer a logon.
+    ///
+    /// The default is 10 seconds.
+    pub fn with_logon_timeout(self, timeout: Duration) -> Self {
+        Self {
+            logon_timeout: timeout,
+            ..self
+        }
+    }
+
+    /// The precision SendingTime (52) is written to.
+    ///
+    /// The default is milliseconds.
+    pub fn with_sending_time_precision(self, precision: TimePrecision) -> Self {
+        Self {
+            sending_time_precision: precision,
+            ..self
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn refuses_a_value_that_cannot_be_written() {
+        let empty = SessionConfig::new("FIX.4.4", "", "VENUE").unwrap_err();
+        let separator = SessionConfig::new("FIX.4.4", "BUY", "VEN\x01UE").unwrap_err();
+        let begin_string = SessionConfig::new("", "BUY", "VENUE").unwrap_err();
+
+        assert_eq!(
+            empty,
+            WriteError::EmptyValue {
+                tag: tags::SENDER_COMP_ID
+            }
+        );
+        assert_eq!(
+            separator,
+            WriteError::SeparatorInValue {
+                tag: tags::TARGET_COMP_ID
+            }
+        );
+        assert_eq!(
+            begin_string,
+            WriteError::EmptyValue {
+                tag: tags::BEGIN_STRING
+            }
+        );
+    }
+}
