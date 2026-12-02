@@ -10,6 +10,7 @@ default-members = [
     "crates/refix-codegen",
     "crates/refix-dictionary",
     "crates/refix-message",
+    "crates/refix-session",
 ]
 resolver = "3"
 

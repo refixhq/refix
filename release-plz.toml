@@ -11,6 +11,11 @@ git_tag_name = "python-v{{ version }}"
 features_always_increment_minor = true
 
 [[package]]
+# Not released until it can run a session.
+name = "refix-session"
+release = false
+
+[[package]]
 # The generated module is gitignored, so cargo sees it as uncommitted.
 name = "refix-fix42"
 publish_allow_dirty = true
