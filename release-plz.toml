@@ -16,6 +16,11 @@ name = "refix-session"
 release = false
 
 [[package]]
+# Not released until refix-session is.
+name = "refix-driver-threaded"
+release = false
+
+[[package]]
 # The generated module is gitignored, so cargo sees it as uncommitted.
 name = "refix-fix42"
 publish_allow_dirty = true

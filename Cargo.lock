@@ -715,6 +715,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "refix-driver-threaded"
+version = "0.0.0"
+dependencies = [
+ "refix-message",
+ "refix-session",
+]
+
+[[package]]
 name = "refix-engine"
 version = "0.13.1"
 dependencies = [

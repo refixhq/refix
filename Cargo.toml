@@ -9,6 +9,7 @@ default-members = [
     "crates/refix-cli",
     "crates/refix-codegen",
     "crates/refix-dictionary",
+    "crates/refix-driver-threaded",
     "crates/refix-message",
     "crates/refix-session",
 ]
