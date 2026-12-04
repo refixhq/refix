@@ -10,9 +10,11 @@ pub enum Effect {
     Journal { sequence: u64, bytes: Bytes },
     /// Write these bytes to the connection.
     Transmit(Bytes),
-    /// Close the connection.
+    /// Open a connection to the counterparty.
     ///
-    /// The session has ended and has no more effects.
+    /// The driver tells the session whether it opened.
+    Connect,
+    /// Close the connection.
     Disconnect,
 }
 

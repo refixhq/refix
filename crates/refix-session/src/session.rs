@@ -49,4 +49,14 @@ impl Session {
     pub fn handle_deadline(&mut self, now: Now) -> Effects {
         todo!()
     }
+
+    /// Handles the connection being opened.
+    pub fn handle_connected(&mut self, now: Now) -> Effects {
+        todo!()
+    }
+
+    /// Handles a failure to open the connection.
+    pub fn handle_connect_failed(&mut self, now: Now) -> Effects {
+        todo!()
+    }
 }
