@@ -1,11 +1,12 @@
 #![doc = include_str!("../README.md")]
 
+use refix_message::stream::Outcome;
 use refix_message::{Dialect, MessageStream, TimePrecision, UtcTimestamp};
 use refix_session::{Effect, Effects, MonotonicTime, Now, Session, SessionConfig};
-use std::io::Write;
+use std::io::{Read, Write};
 use std::net::{Shutdown, TcpStream, ToSocketAddrs};
-use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::{io, thread};
 
 /// Runs a session that connects to `address`.
 pub fn run(address: impl ToSocketAddrs, config: SessionConfig) -> ! {
@@ -32,13 +33,31 @@ struct Driver<A> {
 }
 
 impl<A: ToSocketAddrs> Driver<A> {
-    /// Waits for the session's deadline, and tells the session it has come.
+    /// Waits for the next thing to tell the session and tells it.
     fn wait(&mut self) -> Effects {
-        let now = self.clock.now();
-        let deadline = self.session.deadline();
-        let wait = deadline.nanos().saturating_sub(now.monotonic.nanos());
-        thread::sleep(Duration::from_nanos(wait));
-        self.session.handle_deadline(self.clock.now())
+        loop {
+            let now = self.clock.now();
+            let wait = until(self.session.deadline(), now);
+            if wait.is_zero() {
+                return self.session.handle_deadline(now);
+            }
+
+            let Some(transport) = &mut self.transport else {
+                thread::sleep(wait);
+                continue;
+            };
+            match transport.stream.next_message() {
+                Outcome::Message(message) => return self.session.handle_message(message, now),
+                Outcome::Garbled { .. } => return self.session.handle_garbled(),
+                Outcome::Incomplete => {}
+            }
+            match transport.read(wait) {
+                Ok(0) => return self.disconnected(),
+                Ok(_) => {}
+                Err(error) if is_timeout(&error) => {}
+                Err(_) => return self.disconnected(),
+            }
+        }
     }
 
     fn carry_out(&mut self, effects: Effects) {
@@ -57,7 +76,8 @@ impl<A: ToSocketAddrs> Driver<A> {
         if let Some(transport) = &mut self.transport
             && transport.socket.write_all(bytes).is_err()
         {
-            self.transport = None;
+            let effects = self.disconnected();
+            self.carry_out(effects);
         }
     }
 
@@ -80,12 +100,45 @@ impl<A: ToSocketAddrs> Driver<A> {
             let _ = transport.socket.shutdown(Shutdown::Both);
         }
     }
+
+    /// Drops a connection that was lost, and tells the session.
+    fn disconnected(&mut self) -> Effects {
+        self.transport = None;
+        self.session.handle_disconnected(self.clock.now())
+    }
 }
 
 /// An open connection and the stream that frames what arrives on it.
 struct Transport {
     socket: TcpStream,
     stream: MessageStream,
+}
+
+impl Transport {
+    /// Reads what has arrived into the stream, waiting no longer than `wait`.
+    fn read(&mut self, wait: Duration) -> io::Result<usize> {
+        let mut buffer = [0; 4096];
+        self.socket.set_read_timeout(Some(wait))?;
+        let read = self.socket.read(&mut buffer)?;
+        self.stream.feed(&buffer[..read]);
+
+        Ok(read)
+    }
+}
+
+fn is_timeout(error: &io::Error) -> bool {
+    matches!(
+        error.kind(),
+        io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+    )
+}
+
+/// How long to wait for `deadline`.
+///
+/// Returns zero when the `deadline` has been reached.
+fn until(deadline: MonotonicTime, now: Now) -> Duration {
+    let nanos = deadline.nanos().saturating_sub(now.monotonic.nanos());
+    Duration::from_nanos(nanos)
 }
 
 struct Clock {
