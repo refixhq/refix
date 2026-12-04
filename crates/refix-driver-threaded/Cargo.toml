@@ -1,0 +1,18 @@
+[package]
+name = "refix-driver-threaded"
+description = "Threaded driver for ReFIX sessions"
+version = "0.0.0"
+publish = false
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+readme = "README.md"
+homepage.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+refix-message = { workspace = true }
+refix-session = { path = "../refix-session" }

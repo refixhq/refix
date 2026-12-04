@@ -1,0 +1,165 @@
+use crate::messages::Logon;
+use crate::{Effect, Effects, MonotonicTime, Now, SessionConfig, tags};
+use refix_message::{FieldWriter, RawMessage, WriteError, frame};
+
+/// One connection of a FIX session, from logon to logout.
+///
+/// A driver calls [`Connection::handle_deadline`] when [`Connection::deadline`] is reached, and
+/// carries out the effects it returns.
+#[derive(Debug)]
+pub struct Connection {
+    config: SessionConfig,
+    next_outbound: u64,
+    phase: Phase,
+}
+
+#[derive(Debug)]
+enum Phase {
+    LoggingOn {
+        logon_sent: bool,
+        deadline: MonotonicTime,
+    },
+    Ended,
+}
+
+impl Connection {
+    /// Initiate a connection that this side opened.
+    ///
+    /// Its logon is due immediately, so its first deadline is `now`.
+    pub fn initiate(config: SessionConfig, now: Now) -> Self {
+        Self {
+            config,
+            next_outbound: 1,
+            phase: Phase::LoggingOn {
+                logon_sent: false,
+                deadline: now.monotonic,
+            },
+        }
+    }
+
+    /// When the next call to [`Connection::handle_deadline`] is due.
+    pub fn deadline(&self) -> MonotonicTime {
+        match self.phase {
+            Phase::LoggingOn { deadline, .. } => deadline,
+            Phase::Ended => MonotonicTime::LAST,
+        }
+    }
+
+    /// Does what is due at `now`.
+    pub fn handle_deadline(&mut self, now: Now) -> Effects {
+        let mut effects = Effects::new();
+        match self.phase {
+            Phase::LoggingOn { deadline, .. } if now.monotonic < deadline => {}
+            Phase::LoggingOn {
+                logon_sent: false, ..
+            } => {
+                let logon = Logon {
+                    heartbeat_seconds: self.config.heartbeat_seconds,
+                };
+                self.send(Logon::MSG_TYPE, &logon.body(), now, &mut effects);
+                self.phase = Phase::LoggingOn {
+                    logon_sent: true,
+                    deadline: now.monotonic + self.config.logon_timeout,
+                };
+            }
+            Phase::LoggingOn {
+                logon_sent: true, ..
+            } => {
+                effects.push(Effect::Disconnect);
+                self.phase = Phase::Ended;
+            }
+            Phase::Ended => {}
+        }
+
+        effects
+    }
+
+    /// Whether this connection is over.
+    pub fn has_ended(&self) -> bool {
+        matches!(self.phase, Phase::Ended)
+    }
+
+    fn send(&mut self, msg_type: &str, body: &RawMessage, now: Now, effects: &mut Effects) {
+        let sequence = self.next_outbound;
+        let message = self
+            .framed(msg_type, body, sequence, now)
+            .expect("the configuration was checked and the session writes no framing field");
+        let bytes = message.bytes().clone();
+        effects.push(Effect::Journal {
+            sequence,
+            bytes: bytes.clone(),
+        });
+        effects.push(Effect::Transmit(bytes));
+        self.next_outbound += 1;
+    }
+
+    fn framed(
+        &self,
+        msg_type: &str,
+        body: &RawMessage,
+        sequence: u64,
+        now: Now,
+    ) -> Result<RawMessage, WriteError> {
+        let sending_time = now.utc.with_precision(self.config.sending_time_precision);
+        let mut header = FieldWriter::new();
+        header.write_str(tags::SENDER_COMP_ID, &self.config.sender_comp_id)?;
+        header.write_str(tags::TARGET_COMP_ID, &self.config.target_comp_id)?;
+        header.write_int(tags::MSG_SEQ_NUM, sequence as i64);
+        header.write_utc_timestamp(tags::SENDING_TIME, sending_time);
+        frame(&self.config.begin_string, msg_type, &header.finish(), body)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_utils::{at, config};
+
+    #[test]
+    fn sends_a_logon_when_first_due() {
+        let mut connection = Connection::initiate(config(), at(0));
+
+        let effects: Vec<Effect> = connection.handle_deadline(at(0)).into_iter().collect();
+
+        let [
+            Effect::Journal { sequence: 1, bytes },
+            Effect::Transmit(sent),
+        ] = &effects[..]
+        else {
+            panic!("{effects:?}");
+        };
+        assert_eq!(
+            String::from_utf8_lossy(sent).replace('\x01', "|"),
+            "8=FIX.4.4|9=63|35=A|49=BUY|56=VENUE|34=1|52=20261202-09:30:00.250|98=0|108=30|10=100|"
+        );
+        assert_eq!(bytes, sent);
+        assert_eq!(connection.deadline(), at(10).monotonic);
+    }
+
+    #[test]
+    fn has_no_effects_before_the_deadline() {
+        let mut connection = Connection::initiate(config(), at(0));
+        let _ = connection.handle_deadline(at(0));
+
+        assert!(
+            connection
+                .handle_deadline(at(9))
+                .into_iter()
+                .next()
+                .is_none()
+        );
+        assert_eq!(connection.deadline(), at(10).monotonic);
+    }
+
+    #[test]
+    fn ends_when_the_logon_is_not_answered_in_time() {
+        let mut connection = Connection::initiate(config(), at(0));
+        let _ = connection.handle_deadline(at(0));
+
+        let effects: Vec<Effect> = connection.handle_deadline(at(10)).into_iter().collect();
+
+        assert!(matches!(effects[..], [Effect::Disconnect]));
+        assert!(connection.has_ended());
+        assert_eq!(connection.deadline(), MonotonicTime::LAST);
+    }
+}

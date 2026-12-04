@@ -12,3 +12,7 @@ homepage.workspace = true
 repository.workspace = true
 keywords.workspace = true
 categories.workspace = true
+
+[dependencies]
+bytes = { workspace = true }
+refix-message = { workspace = true }
