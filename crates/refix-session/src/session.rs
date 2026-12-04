@@ -1,5 +1,6 @@
 use crate::connection::Connection;
 use crate::{Effect, Effects, MonotonicTime, Now, SessionConfig};
+use refix_message::RawMessage;
 
 /// A FIX session.
 ///
@@ -83,6 +84,21 @@ impl Session {
     pub fn handle_connect_failed(&mut self, now: Now) -> Effects {
         self.reconnect_later(now);
         Effects::new()
+    }
+
+    /// Handles the connection being lost.
+    pub fn handle_disconnected(&mut self, now: Now) -> Effects {
+        todo!()
+    }
+
+    /// Handles a message from the counterparty.
+    pub fn handle_message(&mut self, message: RawMessage, now: Now) -> Effects {
+        todo!()
+    }
+
+    /// Handles bytes from the connection that don't form a valid message.
+    pub fn handle_garbled(&mut self) -> Effects {
+        todo!()
     }
 
     fn reconnect_later(&mut self, now: Now) {
