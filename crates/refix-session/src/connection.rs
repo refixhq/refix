@@ -109,3 +109,57 @@ impl Connection {
         frame(&self.config.begin_string, msg_type, &header.finish(), body)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_utils::{at, config};
+
+    #[test]
+    fn sends_a_logon_when_first_due() {
+        let mut connection = Connection::initiate(config(), at(0));
+
+        let effects: Vec<Effect> = connection.handle_deadline(at(0)).into_iter().collect();
+
+        let [
+            Effect::Journal { sequence: 1, bytes },
+            Effect::Transmit(sent),
+        ] = &effects[..]
+        else {
+            panic!("{effects:?}");
+        };
+        assert_eq!(
+            String::from_utf8_lossy(sent).replace('\x01', "|"),
+            "8=FIX.4.4|9=63|35=A|49=BUY|56=VENUE|34=1|52=20261202-09:30:00.250|98=0|108=30|10=100|"
+        );
+        assert_eq!(bytes, sent);
+        assert_eq!(connection.deadline(), at(10).monotonic);
+    }
+
+    #[test]
+    fn has_no_effects_before_the_deadline() {
+        let mut connection = Connection::initiate(config(), at(0));
+        let _ = connection.handle_deadline(at(0));
+
+        assert!(
+            connection
+                .handle_deadline(at(9))
+                .into_iter()
+                .next()
+                .is_none()
+        );
+        assert_eq!(connection.deadline(), at(10).monotonic);
+    }
+
+    #[test]
+    fn ends_when_the_logon_is_not_answered_in_time() {
+        let mut connection = Connection::initiate(config(), at(0));
+        let _ = connection.handle_deadline(at(0));
+
+        let effects: Vec<Effect> = connection.handle_deadline(at(10)).into_iter().collect();
+
+        assert!(matches!(effects[..], [Effect::Disconnect]));
+        assert!(connection.has_ended());
+        assert_eq!(connection.deadline(), MonotonicTime::LAST);
+    }
+}

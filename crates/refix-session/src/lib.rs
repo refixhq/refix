@@ -6,6 +6,8 @@ mod effect;
 mod messages;
 mod session;
 mod tags;
+#[cfg(test)]
+mod test_utils;
 mod time;
 
 pub use config::SessionConfig;

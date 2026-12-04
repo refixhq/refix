@@ -91,3 +91,76 @@ impl Session {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_utils::{at, config};
+
+    #[test]
+    fn connects_as_soon_as_it_is_created() {
+        let mut session = Session::initiator(config(), at(0));
+
+        assert_eq!(session.deadline(), at(0).monotonic);
+        assert!(matches!(
+            effects(session.handle_deadline(at(0)))[..],
+            [Effect::Connect]
+        ));
+        assert_eq!(session.deadline(), MonotonicTime::LAST);
+    }
+
+    #[test]
+    fn sends_a_logon_once_connected() {
+        let mut session = connecting();
+
+        assert!(effects(session.handle_connected(at(1))).is_empty());
+
+        assert_eq!(session.deadline(), at(1).monotonic);
+        assert!(matches!(
+            effects(session.handle_deadline(at(1)))[..],
+            [Effect::Journal { sequence: 1, .. }, Effect::Transmit(_)]
+        ));
+    }
+
+    #[test]
+    fn connects_again_after_a_failed_connect() {
+        let mut session = connecting();
+
+        assert!(effects(session.handle_connect_failed(at(1))).is_empty());
+
+        assert_eq!(session.deadline(), at(31).monotonic);
+        assert!(effects(session.handle_deadline(at(30))).is_empty());
+        assert!(matches!(
+            effects(session.handle_deadline(at(31)))[..],
+            [Effect::Connect]
+        ));
+    }
+
+    #[test]
+    fn connects_again_after_its_connection_ends() {
+        let mut session = connecting();
+        let _ = session.handle_connected(at(1));
+        let _ = session.handle_deadline(at(1));
+
+        assert!(matches!(
+            effects(session.handle_deadline(at(11)))[..],
+            [Effect::Disconnect]
+        ));
+
+        assert_eq!(session.deadline(), at(41).monotonic);
+        assert!(matches!(
+            effects(session.handle_deadline(at(41)))[..],
+            [Effect::Connect]
+        ));
+    }
+
+    fn connecting() -> Session {
+        let mut session = Session::initiator(config(), at(0));
+        let _ = session.handle_deadline(at(0));
+        session
+    }
+
+    fn effects(effects: Effects) -> Vec<Effect> {
+        effects.into_iter().collect()
+    }
+}
