@@ -1,9 +1,11 @@
 #![doc = include_str!("../README.md")]
 
 use refix_message::{TimePrecision, UtcTimestamp};
-use refix_session::{Effects, MonotonicTime, Now, Session, SessionConfig};
-use std::net::{TcpStream, ToSocketAddrs};
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use refix_session::{Effect, Effects, MonotonicTime, Now, Session, SessionConfig};
+use std::io::Write;
+use std::net::{Shutdown, TcpStream, ToSocketAddrs};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// Runs a session that connects to `address`.
 pub fn run(address: impl ToSocketAddrs, config: SessionConfig) -> ! {
@@ -32,11 +34,48 @@ struct Driver<A> {
 impl<A: ToSocketAddrs> Driver<A> {
     /// Waits for the session's deadline, and tells the session it has come.
     fn wait(&mut self) -> Effects {
-        todo!()
+        let now = self.clock.now();
+        let deadline = self.session.deadline();
+        let wait = deadline.nanos().saturating_sub(now.monotonic.nanos());
+        thread::sleep(Duration::from_nanos(wait));
+        self.session.handle_deadline(self.clock.now())
     }
 
     fn carry_out(&mut self, effects: Effects) {
-        todo!()
+        for effect in effects {
+            match effect {
+                // TODO: persistence comes later.
+                Effect::Journal { .. } => {}
+                Effect::Transmit(bytes) => self.transmit(&bytes),
+                Effect::Connect => self.connect(),
+                Effect::Disconnect => self.disconnect(),
+            }
+        }
+    }
+
+    fn transmit(&mut self, bytes: &[u8]) {
+        if let Some(socket) = &mut self.socket
+            && socket.write_all(bytes).is_err()
+        {
+            self.socket = None;
+        }
+    }
+
+    fn connect(&mut self) {
+        let effects = match TcpStream::connect(&self.address) {
+            Ok(socket) => {
+                self.socket = Some(socket);
+                self.session.handle_connected(self.clock.now())
+            }
+            Err(_) => self.session.handle_connect_failed(self.clock.now()),
+        };
+        self.carry_out(effects);
+    }
+
+    fn disconnect(&mut self) {
+        if let Some(socket) = self.socket.take() {
+            let _ = socket.shutdown(Shutdown::Both);
+        }
     }
 }
 
