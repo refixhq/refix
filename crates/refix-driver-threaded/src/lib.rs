@@ -1,6 +1,6 @@
 #![doc = include_str!("../README.md")]
 
-use refix_message::{TimePrecision, UtcTimestamp};
+use refix_message::{Dialect, MessageStream, TimePrecision, UtcTimestamp};
 use refix_session::{Effect, Effects, MonotonicTime, Now, Session, SessionConfig};
 use std::io::Write;
 use std::net::{Shutdown, TcpStream, ToSocketAddrs};
@@ -15,7 +15,7 @@ pub fn run(address: impl ToSocketAddrs, config: SessionConfig) -> ! {
         address,
         clock,
         session,
-        socket: None,
+        transport: None,
     };
 
     loop {
@@ -28,7 +28,7 @@ struct Driver<A> {
     address: A,
     clock: Clock,
     session: Session,
-    socket: Option<TcpStream>,
+    transport: Option<Transport>,
 }
 
 impl<A: ToSocketAddrs> Driver<A> {
@@ -54,17 +54,20 @@ impl<A: ToSocketAddrs> Driver<A> {
     }
 
     fn transmit(&mut self, bytes: &[u8]) {
-        if let Some(socket) = &mut self.socket
-            && socket.write_all(bytes).is_err()
+        if let Some(transport) = &mut self.transport
+            && transport.socket.write_all(bytes).is_err()
         {
-            self.socket = None;
+            self.transport = None;
         }
     }
 
     fn connect(&mut self) {
         let effects = match TcpStream::connect(&self.address) {
             Ok(socket) => {
-                self.socket = Some(socket);
+                self.transport = Some(Transport {
+                    socket,
+                    stream: MessageStream::new(Dialect::new()),
+                });
                 self.session.handle_connected(self.clock.now())
             }
             Err(_) => self.session.handle_connect_failed(self.clock.now()),
@@ -73,10 +76,16 @@ impl<A: ToSocketAddrs> Driver<A> {
     }
 
     fn disconnect(&mut self) {
-        if let Some(socket) = self.socket.take() {
-            let _ = socket.shutdown(Shutdown::Both);
+        if let Some(transport) = self.transport.take() {
+            let _ = transport.socket.shutdown(Shutdown::Both);
         }
     }
+}
+
+/// An open connection and the stream that frames what arrives on it.
+struct Transport {
+    socket: TcpStream,
+    stream: MessageStream,
 }
 
 struct Clock {
