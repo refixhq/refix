@@ -13,6 +13,7 @@ pub struct SessionConfig {
     pub(crate) target_comp_id: String,
     pub(crate) heartbeat_seconds: u32,
     pub(crate) logon_timeout: Duration,
+    pub(crate) reconnect_interval: Duration,
     pub(crate) sending_time_precision: TimePrecision,
 }
 
@@ -36,6 +37,7 @@ impl SessionConfig {
             target_comp_id: target_comp_id.to_owned(),
             heartbeat_seconds: 30,
             logon_timeout: Duration::from_secs(10),
+            reconnect_interval: Duration::from_secs(30),
             sending_time_precision: TimePrecision::MILLIS,
         })
     }
@@ -56,6 +58,16 @@ impl SessionConfig {
     pub fn with_logon_timeout(self, timeout: Duration) -> Self {
         Self {
             logon_timeout: timeout,
+            ..self
+        }
+    }
+
+    /// How long the session waits before it connects again.
+    ///
+    /// The default is 30 seconds.
+    pub fn with_reconnect_interval(self, interval: Duration) -> Self {
+        Self {
+            reconnect_interval: interval,
             ..self
         }
     }

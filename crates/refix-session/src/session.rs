@@ -1,5 +1,5 @@
 use crate::connection::Connection;
-use crate::{Effects, MonotonicTime, Now, SessionConfig};
+use crate::{Effect, Effects, MonotonicTime, Now, SessionConfig};
 
 /// A FIX session.
 ///
@@ -47,16 +47,47 @@ impl Session {
 
     /// Handles what is due at `now`.
     pub fn handle_deadline(&mut self, now: Now) -> Effects {
-        todo!()
+        match &mut self.state {
+            State::Disconnected { connect_at } if now.monotonic < *connect_at => {
+                // it's not time to reconnect yet, we have nothing to do
+                Effects::new()
+            }
+            State::Disconnected { .. } => {
+                self.state = State::Connecting;
+                let mut effects = Effects::new();
+                effects.push(Effect::Connect);
+                effects
+            }
+            State::Connecting => {
+                // we are already connecting, we have nothing to do
+                Effects::new()
+            }
+            State::Connected(connection) => {
+                let effects = connection.handle_deadline(now);
+                if connection.has_ended() {
+                    self.reconnect_later(now);
+                }
+
+                effects
+            }
+        }
     }
 
     /// Handles the connection being opened.
     pub fn handle_connected(&mut self, now: Now) -> Effects {
-        todo!()
+        self.state = State::Connected(Connection::initiate(self.config.clone(), now));
+        Effects::new()
     }
 
     /// Handles a failure to open the connection.
     pub fn handle_connect_failed(&mut self, now: Now) -> Effects {
-        todo!()
+        self.reconnect_later(now);
+        Effects::new()
+    }
+
+    fn reconnect_later(&mut self, now: Now) {
+        self.state = State::Disconnected {
+            connect_at: now.monotonic + self.config.reconnect_interval,
+        }
     }
 }

@@ -47,4 +47,9 @@ impl Connection {
     pub fn handle_deadline(&mut self, now: Now) -> Effects {
         todo!()
     }
+
+    /// Whether this connection is over.
+    pub fn has_ended(&self) -> bool {
+        matches!(self.phase, Phase::Ended)
+    }
 }
