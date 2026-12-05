@@ -3,6 +3,7 @@
 mod config;
 mod connection;
 mod effect;
+mod error;
 mod event;
 mod messages;
 mod session;
@@ -13,6 +14,7 @@ mod time;
 
 pub use config::SessionConfig;
 pub use effect::{Effect, Effects};
+pub use error::SendError;
 pub use event::Event;
 pub use session::Session;
 pub use time::{MonotonicTime, Now};

@@ -1,5 +1,5 @@
 use crate::connection::Connection;
-use crate::{Effect, Effects, MonotonicTime, Now, SessionConfig};
+use crate::{Effect, Effects, MonotonicTime, Now, SendError, SessionConfig};
 use refix_message::RawMessage;
 
 /// A FIX session.
@@ -112,6 +112,18 @@ impl Session {
     /// Handles bytes from the connection that don't form a valid message.
     pub fn handle_garbled(&mut self) -> Effects {
         Effects::new()
+    }
+
+    /// Sends a message of the application's.
+    ///
+    /// `body` holds the fields after the header.
+    pub fn send(
+        &mut self,
+        msg_type: &str,
+        body: &RawMessage,
+        now: Now,
+    ) -> Result<Effects, SendError> {
+        todo!()
     }
 
     fn reconnect_later(&mut self, now: Now) {
