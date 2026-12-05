@@ -63,7 +63,9 @@ impl<A: ToSocketAddrs> Driver<A> {
     fn carry_out(&mut self, effects: Effects) {
         for effect in effects {
             match effect {
-                // TODO: persistence comes later.
+                // TODO: there is no application to report to yet
+                Effect::Report(_) => {}
+                // TODO: persistence comes later
                 Effect::Journal { .. } => {}
                 Effect::Transmit(bytes) => self.transmit(&bytes),
                 Effect::Connect => self.connect(),
