@@ -19,6 +19,7 @@ enum Phase {
         logon_sent: bool,
         deadline: MonotonicTime,
     },
+    LoggedOn,
     Ended,
 }
 
@@ -41,6 +42,8 @@ impl Connection {
     pub fn deadline(&self) -> MonotonicTime {
         match self.phase {
             Phase::LoggingOn { deadline, .. } => deadline,
+            // TODO: nothing is due once logged on until the session keeps itself alive
+            Phase::LoggedOn => MonotonicTime::LAST,
             Phase::Ended => MonotonicTime::LAST,
         }
     }
@@ -68,7 +71,7 @@ impl Connection {
                 effects.push(Effect::Disconnect);
                 self.phase = Phase::Ended;
             }
-            Phase::Ended => {}
+            Phase::LoggedOn | Phase::Ended => {}
         }
 
         effects
@@ -76,7 +79,21 @@ impl Connection {
 
     /// Handles a message from the counterparty.
     pub fn handle_message(&mut self, message: RawMessage) -> Effects {
-        todo!()
+        let mut effects = Effects::new();
+        let is_logon = message.get(tags::MSG_TYPE) == Some(Logon::MSG_TYPE.as_bytes());
+        match self.phase {
+            Phase::LoggingOn {
+                logon_sent: true, ..
+            } if is_logon => self.phase = Phase::LoggedOn,
+            Phase::LoggingOn { .. } if is_logon => {
+                effects.push(Effect::Disconnect);
+                self.phase = Phase::Ended;
+            }
+            // TODO: nothing is handled after logon yet
+            Phase::LoggedOn | Phase::Ended => {}
+        }
+
+        effects
     }
 
     /// Whether this connection is over.
