@@ -1,5 +1,6 @@
 use crate::connection::Connection;
 use crate::{Effect, Effects, MonotonicTime, Now, SessionConfig};
+use refix_message::RawMessage;
 
 /// A FIX session.
 ///
@@ -85,6 +86,34 @@ impl Session {
         Effects::new()
     }
 
+    /// Handles the connection being lost.
+    pub fn handle_disconnected(&mut self, now: Now) -> Effects {
+        if let State::Connected(_) = &mut self.state {
+            self.reconnect_later(now);
+        }
+
+        Effects::new()
+    }
+
+    /// Handles a message from the counterparty.
+    pub fn handle_message(&mut self, message: RawMessage, now: Now) -> Effects {
+        let State::Connected(connection) = &mut self.state else {
+            return Effects::new();
+        };
+
+        let effects = connection.handle_message(message);
+        if connection.has_ended() {
+            self.reconnect_later(now);
+        }
+
+        effects
+    }
+
+    /// Handles bytes from the connection that don't form a valid message.
+    pub fn handle_garbled(&mut self) -> Effects {
+        Effects::new()
+    }
+
     fn reconnect_later(&mut self, now: Now) {
         self.state = State::Disconnected {
             connect_at: now.monotonic + self.config.reconnect_interval,
@@ -95,7 +124,7 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_utils::{at, config};
+    use crate::test_utils::{at, config, inbound};
 
     #[test]
     fn connects_as_soon_as_it_is_created() {
@@ -152,6 +181,45 @@ mod tests {
             effects(session.handle_deadline(at(41)))[..],
             [Effect::Connect]
         ));
+    }
+
+    #[test]
+    fn connects_again_after_its_connection_is_lost() {
+        let mut session = connecting();
+        let _ = session.handle_connected(at(1));
+
+        assert!(effects(session.handle_disconnected(at(2))).is_empty());
+
+        assert_eq!(session.deadline(), at(32).monotonic);
+        assert!(matches!(
+            effects(session.handle_deadline(at(32)))[..],
+            [Effect::Connect]
+        ));
+    }
+
+    #[test]
+    fn stays_connected_once_its_logon_is_answered() {
+        let mut session = connecting();
+        let _ = session.handle_connected(at(1));
+        let _ = session.handle_deadline(at(1));
+
+        assert!(effects(session.handle_message(inbound("A"), at(2))).is_empty());
+
+        assert_eq!(session.deadline(), MonotonicTime::LAST);
+    }
+
+    #[test]
+    fn connects_again_after_its_logon_is_refused() {
+        let mut session = connecting();
+        let _ = session.handle_connected(at(1));
+        let _ = session.handle_deadline(at(1));
+
+        assert!(matches!(
+            effects(session.handle_message(inbound("5"), at(2)))[..],
+            [Effect::Disconnect]
+        ));
+
+        assert_eq!(session.deadline(), at(32).monotonic);
     }
 
     fn connecting() -> Session {

@@ -19,6 +19,7 @@ enum Phase {
         logon_sent: bool,
         deadline: MonotonicTime,
     },
+    LoggedOn,
     Ended,
 }
 
@@ -41,6 +42,8 @@ impl Connection {
     pub fn deadline(&self) -> MonotonicTime {
         match self.phase {
             Phase::LoggingOn { deadline, .. } => deadline,
+            // TODO: nothing is due once logged on until the session keeps itself alive
+            Phase::LoggedOn => MonotonicTime::LAST,
             Phase::Ended => MonotonicTime::LAST,
         }
     }
@@ -68,7 +71,26 @@ impl Connection {
                 effects.push(Effect::Disconnect);
                 self.phase = Phase::Ended;
             }
-            Phase::Ended => {}
+            Phase::LoggedOn | Phase::Ended => {}
+        }
+
+        effects
+    }
+
+    /// Handles a message from the counterparty.
+    pub fn handle_message(&mut self, message: RawMessage) -> Effects {
+        let mut effects = Effects::new();
+        let is_logon = message.get(tags::MSG_TYPE) == Some(Logon::MSG_TYPE.as_bytes());
+        match self.phase {
+            Phase::LoggingOn {
+                logon_sent: true, ..
+            } if is_logon => self.phase = Phase::LoggedOn,
+            Phase::LoggingOn { .. } => {
+                effects.push(Effect::Disconnect);
+                self.phase = Phase::Ended;
+            }
+            // TODO: nothing is handled after logon yet
+            Phase::LoggedOn | Phase::Ended => {}
         }
 
         effects
@@ -113,7 +135,7 @@ impl Connection {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_utils::{at, config};
+    use crate::test_utils::{at, config, inbound};
 
     #[test]
     fn sends_a_logon_when_first_due() {
@@ -161,5 +183,50 @@ mod tests {
         assert!(matches!(effects[..], [Effect::Disconnect]));
         assert!(connection.has_ended());
         assert_eq!(connection.deadline(), MonotonicTime::LAST);
+    }
+
+    #[test]
+    fn logs_on_when_the_logon_is_answered() {
+        let mut connection = Connection::initiate(config(), at(0));
+        let _ = connection.handle_deadline(at(0));
+
+        let effects = connection.handle_message(inbound("A"));
+
+        assert!(effects.into_iter().next().is_none());
+        assert!(!connection.has_ended());
+        assert!(
+            connection
+                .handle_deadline(at(10))
+                .into_iter()
+                .next()
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn ends_when_the_logon_is_answered_with_another_message() {
+        let mut connection = Connection::initiate(config(), at(0));
+        let _ = connection.handle_deadline(at(0));
+
+        let effects: Vec<Effect> = connection
+            .handle_message(inbound("5"))
+            .into_iter()
+            .collect();
+
+        assert!(matches!(effects[..], [Effect::Disconnect]));
+        assert!(connection.has_ended());
+    }
+
+    #[test]
+    fn ends_when_a_message_arrives_before_the_logon_is_sent() {
+        let mut connection = Connection::initiate(config(), at(0));
+
+        let effects: Vec<Effect> = connection
+            .handle_message(inbound("A"))
+            .into_iter()
+            .collect();
+
+        assert!(matches!(effects[..], [Effect::Disconnect]));
+        assert!(connection.has_ended());
     }
 }
