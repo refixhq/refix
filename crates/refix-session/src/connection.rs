@@ -85,7 +85,7 @@ impl Connection {
             Phase::LoggingOn {
                 logon_sent: true, ..
             } if is_logon => self.phase = Phase::LoggedOn,
-            Phase::LoggingOn { .. } if is_logon => {
+            Phase::LoggingOn { .. } => {
                 effects.push(Effect::Disconnect);
                 self.phase = Phase::Ended;
             }
@@ -135,7 +135,7 @@ impl Connection {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_utils::{at, config};
+    use crate::test_utils::{at, config, inbound};
 
     #[test]
     fn sends_a_logon_when_first_due() {
@@ -183,5 +183,50 @@ mod tests {
         assert!(matches!(effects[..], [Effect::Disconnect]));
         assert!(connection.has_ended());
         assert_eq!(connection.deadline(), MonotonicTime::LAST);
+    }
+
+    #[test]
+    fn logs_on_when_the_logon_is_answered() {
+        let mut connection = Connection::initiate(config(), at(0));
+        let _ = connection.handle_deadline(at(0));
+
+        let effects = connection.handle_message(inbound("A"));
+
+        assert!(effects.into_iter().next().is_none());
+        assert!(!connection.has_ended());
+        assert!(
+            connection
+                .handle_deadline(at(10))
+                .into_iter()
+                .next()
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn ends_when_the_logon_is_answered_with_another_message() {
+        let mut connection = Connection::initiate(config(), at(0));
+        let _ = connection.handle_deadline(at(0));
+
+        let effects: Vec<Effect> = connection
+            .handle_message(inbound("5"))
+            .into_iter()
+            .collect();
+
+        assert!(matches!(effects[..], [Effect::Disconnect]));
+        assert!(connection.has_ended());
+    }
+
+    #[test]
+    fn ends_when_a_message_arrives_before_the_logon_is_sent() {
+        let mut connection = Connection::initiate(config(), at(0));
+
+        let effects: Vec<Effect> = connection
+            .handle_message(inbound("A"))
+            .into_iter()
+            .collect();
+
+        assert!(matches!(effects[..], [Effect::Disconnect]));
+        assert!(connection.has_ended());
     }
 }

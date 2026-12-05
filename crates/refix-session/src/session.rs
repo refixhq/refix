@@ -124,7 +124,7 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_utils::{at, config};
+    use crate::test_utils::{at, config, inbound};
 
     #[test]
     fn connects_as_soon_as_it_is_created() {
@@ -181,6 +181,45 @@ mod tests {
             effects(session.handle_deadline(at(41)))[..],
             [Effect::Connect]
         ));
+    }
+
+    #[test]
+    fn connects_again_after_its_connection_is_lost() {
+        let mut session = connecting();
+        let _ = session.handle_connected(at(1));
+
+        assert!(effects(session.handle_disconnected(at(2))).is_empty());
+
+        assert_eq!(session.deadline(), at(32).monotonic);
+        assert!(matches!(
+            effects(session.handle_deadline(at(32)))[..],
+            [Effect::Connect]
+        ));
+    }
+
+    #[test]
+    fn stays_connected_once_its_logon_is_answered() {
+        let mut session = connecting();
+        let _ = session.handle_connected(at(1));
+        let _ = session.handle_deadline(at(1));
+
+        assert!(effects(session.handle_message(inbound("A"), at(2))).is_empty());
+
+        assert_eq!(session.deadline(), MonotonicTime::LAST);
+    }
+
+    #[test]
+    fn connects_again_after_its_logon_is_refused() {
+        let mut session = connecting();
+        let _ = session.handle_connected(at(1));
+        let _ = session.handle_deadline(at(1));
+
+        assert!(matches!(
+            effects(session.handle_message(inbound("5"), at(2)))[..],
+            [Effect::Disconnect]
+        ));
+
+        assert_eq!(session.deadline(), at(32).monotonic);
     }
 
     fn connecting() -> Session {
