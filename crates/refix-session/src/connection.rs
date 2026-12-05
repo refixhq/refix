@@ -74,6 +74,11 @@ impl Connection {
         effects
     }
 
+    /// Handles a message from the counterparty.
+    pub fn handle_message(&mut self, message: RawMessage) -> Effects {
+        todo!()
+    }
+
     /// Whether this connection is over.
     pub fn has_ended(&self) -> bool {
         matches!(self.phase, Phase::Ended)

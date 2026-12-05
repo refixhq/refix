@@ -88,17 +88,30 @@ impl Session {
 
     /// Handles the connection being lost.
     pub fn handle_disconnected(&mut self, now: Now) -> Effects {
-        todo!()
+        if let State::Connected(_) = &mut self.state {
+            self.reconnect_later(now);
+        }
+
+        Effects::new()
     }
 
     /// Handles a message from the counterparty.
     pub fn handle_message(&mut self, message: RawMessage, now: Now) -> Effects {
-        todo!()
+        let State::Connected(connection) = &mut self.state else {
+            return Effects::new();
+        };
+
+        let effects = connection.handle_message(message);
+        if connection.has_ended() {
+            self.reconnect_later(now);
+        }
+
+        effects
     }
 
     /// Handles bytes from the connection that don't form a valid message.
     pub fn handle_garbled(&mut self) -> Effects {
-        todo!()
+        Effects::new()
     }
 
     fn reconnect_later(&mut self, now: Now) {
