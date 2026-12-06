@@ -1,3 +1,4 @@
+use crate::header::Header;
 use crate::messages::{self, Logon};
 use crate::{Effect, Effects, Event, MonotonicTime, Now, SendError, SessionConfig, tags};
 use refix_message::{FieldWriter, RawMessage, WriteError, frame};
@@ -81,9 +82,13 @@ impl Connection {
     /// Handles a message from the counterparty.
     pub fn handle_message(&mut self, message: RawMessage) -> Effects {
         let mut effects = Effects::new();
-        let msg_type = message.get(tags::MSG_TYPE);
-        let is_logon = msg_type == Some(Logon::MSG_TYPE.as_bytes());
-        let is_application = msg_type.is_some_and(messages::is_application);
+        let Some(header) = Header::read(&message) else {
+            effects.push(Effect::Disconnect);
+            self.phase = Phase::Ended;
+            return effects;
+        };
+        let is_logon = header.msg_type == Logon::MSG_TYPE.as_bytes();
+        let is_application = messages::is_application(header.msg_type);
 
         match self.phase {
             Phase::LoggingOn {
