@@ -16,7 +16,7 @@ mod time;
 
 pub use config::SessionConfig;
 pub use effect::{Effect, Effects};
-pub use error::SendError;
+pub use error::{RejectError, SendError};
 pub use event::Event;
 pub use reject::RejectReason;
 pub use session::Session;

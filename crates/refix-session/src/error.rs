@@ -26,3 +26,23 @@ impl From<WriteError> for SendError {
         SendError::Write(error)
     }
 }
+
+/// Why the session did not reject a message.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum RejectError {
+    /// The session is not logged on.
+    NotLoggedOn,
+    /// The header of the message cannot be read.
+    UnreadableHeader,
+}
+
+impl fmt::Display for RejectError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            RejectError::NotLoggedOn => write!(f, "the session is not logged on"),
+            RejectError::UnreadableHeader => write!(f, "the header of the message cannot be read"),
+        }
+    }
+}
+
+impl std::error::Error for RejectError {}

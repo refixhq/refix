@@ -1,5 +1,7 @@
 use crate::connection::Connection;
-use crate::{Effect, Effects, MonotonicTime, Now, SendError, SessionConfig};
+use crate::{
+    Effect, Effects, MonotonicTime, Now, RejectError, RejectReason, SendError, SessionConfig,
+};
 use refix_message::RawMessage;
 
 /// A FIX session.
@@ -128,6 +130,22 @@ impl Session {
         };
 
         connection.send_application(msg_type, body, now)
+    }
+
+    /// Rejects a message from the counterparty.
+    ///
+    /// `message` is the message as the session reported it.
+    pub fn reject(
+        &mut self,
+        message: &RawMessage,
+        reason: RejectReason,
+        now: Now,
+    ) -> Result<Effects, RejectError> {
+        let State::Connected(connection) = &mut self.state else {
+            return Err(RejectError::NotLoggedOn);
+        };
+
+        connection.reject(message, reason, now)
     }
 
     fn reconnect_later(&mut self, now: Now) {

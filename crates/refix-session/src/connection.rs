@@ -1,6 +1,9 @@
 use crate::header::Header;
-use crate::messages::{self, Logon};
-use crate::{Effect, Effects, Event, MonotonicTime, Now, SendError, SessionConfig, tags};
+use crate::messages::{self, Logon, Reject};
+use crate::{
+    Effect, Effects, Event, MonotonicTime, Now, RejectError, RejectReason, SendError,
+    SessionConfig, tags,
+};
 use refix_message::{FieldWriter, RawMessage, WriteError, frame};
 
 /// One connection of a FIX session, from logon to logout.
@@ -126,6 +129,30 @@ impl Connection {
         };
         let mut effects = Effects::new();
         self.send(msg_type, body, now, &mut effects)?;
+
+        Ok(effects)
+    }
+
+    /// Rejects a message from the counterparty.
+    pub fn reject(
+        &mut self,
+        message: &RawMessage,
+        reason: RejectReason,
+        now: Now,
+    ) -> Result<Effects, RejectError> {
+        let Phase::LoggedOn = self.phase else {
+            return Err(RejectError::NotLoggedOn);
+        };
+
+        let header = Header::read(message).ok_or(RejectError::UnreadableHeader)?;
+        let reject = Reject {
+            ref_seq_num: header.sequence,
+            ref_msg_type: header.msg_type,
+            reason,
+        };
+        let mut effects = Effects::new();
+        self.send(Reject::MSG_TYPE, &reject.body(), now, &mut effects)
+            .expect("the configuration was checked and the reject writes no framing field");
 
         Ok(effects)
     }
