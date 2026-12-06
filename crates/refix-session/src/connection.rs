@@ -323,6 +323,31 @@ mod tests {
         ));
     }
 
+    #[test]
+    fn reports_an_application_message_once_logged_on() {
+        let mut connection = logged_on();
+        let report = inbound("8");
+
+        let effects: Vec<Effect> = connection
+            .handle_message(report.clone())
+            .into_iter()
+            .collect();
+
+        let [Effect::Report(Event::Message(message))] = &effects[..] else {
+            panic!("{effects:?}");
+        };
+        assert_eq!(message.bytes(), report.bytes());
+    }
+
+    #[test]
+    fn keeps_a_session_level_message_from_the_application() {
+        let mut connection = logged_on();
+
+        let effects = connection.handle_message(inbound("0"));
+
+        assert!(effects.into_iter().next().is_none());
+    }
+
     fn logged_on() -> Connection {
         let mut connection = Connection::initiate(config(), at(0));
         let _ = connection.handle_deadline(at(0));
