@@ -1,4 +1,4 @@
-use crate::messages::Logon;
+use crate::messages::{self, Logon};
 use crate::{Effect, Effects, Event, MonotonicTime, Now, SendError, SessionConfig, tags};
 use refix_message::{FieldWriter, RawMessage, WriteError, frame};
 
@@ -81,7 +81,10 @@ impl Connection {
     /// Handles a message from the counterparty.
     pub fn handle_message(&mut self, message: RawMessage) -> Effects {
         let mut effects = Effects::new();
-        let is_logon = message.get(tags::MSG_TYPE) == Some(Logon::MSG_TYPE.as_bytes());
+        let msg_type = message.get(tags::MSG_TYPE);
+        let is_logon = msg_type == Some(Logon::MSG_TYPE.as_bytes());
+        let is_application = msg_type.is_some_and(messages::is_application);
+
         match self.phase {
             Phase::LoggingOn {
                 logon_sent: true, ..
@@ -93,7 +96,10 @@ impl Connection {
                 effects.push(Effect::Disconnect);
                 self.phase = Phase::Ended;
             }
-            // TODO: nothing is handled after logon yet
+            Phase::LoggedOn if is_application => {
+                effects.push(Effect::Report(Event::Message(message)));
+            }
+            // TODO: session-level messages are not handled after logon yet
             Phase::LoggedOn | Phase::Ended => {}
         }
 
