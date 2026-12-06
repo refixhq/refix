@@ -1,10 +1,14 @@
 use crate::header::Header;
-use crate::messages::{self, Logon, Reject};
+use crate::messages::{self, GapFill, Logon, Reject, ResendRequest};
 use crate::{
     Effect, Effects, Event, MonotonicTime, Now, RejectError, RejectReason, SendError,
     SessionConfig, tags,
 };
 use refix_message::{FieldWriter, RawMessage, WriteError, frame};
+
+/// The fields `framed` writes before the body: BeginString, BodyLength, MsgType, SenderCompID,
+/// TargetCompID, MsgSeqNum and SendingTime.
+const FRAMED_HEADER_FIELDS: usize = 7;
 
 /// One connection of a FIX session, from logon to logout.
 ///
@@ -15,6 +19,9 @@ pub struct Connection {
     config: SessionConfig,
     next_outbound: u64,
     phase: Phase,
+    /// Every message sent, in order: the message with sequence number 1 is first.
+    // TODO: belongs with the sequence numbers once they outlive a connection
+    sent: Vec<RawMessage>,
 }
 
 #[derive(Debug)]
@@ -39,6 +46,7 @@ impl Connection {
                 logon_sent: false,
                 deadline: now.monotonic,
             },
+            sent: Vec::new(),
         }
     }
 
@@ -83,7 +91,7 @@ impl Connection {
     }
 
     /// Handles a message from the counterparty.
-    pub fn handle_message(&mut self, message: RawMessage) -> Effects {
+    pub fn handle_message(&mut self, message: RawMessage, now: Now) -> Effects {
         let mut effects = Effects::new();
         let header = match Header::read(&message) {
             Some(header) if self.is_from_counterparty(&header) => header,
@@ -94,6 +102,7 @@ impl Connection {
             }
         };
         let is_logon = header.msg_type == Logon::MSG_TYPE.as_bytes();
+        let is_resend_request = header.msg_type == ResendRequest::MSG_TYPE.as_bytes();
         let is_application = messages::is_application(header.msg_type);
 
         match self.phase {
@@ -107,10 +116,17 @@ impl Connection {
                 effects.push(Effect::Disconnect);
                 self.phase = Phase::Ended;
             }
+            Phase::LoggedOn if is_resend_request => match ResendRequest::read(&message) {
+                Some(request) => self.resend(&request, now, &mut effects),
+                None => {
+                    effects.push(Effect::Disconnect);
+                    self.phase = Phase::Ended;
+                }
+            },
             Phase::LoggedOn if is_application => {
                 effects.push(Effect::Report(Event::Message(message)));
             }
-            // TODO: session-level messages are not handled after logon yet
+            // TODO: other session-level messages are not handled after logon yet
             Phase::LoggedOn | Phase::Ended => {}
         }
 
@@ -183,6 +199,7 @@ impl Connection {
             bytes: bytes.clone(),
         });
         effects.push(Effect::Transmit(bytes));
+        self.sent.push(message);
         self.next_outbound += 1;
 
         Ok(())
@@ -203,12 +220,96 @@ impl Connection {
         header.write_utc_timestamp(tags::SENDING_TIME, sending_time);
         frame(&self.config.begin_string, msg_type, &header.finish(), body)
     }
+
+    /// Answers `request` from the messages this connection sent.
+    ///
+    /// An application message is sent again. Any other message is skipped with a gap fill.
+    fn resend(&self, request: &ResendRequest, now: Now, effects: &mut Effects) {
+        let last = self.sent.len() as u64;
+        let begin = request.begin_seq_no.max(1);
+        let end = match request.end_seq_no {
+            0 => last,
+            end => end.min(last),
+        };
+        let mut gap_from = None;
+        for sequence in begin..=end {
+            let sent = &self.sent[sequence as usize - 1];
+            match self.again(sent, sequence, now) {
+                Some(message) => {
+                    if let Some(from) = gap_from.take() {
+                        self.fill_gap(from, sequence, now, effects);
+                    }
+                    effects.push(Effect::Transmit(message.bytes().clone()));
+                }
+                None => {
+                    gap_from.get_or_insert(sequence);
+                }
+            }
+        }
+        if let Some(from) = gap_from {
+            self.fill_gap(from, end + 1, now, effects);
+        }
+    }
+
+    /// The message to send in place of `sent`, or `None` when it is to be skipped.
+    fn again(&self, sent: &RawMessage, sequence: u64, now: Now) -> Option<RawMessage> {
+        let msg_type = sent.get_str(tags::MSG_TYPE).ok()??;
+        if !messages::is_application(msg_type.as_bytes()) {
+            return None;
+        }
+        let first_sent = sent.get(tags::SENDING_TIME)?;
+        let mut body = FieldWriter::new();
+        let fields = sent
+            .entries()
+            .skip(FRAMED_HEADER_FIELDS)
+            .filter(|(tag, _)| *tag != tags::CHECK_SUM);
+        for (tag, value) in fields {
+            // TODO: a data field that holds the separator cannot be copied this way
+            body.write(tag, value).ok()?;
+        }
+        self.framed_again(msg_type, &body.finish(), sequence, now, Some(first_sent))
+            .ok()
+    }
+
+    /// Tells the counterparty to skip the sequence numbers from `from` up to `new_seq_no`.
+    fn fill_gap(&self, from: u64, new_seq_no: u64, now: Now, effects: &mut Effects) {
+        let gap_fill = GapFill { new_seq_no };
+        let message = self
+            .framed_again(GapFill::MSG_TYPE, &gap_fill.body(), from, now, None)
+            .expect("the configuration was checked and the gap fill writes no framing field");
+        effects.push(Effect::Transmit(message.bytes().clone()));
+    }
+
+    /// Frames a message that takes a sequence number used before.
+    ///
+    /// `first_sent` is the SendingTime of the message when it was first sent.
+    fn framed_again(
+        &self,
+        msg_type: &str,
+        body: &RawMessage,
+        sequence: u64,
+        now: Now,
+        first_sent: Option<&[u8]>,
+    ) -> Result<RawMessage, WriteError> {
+        let sending_time = now.utc.with_precision(self.config.sending_time_precision);
+        let mut header = FieldWriter::new();
+        header.write_str(tags::SENDER_COMP_ID, &self.config.sender_comp_id)?;
+        header.write_str(tags::TARGET_COMP_ID, &self.config.target_comp_id)?;
+        header.write_int(tags::MSG_SEQ_NUM, sequence as i64);
+        header.write_bool(tags::POSS_DUP_FLAG, true);
+        header.write_utc_timestamp(tags::SENDING_TIME, sending_time);
+        match first_sent {
+            Some(first_sent) => header.write(tags::ORIG_SENDING_TIME, first_sent)?,
+            None => header.write_utc_timestamp(tags::ORIG_SENDING_TIME, sending_time),
+        }
+        frame(&self.config.begin_string, msg_type, &header.finish(), body)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_utils::{at, config, inbound, inbound_between};
+    use crate::test_utils::{at, config, inbound, inbound_between, inbound_with};
     use bytes::Bytes;
     use refix_message::{Dialect, InvalidValue, Tag, Tokenizer};
 
@@ -266,7 +367,7 @@ mod tests {
         let _ = connection.handle_deadline(at(0));
 
         let effects: Vec<Effect> = connection
-            .handle_message(inbound("A"))
+            .handle_message(inbound("A"), at(1))
             .into_iter()
             .collect();
 
@@ -287,7 +388,7 @@ mod tests {
         let _ = connection.handle_deadline(at(0));
 
         let effects: Vec<Effect> = connection
-            .handle_message(inbound("5"))
+            .handle_message(inbound("5"), at(1))
             .into_iter()
             .collect();
 
@@ -300,7 +401,7 @@ mod tests {
         let mut connection = Connection::initiate(config(), at(0));
 
         let effects: Vec<Effect> = connection
-            .handle_message(inbound("A"))
+            .handle_message(inbound("A"), at(1))
             .into_iter()
             .collect();
 
@@ -371,7 +472,7 @@ mod tests {
         let report = inbound("8");
 
         let effects: Vec<Effect> = connection
-            .handle_message(report.clone())
+            .handle_message(report.clone(), at(1))
             .into_iter()
             .collect();
 
@@ -385,7 +486,7 @@ mod tests {
     fn keeps_a_session_level_message_from_the_application() {
         let mut connection = logged_on();
 
-        let effects = connection.handle_message(inbound("0"));
+        let effects = connection.handle_message(inbound("0"), at(1));
 
         assert!(effects.into_iter().next().is_none());
     }
@@ -395,7 +496,7 @@ mod tests {
         let mut connection = logged_on();
 
         let effects: Vec<Effect> = connection
-            .handle_message(inbound_between("OTHER", "BUY", "8"))
+            .handle_message(inbound_between("OTHER", "BUY", "8"), at(1))
             .into_iter()
             .collect();
 
@@ -408,7 +509,7 @@ mod tests {
         let mut connection = logged_on();
 
         let effects: Vec<Effect> = connection
-            .handle_message(inbound_between("VENUE", "OTHER", "8"))
+            .handle_message(inbound_between("VENUE", "OTHER", "8"), at(1))
             .into_iter()
             .collect();
 
@@ -424,7 +525,10 @@ mod tests {
         let body = FieldWriter::new().finish();
         let message = frame("FIX.4.4", "8", &header.finish(), &body).unwrap();
 
-        let effects: Vec<Effect> = connection.handle_message(message).into_iter().collect();
+        let effects: Vec<Effect> = connection
+            .handle_message(message, at(1))
+            .into_iter()
+            .collect();
 
         assert!(matches!(effects[..], [Effect::Disconnect]));
         assert!(connection.has_ended());
@@ -438,7 +542,10 @@ mod tests {
         );
         let message = Tokenizer::new(Dialect::new()).tokenize(bytes).unwrap();
 
-        let effects: Vec<Effect> = connection.handle_message(message).into_iter().collect();
+        let effects: Vec<Effect> = connection
+            .handle_message(message, at(1))
+            .into_iter()
+            .collect();
 
         assert!(matches!(effects[..], [Effect::Disconnect]));
         assert!(connection.has_ended());
@@ -509,10 +616,113 @@ mod tests {
         assert_eq!(refused.unwrap_err(), RejectError::UnreadableHeader);
     }
 
+    #[test]
+    fn fills_the_gap_for_a_session_message() {
+        let mut connection = logged_on();
+
+        let sent = transmitted(connection.handle_message(resend_request(1, 0), at(5)));
+
+        assert_eq!(
+            sent,
+            [
+                "8=FIX.4.4|9=93|35=4|49=BUY|56=VENUE|34=1|43=Y|52=20261202-09:30:05.250|\
+                 122=20261202-09:30:05.250|123=Y|36=2|10=067|"
+            ]
+        );
+    }
+
+    #[test]
+    fn sends_an_application_message_again() {
+        let mut connection = logged_on();
+        let _ = connection.send_application("D", &order(), at(1));
+
+        let sent = transmitted(connection.handle_message(resend_request(2, 2), at(5)));
+
+        assert_eq!(
+            sent,
+            [
+                "8=FIX.4.4|9=93|35=D|49=BUY|56=VENUE|34=2|43=Y|52=20261202-09:30:05.250|\
+                 122=20261202-09:30:01.250|11=ORDER-1|10=196|"
+            ]
+        );
+    }
+
+    #[test]
+    fn fills_each_gap_between_application_messages() {
+        let mut connection = logged_on();
+        let reason = RejectReason::RequiredTagMissing(Tag(6));
+        let _ = connection.send_application("D", &order(), at(1));
+        let _ = connection.reject(&inbound("8"), reason, at(2));
+        let _ = connection.reject(&inbound("8"), reason, at(3));
+        let _ = connection.send_application("D", &order(), at(4));
+
+        let sent = transmitted(connection.handle_message(resend_request(1, 9), at(5)));
+
+        let sent: Vec<String> = sent.iter().map(|message| summary(message)).collect();
+        assert_eq!(
+            sent,
+            ["35=4 34=1 36=2", "35=D 34=2", "35=4 34=3 36=5", "35=D 34=5"]
+        );
+    }
+
+    #[test]
+    fn fills_the_gap_for_a_message_it_cannot_copy() {
+        let mut connection = logged_on();
+        let mut body = FieldWriter::new();
+        body.write_data(Tag(95), Tag(96), b"a\x01b").unwrap();
+        let _ = connection.send_application("D", &body.finish(), at(1));
+
+        let sent = transmitted(connection.handle_message(resend_request(2, 0), at(5)));
+
+        let sent: Vec<String> = sent.iter().map(|message| summary(message)).collect();
+        assert_eq!(sent, ["35=4 34=2 36=3"]);
+    }
+
+    #[test]
+    fn ends_when_a_resend_request_cannot_be_read() {
+        let mut connection = logged_on();
+
+        let effects: Vec<Effect> = connection
+            .handle_message(inbound("2"), at(5))
+            .into_iter()
+            .collect();
+
+        assert!(matches!(effects[..], [Effect::Disconnect]));
+        assert!(connection.has_ended());
+    }
+
+    /// A ResendRequest (35=2) from the counterparty.
+    fn resend_request(begin_seq_no: i64, end_seq_no: i64) -> RawMessage {
+        let mut body = FieldWriter::new();
+        body.write_int(tags::BEGIN_SEQ_NO, begin_seq_no);
+        body.write_int(tags::END_SEQ_NO, end_seq_no);
+        inbound_with("2", &body.finish())
+    }
+
+    /// The messages `effects` transmits and nothing else, with a pipe for the separator.
+    fn transmitted(effects: Effects) -> Vec<String> {
+        effects
+            .into_iter()
+            .map(|effect| match effect {
+                Effect::Transmit(bytes) => String::from_utf8_lossy(&bytes).replace('\x01', "|"),
+                other => panic!("{other:?}"),
+            })
+            .collect()
+    }
+
+    /// The MsgType, MsgSeqNum and NewSeqNo of a message written with pipes.
+    fn summary(message: &str) -> String {
+        let wanted = ["35=", "34=", "36="];
+        let fields = message
+            .split('|')
+            .filter(|field| wanted.iter().any(|tag| field.starts_with(tag)));
+        fields.collect::<Vec<_>>().join(" ")
+    }
+
     fn logged_on() -> Connection {
         let mut connection = Connection::initiate(config(), at(0));
         let _ = connection.handle_deadline(at(0));
-        let _ = connection.handle_message(inbound("A"));
+        let _ = connection.handle_message(inbound("A"), at(0));
         connection
     }
 

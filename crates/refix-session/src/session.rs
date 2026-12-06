@@ -103,7 +103,7 @@ impl Session {
             return Effects::new();
         };
 
-        let effects = connection.handle_message(message);
+        let effects = connection.handle_message(message, now);
         if connection.has_ended() {
             self.reconnect_later(now);
         }

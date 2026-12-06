@@ -46,3 +46,39 @@ impl Reject<'_> {
         body.finish()
     }
 }
+
+/// The ResendRequest (35=2) message.
+pub(crate) struct ResendRequest {
+    pub(crate) begin_seq_no: u64,
+    pub(crate) end_seq_no: u64,
+}
+
+impl ResendRequest {
+    pub(crate) const MSG_TYPE: &'static str = "2";
+
+    /// Reads the request from `message`, or `None` when a field is missing or invalid.
+    pub(crate) fn read(message: &RawMessage) -> Option<Self> {
+        let begin_seq_no = message.get_int(tags::BEGIN_SEQ_NO).ok()??;
+        let end_seq_no = message.get_int(tags::END_SEQ_NO).ok()??;
+        Some(Self {
+            begin_seq_no: u64::try_from(begin_seq_no).ok()?,
+            end_seq_no: u64::try_from(end_seq_no).ok()?,
+        })
+    }
+}
+
+/// The SequenceReset (35=4) message that fills a gap.
+pub(crate) struct GapFill {
+    pub(crate) new_seq_no: u64,
+}
+
+impl GapFill {
+    pub(crate) const MSG_TYPE: &'static str = "4";
+
+    pub(crate) fn body(&self) -> RawMessage {
+        let mut body = FieldWriter::new();
+        body.write_bool(tags::GAP_FILL_FLAG, true);
+        body.write_int(tags::NEW_SEQ_NO, self.new_seq_no as i64);
+        body.finish()
+    }
+}
