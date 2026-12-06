@@ -1,0 +1,12 @@
+[package]
+name = "example-threaded-initiator"
+version = "0.0.0"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+refix-driver-threaded = { path = "../../../crates/refix-driver-threaded" }
+refix-message = { workspace = true }
+refix-session = { path = "../../../crates/refix-session" }

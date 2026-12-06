@@ -66,6 +66,10 @@ _check-stock version: (_generate-stock version)
         target/stock/{{ version }}/refix_fix{{ version }}-*.whl
     cd python/refix-fix{{ version }} && uv run --project ../refix-engine python -m doctest README.md
 
+# Check the examples
+check-examples: generate-stock
+    cargo clippy -p 'example-*' --all-targets -- -D warnings
+
 # Check generated Python on the oldest refix the stock packages allow
 check-minimum-runtime: generate-stock
     rm -rf target/minimum
