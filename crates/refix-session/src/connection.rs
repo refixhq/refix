@@ -1,5 +1,5 @@
 use crate::messages::Logon;
-use crate::{Effect, Effects, Event, MonotonicTime, Now, SessionConfig, tags};
+use crate::{Effect, Effects, Event, MonotonicTime, Now, SendError, SessionConfig, tags};
 use refix_message::{FieldWriter, RawMessage, WriteError, frame};
 
 /// One connection of a FIX session, from logon to logout.
@@ -59,7 +59,8 @@ impl Connection {
                 let logon = Logon {
                     heartbeat_seconds: self.config.heartbeat_seconds,
                 };
-                self.send(Logon::MSG_TYPE, &logon.body(), now, &mut effects);
+                self.send(Logon::MSG_TYPE, &logon.body(), now, &mut effects)
+                    .expect("the configuration was checked and the logon writes no framing field");
                 self.phase = Phase::LoggingOn {
                     logon_sent: true,
                     deadline: now.monotonic + self.config.logon_timeout,
@@ -99,16 +100,36 @@ impl Connection {
         effects
     }
 
+    /// Sends a message from the application.
+    pub fn send_application(
+        &mut self,
+        msg_type: &str,
+        body: &RawMessage,
+        now: Now,
+    ) -> Result<Effects, SendError> {
+        let Phase::LoggedOn = self.phase else {
+            return Err(SendError::NotLoggedOn);
+        };
+        let mut effects = Effects::new();
+        self.send(msg_type, body, now, &mut effects)?;
+
+        Ok(effects)
+    }
+
     /// Whether this connection is over.
     pub fn has_ended(&self) -> bool {
         matches!(self.phase, Phase::Ended)
     }
 
-    fn send(&mut self, msg_type: &str, body: &RawMessage, now: Now, effects: &mut Effects) {
+    fn send(
+        &mut self,
+        msg_type: &str,
+        body: &RawMessage,
+        now: Now,
+        effects: &mut Effects,
+    ) -> Result<(), WriteError> {
         let sequence = self.next_outbound;
-        let message = self
-            .framed(msg_type, body, sequence, now)
-            .expect("the configuration was checked and the session writes no framing field");
+        let message = self.framed(msg_type, body, sequence, now)?;
         let bytes = message.bytes().clone();
         effects.push(Effect::Journal {
             sequence,
@@ -116,6 +137,8 @@ impl Connection {
         });
         effects.push(Effect::Transmit(bytes));
         self.next_outbound += 1;
+
+        Ok(())
     }
 
     fn framed(

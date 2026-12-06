@@ -114,7 +114,7 @@ impl Session {
         Effects::new()
     }
 
-    /// Sends a message of the application's.
+    /// Sends a message from the application.
     ///
     /// `body` holds the fields after the header.
     pub fn send(
@@ -123,7 +123,11 @@ impl Session {
         body: &RawMessage,
         now: Now,
     ) -> Result<Effects, SendError> {
-        todo!()
+        let State::Connected(connection) = &mut self.state else {
+            return Err(SendError::NotLoggedOn);
+        };
+
+        connection.send_application(msg_type, body, now)
     }
 
     fn reconnect_later(&mut self, now: Now) {
