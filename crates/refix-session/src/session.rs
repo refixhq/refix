@@ -160,7 +160,7 @@ mod tests {
     use super::*;
     use crate::Event;
     use crate::test_utils::{at, config, inbound};
-    use refix_message::FieldWriter;
+    use refix_message::{FieldWriter, Tag};
 
     #[test]
     fn connects_as_soon_as_it_is_created() {
@@ -267,6 +267,16 @@ mod tests {
         ));
 
         assert_eq!(session.deadline(), at(32).monotonic);
+    }
+
+    #[test]
+    fn refuses_to_reject_while_disconnected() {
+        let mut session = connecting();
+        let reason = RejectReason::RequiredTagMissing(Tag(6));
+
+        let refused = session.reject(&inbound("8"), reason, at(1));
+
+        assert_eq!(refused.unwrap_err(), RejectError::NotLoggedOn);
     }
 
     fn connecting() -> Session {
