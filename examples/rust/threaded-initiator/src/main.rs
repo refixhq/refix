@@ -36,13 +36,19 @@ fn new_order_single() -> RawMessage {
     body.finish()
 }
 
-/// Prints what an ExecutionReport (35=8) says about the order.
+/// Prints what an ExecutionReport (35=8) says about the order and who took part.
 fn print_execution(report: &ExecutionReport) -> Result<(), Box<dyn std::error::Error>> {
     let cl_ord_id = report.cl_ord_id()?.ok_or("the report has no ClOrdID")?;
     let status = report.ord_status()?.ok_or("the report has no OrdStatus")?;
     let filled = report.cum_qty()?.ok_or("the report has no CumQty")?;
     let price = report.avg_px()?.ok_or("the report has no AvgPx")?;
     println!("{cl_ord_id}: {status:?}, {filled} filled at {price}");
+
+    for party in &report.party_ids()? {
+        let id = party.party_id()?.ok_or("a party has no PartyID")?;
+        let role = party.party_role()?.ok_or("a party has no PartyRole")?;
+        println!("  {role:?}: {id}");
+    }
 
     Ok(())
 }

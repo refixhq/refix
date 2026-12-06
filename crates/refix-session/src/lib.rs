@@ -5,6 +5,7 @@ mod connection;
 mod effect;
 mod error;
 mod event;
+mod header;
 mod messages;
 mod session;
 mod tags;

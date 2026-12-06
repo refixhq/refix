@@ -20,9 +20,14 @@ pub(crate) fn at(seconds: u64) -> Now {
 
 /// A message of `msg_type` with an empty body, as the counterparty would send it.
 pub(crate) fn inbound(msg_type: &str) -> RawMessage {
+    inbound_between("VENUE", "BUY", msg_type)
+}
+
+/// A message of `msg_type` with an empty body, from `sender` to `target`.
+pub(crate) fn inbound_between(sender: &str, target: &str, msg_type: &str) -> RawMessage {
     let mut header = FieldWriter::new();
-    header.write_str(tags::SENDER_COMP_ID, "VENUE").unwrap();
-    header.write_str(tags::TARGET_COMP_ID, "BUY").unwrap();
+    header.write_str(tags::SENDER_COMP_ID, sender).unwrap();
+    header.write_str(tags::TARGET_COMP_ID, target).unwrap();
     header.write_int(tags::MSG_SEQ_NUM, 1);
     let body = FieldWriter::new().finish();
     frame("FIX.4.4", msg_type, &header.finish(), &body).unwrap()

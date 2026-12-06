@@ -1,3 +1,4 @@
+use crate::header::Header;
 use crate::messages::{self, Logon};
 use crate::{Effect, Effects, Event, MonotonicTime, Now, SendError, SessionConfig, tags};
 use refix_message::{FieldWriter, RawMessage, WriteError, frame};
@@ -81,9 +82,16 @@ impl Connection {
     /// Handles a message from the counterparty.
     pub fn handle_message(&mut self, message: RawMessage) -> Effects {
         let mut effects = Effects::new();
-        let msg_type = message.get(tags::MSG_TYPE);
-        let is_logon = msg_type == Some(Logon::MSG_TYPE.as_bytes());
-        let is_application = msg_type.is_some_and(messages::is_application);
+        let header = match Header::read(&message) {
+            Some(header) if self.is_from_counterparty(&header) => header,
+            _ => {
+                effects.push(Effect::Disconnect);
+                self.phase = Phase::Ended;
+                return effects;
+            }
+        };
+        let is_logon = header.msg_type == Logon::MSG_TYPE.as_bytes();
+        let is_application = messages::is_application(header.msg_type);
 
         match self.phase {
             Phase::LoggingOn {
@@ -120,6 +128,12 @@ impl Connection {
         self.send(msg_type, body, now, &mut effects)?;
 
         Ok(effects)
+    }
+
+    /// Whether the CompIDs of `header` are those of a message from the counterparty to this side.
+    fn is_from_counterparty(&self, header: &Header) -> bool {
+        header.sender_comp_id == self.config.target_comp_id.as_bytes()
+            && header.target_comp_id == self.config.sender_comp_id.as_bytes()
     }
 
     /// Whether this connection is over.
@@ -167,7 +181,7 @@ impl Connection {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_utils::{at, config, inbound};
+    use crate::test_utils::{at, config, inbound, inbound_between};
     use refix_message::Tag;
 
     #[test]
@@ -346,6 +360,46 @@ mod tests {
         let effects = connection.handle_message(inbound("0"));
 
         assert!(effects.into_iter().next().is_none());
+    }
+
+    #[test]
+    fn ends_when_a_message_is_from_another_sender() {
+        let mut connection = logged_on();
+
+        let effects: Vec<Effect> = connection
+            .handle_message(inbound_between("OTHER", "BUY", "8"))
+            .into_iter()
+            .collect();
+
+        assert!(matches!(effects[..], [Effect::Disconnect]));
+        assert!(connection.has_ended());
+    }
+
+    #[test]
+    fn ends_when_a_message_is_for_another_target() {
+        let mut connection = logged_on();
+
+        let effects: Vec<Effect> = connection
+            .handle_message(inbound_between("VENUE", "OTHER", "8"))
+            .into_iter()
+            .collect();
+
+        assert!(matches!(effects[..], [Effect::Disconnect]));
+        assert!(connection.has_ended());
+    }
+
+    #[test]
+    fn ends_when_a_header_field_is_missing() {
+        let mut connection = logged_on();
+        let mut header = FieldWriter::new();
+        header.write_str(tags::SENDER_COMP_ID, "VENUE").unwrap();
+        let body = FieldWriter::new().finish();
+        let message = frame("FIX.4.4", "8", &header.finish(), &body).unwrap();
+
+        let effects: Vec<Effect> = connection.handle_message(message).into_iter().collect();
+
+        assert!(matches!(effects[..], [Effect::Disconnect]));
+        assert!(connection.has_ended());
     }
 
     fn logged_on() -> Connection {
