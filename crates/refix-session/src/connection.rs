@@ -309,7 +309,7 @@ impl Connection {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_utils::{at, config, inbound, inbound_between};
+    use crate::test_utils::{at, config, inbound, inbound_between, inbound_with};
     use bytes::Bytes;
     use refix_message::{Dialect, InvalidValue, Tag, Tokenizer};
 
@@ -614,6 +614,109 @@ mod tests {
         let refused = connection.reject(&order(), reason, at(1));
 
         assert_eq!(refused.unwrap_err(), RejectError::UnreadableHeader);
+    }
+
+    #[test]
+    fn fills_the_gap_for_a_session_message() {
+        let mut connection = logged_on();
+
+        let sent = transmitted(connection.handle_message(resend_request(1, 0), at(5)));
+
+        assert_eq!(
+            sent,
+            [
+                "8=FIX.4.4|9=93|35=4|49=BUY|56=VENUE|34=1|43=Y|52=20261202-09:30:05.250|\
+                 122=20261202-09:30:05.250|123=Y|36=2|10=067|"
+            ]
+        );
+    }
+
+    #[test]
+    fn sends_an_application_message_again() {
+        let mut connection = logged_on();
+        let _ = connection.send_application("D", &order(), at(1));
+
+        let sent = transmitted(connection.handle_message(resend_request(2, 2), at(5)));
+
+        assert_eq!(
+            sent,
+            [
+                "8=FIX.4.4|9=93|35=D|49=BUY|56=VENUE|34=2|43=Y|52=20261202-09:30:05.250|\
+                 122=20261202-09:30:01.250|11=ORDER-1|10=196|"
+            ]
+        );
+    }
+
+    #[test]
+    fn fills_each_gap_between_application_messages() {
+        let mut connection = logged_on();
+        let reason = RejectReason::RequiredTagMissing(Tag(6));
+        let _ = connection.send_application("D", &order(), at(1));
+        let _ = connection.reject(&inbound("8"), reason, at(2));
+        let _ = connection.reject(&inbound("8"), reason, at(3));
+        let _ = connection.send_application("D", &order(), at(4));
+
+        let sent = transmitted(connection.handle_message(resend_request(1, 9), at(5)));
+
+        let sent: Vec<String> = sent.iter().map(|message| summary(message)).collect();
+        assert_eq!(
+            sent,
+            ["35=4 34=1 36=2", "35=D 34=2", "35=4 34=3 36=5", "35=D 34=5"]
+        );
+    }
+
+    #[test]
+    fn fills_the_gap_for_a_message_it_cannot_copy() {
+        let mut connection = logged_on();
+        let mut body = FieldWriter::new();
+        body.write_data(Tag(95), Tag(96), b"a\x01b").unwrap();
+        let _ = connection.send_application("D", &body.finish(), at(1));
+
+        let sent = transmitted(connection.handle_message(resend_request(2, 0), at(5)));
+
+        let sent: Vec<String> = sent.iter().map(|message| summary(message)).collect();
+        assert_eq!(sent, ["35=4 34=2 36=3"]);
+    }
+
+    #[test]
+    fn ends_when_a_resend_request_cannot_be_read() {
+        let mut connection = logged_on();
+
+        let effects: Vec<Effect> = connection
+            .handle_message(inbound("2"), at(5))
+            .into_iter()
+            .collect();
+
+        assert!(matches!(effects[..], [Effect::Disconnect]));
+        assert!(connection.has_ended());
+    }
+
+    /// A ResendRequest (35=2) from the counterparty.
+    fn resend_request(begin_seq_no: i64, end_seq_no: i64) -> RawMessage {
+        let mut body = FieldWriter::new();
+        body.write_int(tags::BEGIN_SEQ_NO, begin_seq_no);
+        body.write_int(tags::END_SEQ_NO, end_seq_no);
+        inbound_with("2", &body.finish())
+    }
+
+    /// The messages `effects` transmits and nothing else, with a pipe for the separator.
+    fn transmitted(effects: Effects) -> Vec<String> {
+        effects
+            .into_iter()
+            .map(|effect| match effect {
+                Effect::Transmit(bytes) => String::from_utf8_lossy(&bytes).replace('\x01', "|"),
+                other => panic!("{other:?}"),
+            })
+            .collect()
+    }
+
+    /// The MsgType, MsgSeqNum and NewSeqNo of a message written with pipes.
+    fn summary(message: &str) -> String {
+        let wanted = ["35=", "34=", "36="];
+        let fields = message
+            .split('|')
+            .filter(|field| wanted.iter().any(|tag| field.starts_with(tag)));
+        fields.collect::<Vec<_>>().join(" ")
     }
 
     fn logged_on() -> Connection {
