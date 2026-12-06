@@ -1,8 +1,10 @@
 #![doc = include_str!("../README.md")]
 
 use refix_message::stream::Outcome;
-use refix_message::{Dialect, MessageStream, TimePrecision, UtcTimestamp};
-use refix_session::{Effect, Effects, Event, MonotonicTime, Now, Session, SessionConfig};
+use refix_message::{Dialect, MessageStream, RawMessage, TimePrecision, UtcTimestamp};
+use refix_session::{
+    Effect, Effects, Event, MonotonicTime, Now, SendError, Session, SessionConfig,
+};
 use std::collections::VecDeque;
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpStream, ToSocketAddrs};
@@ -41,6 +43,16 @@ impl<A: ToSocketAddrs> Driver<A> {
             let effects = self.wait();
             self.carry_out(effects);
         }
+    }
+
+    /// Sends a message from the application.
+    ///
+    /// `body` holds the fields after the header.
+    pub fn send(&mut self, msg_type: &str, body: &RawMessage) -> Result<(), SendError> {
+        let effects = self.session.send(msg_type, body, self.clock.now())?;
+        self.carry_out(effects);
+
+        Ok(())
     }
 
     /// Waits for the next thing to tell the session and tells it.
