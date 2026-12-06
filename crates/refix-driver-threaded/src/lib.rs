@@ -2,37 +2,47 @@
 
 use refix_message::stream::Outcome;
 use refix_message::{Dialect, MessageStream, TimePrecision, UtcTimestamp};
-use refix_session::{Effect, Effects, MonotonicTime, Now, Session, SessionConfig};
+use refix_session::{Effect, Effects, Event, MonotonicTime, Now, Session, SessionConfig};
+use std::collections::VecDeque;
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpStream, ToSocketAddrs};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use std::{io, thread};
 
-/// Runs a session that connects to `address`.
-pub fn run(address: impl ToSocketAddrs, config: SessionConfig) -> ! {
-    let clock = Clock::start();
-    let session = Session::initiator(config, clock.now());
-    let mut driver = Driver {
-        address,
-        clock,
-        session,
-        transport: None,
-    };
-
-    loop {
-        let effects = driver.wait();
-        driver.carry_out(effects);
-    }
-}
-
-struct Driver<A> {
+pub struct Driver<A> {
     address: A,
     clock: Clock,
+    events: VecDeque<Event>,
     session: Session,
     transport: Option<Transport>,
 }
 
 impl<A: ToSocketAddrs> Driver<A> {
+    /// Creates the driver of a session that connects to `address`.
+    pub fn initiator(address: A, config: SessionConfig) -> Self {
+        let clock = Clock::start();
+        let session = Session::initiator(config, clock.now());
+
+        Self {
+            address,
+            clock,
+            events: VecDeque::new(),
+            session,
+            transport: None,
+        }
+    }
+
+    /// Runs the session until it has something to tell the application.
+    pub fn next_event(&mut self) -> Event {
+        loop {
+            if let Some(event) = self.events.pop_front() {
+                return event;
+            }
+            let effects = self.wait();
+            self.carry_out(effects);
+        }
+    }
+
     /// Waits for the next thing to tell the session and tells it.
     fn wait(&mut self) -> Effects {
         loop {
@@ -63,8 +73,7 @@ impl<A: ToSocketAddrs> Driver<A> {
     fn carry_out(&mut self, effects: Effects) {
         for effect in effects {
             match effect {
-                // TODO: there is no application to report to yet
-                Effect::Report(_) => {}
+                Effect::Report(event) => self.events.push_back(event),
                 // TODO: persistence comes later
                 Effect::Journal { .. } => {}
                 Effect::Transmit(bytes) => self.transmit(&bytes),
