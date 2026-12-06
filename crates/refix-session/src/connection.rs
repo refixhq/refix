@@ -181,7 +181,7 @@ impl Connection {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_utils::{at, config, inbound};
+    use crate::test_utils::{at, config, inbound, inbound_between};
     use refix_message::Tag;
 
     #[test]
@@ -360,6 +360,46 @@ mod tests {
         let effects = connection.handle_message(inbound("0"));
 
         assert!(effects.into_iter().next().is_none());
+    }
+
+    #[test]
+    fn ends_when_a_message_is_from_another_sender() {
+        let mut connection = logged_on();
+
+        let effects: Vec<Effect> = connection
+            .handle_message(inbound_between("OTHER", "BUY", "8"))
+            .into_iter()
+            .collect();
+
+        assert!(matches!(effects[..], [Effect::Disconnect]));
+        assert!(connection.has_ended());
+    }
+
+    #[test]
+    fn ends_when_a_message_is_for_another_target() {
+        let mut connection = logged_on();
+
+        let effects: Vec<Effect> = connection
+            .handle_message(inbound_between("VENUE", "OTHER", "8"))
+            .into_iter()
+            .collect();
+
+        assert!(matches!(effects[..], [Effect::Disconnect]));
+        assert!(connection.has_ended());
+    }
+
+    #[test]
+    fn ends_when_a_header_field_is_missing() {
+        let mut connection = logged_on();
+        let mut header = FieldWriter::new();
+        header.write_str(tags::SENDER_COMP_ID, "VENUE").unwrap();
+        let body = FieldWriter::new().finish();
+        let message = frame("FIX.4.4", "8", &header.finish(), &body).unwrap();
+
+        let effects: Vec<Effect> = connection.handle_message(message).into_iter().collect();
+
+        assert!(matches!(effects[..], [Effect::Disconnect]));
+        assert!(connection.has_ended());
     }
 
     fn logged_on() -> Connection {
