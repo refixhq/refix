@@ -82,10 +82,13 @@ impl Connection {
     /// Handles a message from the counterparty.
     pub fn handle_message(&mut self, message: RawMessage) -> Effects {
         let mut effects = Effects::new();
-        let Some(header) = Header::read(&message) else {
-            effects.push(Effect::Disconnect);
-            self.phase = Phase::Ended;
-            return effects;
+        let header = match Header::read(&message) {
+            Some(header) if self.is_from_counterparty(&header) => header,
+            _ => {
+                effects.push(Effect::Disconnect);
+                self.phase = Phase::Ended;
+                return effects;
+            }
         };
         let is_logon = header.msg_type == Logon::MSG_TYPE.as_bytes();
         let is_application = messages::is_application(header.msg_type);
@@ -125,6 +128,12 @@ impl Connection {
         self.send(msg_type, body, now, &mut effects)?;
 
         Ok(effects)
+    }
+
+    /// Whether the CompIDs of `header` are those of a message from the counterparty to this side.
+    fn is_from_counterparty(&self, header: &Header) -> bool {
+        header.sender_comp_id == self.config.target_comp_id.as_bytes()
+            && header.target_comp_id == self.config.sender_comp_id.as_bytes()
     }
 
     /// Whether this connection is over.
