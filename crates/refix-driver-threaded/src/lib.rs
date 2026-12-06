@@ -3,7 +3,8 @@
 use refix_message::stream::Outcome;
 use refix_message::{Dialect, MessageStream, RawMessage, TimePrecision, UtcTimestamp};
 use refix_session::{
-    Effect, Effects, Event, MonotonicTime, Now, SendError, Session, SessionConfig,
+    Effect, Effects, Event, MonotonicTime, Now, RejectError, RejectReason, SendError, Session,
+    SessionConfig,
 };
 use std::collections::VecDeque;
 use std::io::{Read, Write};
@@ -50,6 +51,20 @@ impl<A: ToSocketAddrs> Driver<A> {
     /// `body` holds the fields after the header.
     pub fn send(&mut self, msg_type: &str, body: &RawMessage) -> Result<(), SendError> {
         let effects = self.session.send(msg_type, body, self.clock.now())?;
+        self.carry_out(effects);
+
+        Ok(())
+    }
+
+    /// Rejects a message from the counterparty.
+    ///
+    /// `message` is the message as the driver reported it.
+    pub fn reject(
+        &mut self,
+        message: &RawMessage,
+        reason: RejectReason,
+    ) -> Result<(), RejectError> {
+        let effects = self.session.reject(message, reason, self.clock.now())?;
         self.carry_out(effects);
 
         Ok(())

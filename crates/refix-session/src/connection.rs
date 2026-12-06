@@ -1,6 +1,9 @@
 use crate::header::Header;
-use crate::messages::{self, Logon};
-use crate::{Effect, Effects, Event, MonotonicTime, Now, SendError, SessionConfig, tags};
+use crate::messages::{self, Logon, Reject};
+use crate::{
+    Effect, Effects, Event, MonotonicTime, Now, RejectError, RejectReason, SendError,
+    SessionConfig, tags,
+};
 use refix_message::{FieldWriter, RawMessage, WriteError, frame};
 
 /// One connection of a FIX session, from logon to logout.
@@ -130,6 +133,30 @@ impl Connection {
         Ok(effects)
     }
 
+    /// Rejects a message from the counterparty.
+    pub fn reject(
+        &mut self,
+        message: &RawMessage,
+        reason: RejectReason,
+        now: Now,
+    ) -> Result<Effects, RejectError> {
+        let Phase::LoggedOn = self.phase else {
+            return Err(RejectError::NotLoggedOn);
+        };
+
+        let header = Header::read(message).ok_or(RejectError::UnreadableHeader)?;
+        let reject = Reject {
+            ref_seq_num: header.sequence,
+            ref_msg_type: header.msg_type,
+            reason,
+        };
+        let mut effects = Effects::new();
+        self.send(Reject::MSG_TYPE, &reject.body(), now, &mut effects)
+            .expect("the configuration was checked and the reject writes no framing field");
+
+        Ok(effects)
+    }
+
     /// Whether the CompIDs of `header` are those of a message from the counterparty to this side.
     fn is_from_counterparty(&self, header: &Header) -> bool {
         header.sender_comp_id == self.config.target_comp_id.as_bytes()
@@ -182,7 +209,8 @@ impl Connection {
 mod tests {
     use super::*;
     use crate::test_utils::{at, config, inbound, inbound_between};
-    use refix_message::Tag;
+    use bytes::Bytes;
+    use refix_message::{Dialect, InvalidValue, Tag, Tokenizer};
 
     #[test]
     fn sends_a_logon_when_first_due() {
@@ -400,6 +428,85 @@ mod tests {
 
         assert!(matches!(effects[..], [Effect::Disconnect]));
         assert!(connection.has_ended());
+    }
+
+    #[test]
+    fn ends_when_the_msg_type_is_empty() {
+        let mut connection = logged_on();
+        let bytes = Bytes::from_static(
+            b"8=FIX.4.4\x019=25\x0135=\x0149=VENUE\x0156=BUY\x0134=2\x0110=067\x01",
+        );
+        let message = Tokenizer::new(Dialect::new()).tokenize(bytes).unwrap();
+
+        let effects: Vec<Effect> = connection.handle_message(message).into_iter().collect();
+
+        assert!(matches!(effects[..], [Effect::Disconnect]));
+        assert!(connection.has_ended());
+    }
+
+    #[test]
+    fn rejects_a_message_for_a_missing_field() {
+        let mut connection = logged_on();
+        let reason = RejectReason::RequiredTagMissing(Tag(6));
+
+        let effects: Vec<Effect> = connection
+            .reject(&inbound("8"), reason, at(1))
+            .unwrap()
+            .into_iter()
+            .collect();
+
+        let [
+            Effect::Journal { sequence: 2, bytes },
+            Effect::Transmit(sent),
+        ] = &effects[..]
+        else {
+            panic!("{effects:?}");
+        };
+        assert_eq!(
+            String::from_utf8_lossy(sent).replace('\x01', "|"),
+            "8=FIX.4.4|9=74|35=3|49=BUY|56=VENUE|34=2|52=20261202-09:30:01.250|\
+             45=1|371=6|372=8|373=1|10=070|"
+        );
+        assert_eq!(bytes, sent);
+    }
+
+    #[test]
+    fn rejects_a_message_for_an_invalid_value() {
+        let mut connection = logged_on();
+        let reason = RejectReason::from(InvalidValue { tag: Tag(14) });
+
+        let effects: Vec<Effect> = connection
+            .reject(&inbound("8"), reason, at(1))
+            .unwrap()
+            .into_iter()
+            .collect();
+
+        let [_, Effect::Transmit(sent)] = &effects[..] else {
+            panic!("{effects:?}");
+        };
+        let sent = String::from_utf8_lossy(sent).replace('\x01', "|");
+        assert!(sent.contains("|45=1|371=14|372=8|373=6|"), "{sent}");
+    }
+
+    #[test]
+    fn refuses_to_reject_before_it_is_logged_on() {
+        let mut connection = Connection::initiate(config(), at(0));
+        let _ = connection.handle_deadline(at(0));
+        let reason = RejectReason::RequiredTagMissing(Tag(6));
+
+        let refused = connection.reject(&inbound("8"), reason, at(1));
+
+        assert_eq!(refused.unwrap_err(), RejectError::NotLoggedOn);
+    }
+
+    #[test]
+    fn refuses_to_reject_a_message_with_no_header() {
+        let mut connection = logged_on();
+        let reason = RejectReason::RequiredTagMissing(Tag(6));
+
+        let refused = connection.reject(&order(), reason, at(1));
+
+        assert_eq!(refused.unwrap_err(), RejectError::UnreadableHeader);
     }
 
     fn logged_on() -> Connection {

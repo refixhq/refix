@@ -7,6 +7,7 @@ mod error;
 mod event;
 mod header;
 mod messages;
+mod reject;
 mod session;
 mod tags;
 #[cfg(test)]
@@ -15,7 +16,8 @@ mod time;
 
 pub use config::SessionConfig;
 pub use effect::{Effect, Effects};
-pub use error::SendError;
+pub use error::{RejectError, SendError};
 pub use event::Event;
+pub use reject::RejectReason;
 pub use session::Session;
 pub use time::{MonotonicTime, Now};

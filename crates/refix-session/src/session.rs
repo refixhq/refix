@@ -1,5 +1,7 @@
 use crate::connection::Connection;
-use crate::{Effect, Effects, MonotonicTime, Now, SendError, SessionConfig};
+use crate::{
+    Effect, Effects, MonotonicTime, Now, RejectError, RejectReason, SendError, SessionConfig,
+};
 use refix_message::RawMessage;
 
 /// A FIX session.
@@ -130,6 +132,22 @@ impl Session {
         connection.send_application(msg_type, body, now)
     }
 
+    /// Rejects a message from the counterparty.
+    ///
+    /// `message` is the message as the session reported it.
+    pub fn reject(
+        &mut self,
+        message: &RawMessage,
+        reason: RejectReason,
+        now: Now,
+    ) -> Result<Effects, RejectError> {
+        let State::Connected(connection) = &mut self.state else {
+            return Err(RejectError::NotLoggedOn);
+        };
+
+        connection.reject(message, reason, now)
+    }
+
     fn reconnect_later(&mut self, now: Now) {
         self.state = State::Disconnected {
             connect_at: now.monotonic + self.config.reconnect_interval,
@@ -142,7 +160,7 @@ mod tests {
     use super::*;
     use crate::Event;
     use crate::test_utils::{at, config, inbound};
-    use refix_message::FieldWriter;
+    use refix_message::{FieldWriter, Tag};
 
     #[test]
     fn connects_as_soon_as_it_is_created() {
@@ -249,6 +267,16 @@ mod tests {
         ));
 
         assert_eq!(session.deadline(), at(32).monotonic);
+    }
+
+    #[test]
+    fn refuses_to_reject_while_disconnected() {
+        let mut session = connecting();
+        let reason = RejectReason::RequiredTagMissing(Tag(6));
+
+        let refused = session.reject(&inbound("8"), reason, at(1));
+
+        assert_eq!(refused.unwrap_err(), RejectError::NotLoggedOn);
     }
 
     fn connecting() -> Session {
