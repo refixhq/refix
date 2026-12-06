@@ -10,6 +10,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     loop {
         match driver.next_event() {
             Event::LoggedOn => driver.send("D", &new_order_single())?,
+            Event::Message(message) => println!("{message}"),
         }
     }
 }
