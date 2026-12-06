@@ -8,5 +8,6 @@ license.workspace = true
 
 [dependencies]
 refix-driver-threaded = { path = "../../../crates/refix-driver-threaded" }
+refix-fix44 = { path = "../../../crates/refix-fix44" }
 refix-message = { workspace = true }
 refix-session = { path = "../../../crates/refix-session" }

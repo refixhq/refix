@@ -337,6 +337,7 @@ name = "example-threaded-initiator"
 version = "0.0.0"
 dependencies = [
  "refix-driver-threaded",
+ "refix-fix44",
  "refix-message",
  "refix-session",
 ]
