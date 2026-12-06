@@ -10,7 +10,9 @@ describes how the repository is organised and the practices we follow.
 - `python/` — everything Python. `python/refix-engine` contains the PyO3 crate
   (`refix-engine`) together with the pure-Python package; it builds the
   `refix` distribution on PyPI and is never published to crates.io. Other
-  Python-related directories (benchmarks, examples) will live alongside it.
+  Python-related directories (benchmarks) will live alongside it.
+- `examples/` — runnable examples, grouped by language. Each directory in
+  `examples/rust/` is an unpublished crate of its own.
 
 ## Branches, commits and pull requests
 

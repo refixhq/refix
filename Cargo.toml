@@ -1,9 +1,10 @@
 [workspace]
 members = [
     "crates/*",
+    "examples/rust/*",
     "python/refix-engine",
 ]
-# The stock packages need `just generate-stock` first.
+# The stock packages need `just generate-stock` first, and so do the examples that use them.
 default-members = [
     "crates/refix",
     "crates/refix-cli",
