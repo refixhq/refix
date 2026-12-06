@@ -1,4 +1,5 @@
 use refix_driver_threaded::Driver;
+use refix_fix44::{ExecutionReport, Message};
 use refix_message::{Decimal, FieldWriter, RawMessage, Tag, TimePrecision, UtcTimestamp};
 use refix_session::{Event, SessionConfig};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -10,7 +11,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     loop {
         match driver.next_event() {
             Event::LoggedOn => driver.send("D", &new_order_single())?,
-            Event::Message(message) => println!("{message}"),
+            Event::Message(message) => match Message::from_raw(message) {
+                Message::ExecutionReport(report) => print_execution(&report)?,
+                other => println!("ignored: {other}"),
+            },
         }
     }
 }
@@ -30,4 +34,15 @@ fn new_order_single() -> RawMessage {
     body.write_decimal(Tag(38), Decimal::new(100, 0));
     body.write_str(Tag(40), "1").expect("a valid OrdType");
     body.finish()
+}
+
+/// Prints what an ExecutionReport (35=8) says about the order.
+fn print_execution(report: &ExecutionReport) -> Result<(), Box<dyn std::error::Error>> {
+    let cl_ord_id = report.cl_ord_id()?.ok_or("the report has no ClOrdID")?;
+    let status = report.ord_status()?.ok_or("the report has no OrdStatus")?;
+    let filled = report.cum_qty()?.ok_or("the report has no CumQty")?;
+    let price = report.avg_px()?.ok_or("the report has no AvgPx")?;
+    println!("{cl_ord_id}: {status:?}, {filled} filled at {price}");
+
+    Ok(())
 }
