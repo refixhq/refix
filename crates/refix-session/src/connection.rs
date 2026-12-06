@@ -1,5 +1,5 @@
 use crate::messages::Logon;
-use crate::{Effect, Effects, MonotonicTime, Now, SessionConfig, tags};
+use crate::{Effect, Effects, Event, MonotonicTime, Now, SessionConfig, tags};
 use refix_message::{FieldWriter, RawMessage, WriteError, frame};
 
 /// One connection of a FIX session, from logon to logout.
@@ -84,7 +84,10 @@ impl Connection {
         match self.phase {
             Phase::LoggingOn {
                 logon_sent: true, ..
-            } if is_logon => self.phase = Phase::LoggedOn,
+            } if is_logon => {
+                self.phase = Phase::LoggedOn;
+                effects.push(Effect::Report(Event::LoggedOn));
+            }
             Phase::LoggingOn { .. } => {
                 effects.push(Effect::Disconnect);
                 self.phase = Phase::Ended;
@@ -190,9 +193,12 @@ mod tests {
         let mut connection = Connection::initiate(config(), at(0));
         let _ = connection.handle_deadline(at(0));
 
-        let effects = connection.handle_message(inbound("A"));
+        let effects: Vec<Effect> = connection
+            .handle_message(inbound("A"))
+            .into_iter()
+            .collect();
 
-        assert!(effects.into_iter().next().is_none());
+        assert!(matches!(effects[..], [Effect::Report(Event::LoggedOn)]));
         assert!(!connection.has_ended());
         assert!(
             connection

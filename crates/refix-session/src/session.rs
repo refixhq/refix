@@ -124,6 +124,7 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Event;
     use crate::test_utils::{at, config, inbound};
 
     #[test]
@@ -203,8 +204,9 @@ mod tests {
         let _ = session.handle_connected(at(1));
         let _ = session.handle_deadline(at(1));
 
-        assert!(effects(session.handle_message(inbound("A"), at(2))).is_empty());
+        let reported = effects(session.handle_message(inbound("A"), at(2)));
 
+        assert!(matches!(reported[..], [Effect::Report(Event::LoggedOn)]));
         assert_eq!(session.deadline(), MonotonicTime::LAST);
     }
 

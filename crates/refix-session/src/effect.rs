@@ -1,9 +1,13 @@
 use bytes::Bytes;
 use std::{array, iter, vec};
 
+use crate::Event;
+
 /// Something the session wants its driver to do.
 #[derive(Clone, Debug)]
 pub enum Effect {
+    /// Report something to the application.
+    Report(Event),
     /// Store a message this side is sending, under its sequence number.
     ///
     /// The driver has to store it before it transmits the same bytes.
