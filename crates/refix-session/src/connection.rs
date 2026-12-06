@@ -6,6 +6,10 @@ use crate::{
 };
 use refix_message::{FieldWriter, RawMessage, WriteError, frame};
 
+/// The fields `framed` writes before the body: BeginString, BodyLength, MsgType, SenderCompID,
+/// TargetCompID, MsgSeqNum and SendingTime.
+const FRAMED_HEADER_FIELDS: usize = 7;
+
 /// One connection of a FIX session, from logon to logout.
 ///
 /// A driver calls [`Connection::handle_deadline`] when [`Connection::deadline`] is reached, and
@@ -15,6 +19,9 @@ pub struct Connection {
     config: SessionConfig,
     next_outbound: u64,
     phase: Phase,
+    /// Every message sent, in order: the message with sequence number 1 is first.
+    // TODO: belongs with the sequence numbers once they outlive a connection
+    sent: Vec<RawMessage>,
 }
 
 #[derive(Debug)]
@@ -39,6 +46,7 @@ impl Connection {
                 logon_sent: false,
                 deadline: now.monotonic,
             },
+            sent: Vec::new(),
         }
     }
 
@@ -191,6 +199,7 @@ impl Connection {
             bytes: bytes.clone(),
         });
         effects.push(Effect::Transmit(bytes));
+        self.sent.push(message);
         self.next_outbound += 1;
 
         Ok(())
@@ -212,36 +221,75 @@ impl Connection {
         frame(&self.config.begin_string, msg_type, &header.finish(), body)
     }
 
-    /// Answers `request` for the messages this connection sent.
+    /// Answers `request` from the messages this connection sent.
+    ///
+    /// An application message is sent again. Any other message is skipped with a gap fill.
     fn resend(&self, request: &ResendRequest, now: Now, effects: &mut Effects) {
-        let last = self.next_outbound - 1;
+        let last = self.sent.len() as u64;
         let begin = request.begin_seq_no.max(1);
         let end = match request.end_seq_no {
             0 => last,
             end => end.min(last),
         };
-        // TODO: every message is skipped until the connection keeps what it sent
-        if begin <= end {
-            self.fill_gap(begin, end + 1, now, effects);
+        let mut gap_from = None;
+        for sequence in begin..=end {
+            let sent = &self.sent[sequence as usize - 1];
+            match self.again(sent, sequence, now) {
+                Some(message) => {
+                    if let Some(from) = gap_from.take() {
+                        self.fill_gap(from, sequence, now, effects);
+                    }
+                    effects.push(Effect::Transmit(message.bytes().clone()));
+                }
+                None => {
+                    gap_from.get_or_insert(sequence);
+                }
+            }
         }
+        if let Some(from) = gap_from {
+            self.fill_gap(from, end + 1, now, effects);
+        }
+    }
+
+    /// The message to send in place of `sent`, or `None` when it is to be skipped.
+    fn again(&self, sent: &RawMessage, sequence: u64, now: Now) -> Option<RawMessage> {
+        let msg_type = sent.get_str(tags::MSG_TYPE).ok()??;
+        if !messages::is_application(msg_type.as_bytes()) {
+            return None;
+        }
+        let first_sent = sent.get(tags::SENDING_TIME)?;
+        let mut body = FieldWriter::new();
+        let fields = sent
+            .entries()
+            .skip(FRAMED_HEADER_FIELDS)
+            .filter(|(tag, _)| *tag != tags::CHECK_SUM);
+        for (tag, value) in fields {
+            // TODO: a data field that holds the separator cannot be copied this way
+            body.write(tag, value).ok()?;
+        }
+        self.framed_again(msg_type, &body.finish(), sequence, now, Some(first_sent))
+            .ok()
     }
 
     /// Tells the counterparty to skip the sequence numbers from `from` up to `new_seq_no`.
     fn fill_gap(&self, from: u64, new_seq_no: u64, now: Now, effects: &mut Effects) {
         let gap_fill = GapFill { new_seq_no };
         let message = self
-            .framed_again(GapFill::MSG_TYPE, &gap_fill.body(), from, now)
+            .framed_again(GapFill::MSG_TYPE, &gap_fill.body(), from, now, None)
             .expect("the configuration was checked and the gap fill writes no framing field");
         effects.push(Effect::Transmit(message.bytes().clone()));
     }
 
     /// Frames a message that takes a sequence number used before.
+    ///
+    /// `first_sent` is the SendingTime of the message when it was first sent.
     fn framed_again(
         &self,
         msg_type: &str,
         body: &RawMessage,
         sequence: u64,
         now: Now,
+        first_sent: Option<&[u8]>,
     ) -> Result<RawMessage, WriteError> {
         let sending_time = now.utc.with_precision(self.config.sending_time_precision);
         let mut header = FieldWriter::new();
@@ -250,7 +298,10 @@ impl Connection {
         header.write_int(tags::MSG_SEQ_NUM, sequence as i64);
         header.write_bool(tags::POSS_DUP_FLAG, true);
         header.write_utc_timestamp(tags::SENDING_TIME, sending_time);
-        header.write_utc_timestamp(tags::ORIG_SENDING_TIME, sending_time);
+        match first_sent {
+            Some(first_sent) => header.write(tags::ORIG_SENDING_TIME, first_sent)?,
+            None => header.write_utc_timestamp(tags::ORIG_SENDING_TIME, sending_time),
+        }
         frame(&self.config.begin_string, msg_type, &header.finish(), body)
     }
 }
