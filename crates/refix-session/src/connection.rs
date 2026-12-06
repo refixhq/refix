@@ -162,6 +162,7 @@ impl Connection {
 mod tests {
     use super::*;
     use crate::test_utils::{at, config, inbound};
+    use refix_message::Tag;
 
     #[test]
     fn sends_a_logon_when_first_due() {
@@ -257,5 +258,75 @@ mod tests {
 
         assert!(matches!(effects[..], [Effect::Disconnect]));
         assert!(connection.has_ended());
+    }
+
+    #[test]
+    fn sends_an_application_message_once_logged_on() {
+        let mut connection = logged_on();
+
+        let effects: Vec<Effect> = connection
+            .send_application("D", &order(), at(1))
+            .unwrap()
+            .into_iter()
+            .collect();
+
+        let [
+            Effect::Journal { sequence: 2, bytes },
+            Effect::Transmit(sent),
+        ] = &effects[..]
+        else {
+            panic!("{effects:?}");
+        };
+        assert_eq!(
+            String::from_utf8_lossy(sent).replace('\x01', "|"),
+            "8=FIX.4.4|9=62|35=D|49=BUY|56=VENUE|34=2|52=20261202-09:30:01.250|11=ORDER-1|10=201|"
+        );
+        assert_eq!(bytes, sent);
+    }
+
+    #[test]
+    fn refuses_to_send_before_it_is_logged_on() {
+        let mut connection = Connection::initiate(config(), at(0));
+        let _ = connection.handle_deadline(at(0));
+
+        let refused = connection.send_application("D", &order(), at(1));
+
+        assert_eq!(refused.unwrap_err(), SendError::NotLoggedOn);
+    }
+
+    #[test]
+    fn a_message_that_cannot_be_written_uses_no_sequence_number() {
+        let mut connection = logged_on();
+        let mut body = FieldWriter::new();
+        body.write_str(tags::MSG_TYPE, "D").unwrap();
+
+        let refused = connection.send_application("D", &body.finish(), at(1));
+
+        let reserved = WriteError::ReservedTag {
+            tag: tags::MSG_TYPE,
+        };
+        assert_eq!(refused.unwrap_err(), SendError::Write(reserved));
+        let effects: Vec<Effect> = connection
+            .send_application("D", &order(), at(1))
+            .unwrap()
+            .into_iter()
+            .collect();
+        assert!(matches!(
+            effects[..],
+            [Effect::Journal { sequence: 2, .. }, Effect::Transmit(_)]
+        ));
+    }
+
+    fn logged_on() -> Connection {
+        let mut connection = Connection::initiate(config(), at(0));
+        let _ = connection.handle_deadline(at(0));
+        let _ = connection.handle_message(inbound("A"));
+        connection
+    }
+
+    fn order() -> RawMessage {
+        let mut body = FieldWriter::new();
+        body.write_str(Tag(11), "ORDER-1").unwrap();
+        body.finish()
     }
 }

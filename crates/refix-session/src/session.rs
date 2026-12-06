@@ -142,6 +142,7 @@ mod tests {
     use super::*;
     use crate::Event;
     use crate::test_utils::{at, config, inbound};
+    use refix_message::FieldWriter;
 
     #[test]
     fn connects_as_soon_as_it_is_created() {
@@ -224,6 +225,16 @@ mod tests {
 
         assert!(matches!(reported[..], [Effect::Report(Event::LoggedOn)]));
         assert_eq!(session.deadline(), MonotonicTime::LAST);
+    }
+
+    #[test]
+    fn refuses_to_send_while_disconnected() {
+        let mut session = connecting();
+        let body = FieldWriter::new().finish();
+
+        let refused = session.send("D", &body, at(1));
+
+        assert_eq!(refused.unwrap_err(), SendError::NotLoggedOn);
     }
 
     #[test]
