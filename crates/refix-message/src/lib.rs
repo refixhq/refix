@@ -28,6 +28,6 @@ pub use stream::MessageStream;
 pub use tag::Tag;
 pub use tokenizer::{TokenizeError, Tokenizer};
 pub use value::{
-    Date, Decimal, InvalidValue, MonthYear, OutOfRange, Time, TimePrecision, UtcTimestamp,
+    Date, Decimal, MonthYear, OutOfRange, ReadError, Time, TimePrecision, UtcTimestamp,
 };
 pub use writer::{FieldWriter, WriteError, frame};

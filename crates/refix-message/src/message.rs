@@ -1,6 +1,6 @@
 use std::fmt::{self, Write};
 
-use crate::{Date, Decimal, InvalidValue, KnownTags, MonthYear, Tag, Time, UtcTimestamp};
+use crate::{Date, Decimal, KnownTags, MonthYear, ReadError, Tag, Time, UtcTimestamp};
 use bytes::Bytes;
 
 /// A field's position in a message's index.
@@ -71,42 +71,42 @@ impl RawMessage {
     }
 
     /// First occurrence of `tag` as UTF-8 text or `Ok(None)` when absent.
-    pub fn get_str(&self, tag: Tag) -> Result<Option<&str>, InvalidValue> {
+    pub fn get_str(&self, tag: Tag) -> Result<Option<&str>, ReadError> {
         self.scope().get_str(tag)
     }
 
     /// First occurrence of `tag` parsed as an integer or `Ok(None)` when absent.
-    pub fn get_int(&self, tag: Tag) -> Result<Option<i64>, InvalidValue> {
+    pub fn get_int(&self, tag: Tag) -> Result<Option<i64>, ReadError> {
         self.scope().get_int(tag)
     }
 
     /// First occurrence of `tag` parsed as a boolean or `Ok(None)` when absent.
-    pub fn get_bool(&self, tag: Tag) -> Result<Option<bool>, InvalidValue> {
+    pub fn get_bool(&self, tag: Tag) -> Result<Option<bool>, ReadError> {
         self.scope().get_bool(tag)
     }
 
     /// First occurrence of `tag` parsed as a decimal or `Ok(None)` when absent.
-    pub fn get_decimal(&self, tag: Tag) -> Result<Option<Decimal>, InvalidValue> {
+    pub fn get_decimal(&self, tag: Tag) -> Result<Option<Decimal>, ReadError> {
         self.scope().get_decimal(tag)
     }
 
     /// First occurrence of `tag` parsed as a UTC timestamp or `Ok(None)` when absent.
-    pub fn get_utc_timestamp(&self, tag: Tag) -> Result<Option<UtcTimestamp>, InvalidValue> {
+    pub fn get_utc_timestamp(&self, tag: Tag) -> Result<Option<UtcTimestamp>, ReadError> {
         self.scope().get_utc_timestamp(tag)
     }
 
     /// First occurrence of `tag` parsed as a date or `Ok(None)` when absent.
-    pub fn get_date(&self, tag: Tag) -> Result<Option<Date>, InvalidValue> {
+    pub fn get_date(&self, tag: Tag) -> Result<Option<Date>, ReadError> {
         self.scope().get_date(tag)
     }
 
     /// First occurrence of `tag` parsed as a time of day or `Ok(None)` when absent.
-    pub fn get_time(&self, tag: Tag) -> Result<Option<Time>, InvalidValue> {
+    pub fn get_time(&self, tag: Tag) -> Result<Option<Time>, ReadError> {
         self.scope().get_time(tag)
     }
 
     /// First occurrence of `tag` parsed as a month or `Ok(None)` when absent.
-    pub fn get_month_year(&self, tag: Tag) -> Result<Option<MonthYear>, InvalidValue> {
+    pub fn get_month_year(&self, tag: Tag) -> Result<Option<MonthYear>, ReadError> {
         self.scope().get_month_year(tag)
     }
 
@@ -172,82 +172,82 @@ impl<'a> Scope<'a> {
     }
 
     /// First occurrence of `tag` as UTF-8 text or `Ok(None)` when absent.
-    pub fn get_str(&self, tag: Tag) -> Result<Option<&'a str>, InvalidValue> {
+    pub fn get_str(&self, tag: Tag) -> Result<Option<&'a str>, ReadError> {
         let Some(value) = self.get(tag) else {
             return Ok(None);
         };
 
-        let value = std::str::from_utf8(value).map_err(|_| InvalidValue { tag })?;
+        let value = std::str::from_utf8(value).map_err(|_| ReadError::Invalid { tag })?;
         Ok(Some(value))
     }
 
     /// First occurrence of `tag` parsed as an integer or `Ok(None)` when absent.
-    pub fn get_int(&self, tag: Tag) -> Result<Option<i64>, InvalidValue> {
+    pub fn get_int(&self, tag: Tag) -> Result<Option<i64>, ReadError> {
         let Some(value) = self.get_str(tag)? else {
             return Ok(None);
         };
 
-        let value = value.parse().map_err(|_| InvalidValue { tag })?;
+        let value = value.parse().map_err(|_| ReadError::Invalid { tag })?;
         Ok(Some(value))
     }
 
     /// First occurrence of `tag` parsed as a boolean or `Ok(None)` when absent.
-    pub fn get_bool(&self, tag: Tag) -> Result<Option<bool>, InvalidValue> {
+    pub fn get_bool(&self, tag: Tag) -> Result<Option<bool>, ReadError> {
         match self.get(tag) {
             None => Ok(None),
             Some(b"Y") => Ok(Some(true)),
             Some(b"N") => Ok(Some(false)),
-            Some(_) => Err(InvalidValue { tag }),
+            Some(_) => Err(ReadError::Invalid { tag }),
         }
     }
 
     /// First occurrence of `tag` parsed as a decimal or `Ok(None)` when absent.
-    pub fn get_decimal(&self, tag: Tag) -> Result<Option<Decimal>, InvalidValue> {
+    pub fn get_decimal(&self, tag: Tag) -> Result<Option<Decimal>, ReadError> {
         let Some(value) = self.get(tag) else {
             return Ok(None);
         };
 
-        let value = Decimal::parse(value).ok_or(InvalidValue { tag })?;
+        let value = Decimal::parse(value).ok_or(ReadError::Invalid { tag })?;
         Ok(Some(value))
     }
 
     /// First occurrence of `tag` parsed as a UTC timestamp or `Ok(None)` when absent.
-    pub fn get_utc_timestamp(&self, tag: Tag) -> Result<Option<UtcTimestamp>, InvalidValue> {
+    pub fn get_utc_timestamp(&self, tag: Tag) -> Result<Option<UtcTimestamp>, ReadError> {
         let Some(value) = self.get(tag) else {
             return Ok(None);
         };
 
-        let value = UtcTimestamp::parse(value).ok_or(InvalidValue { tag })?;
+        let value = UtcTimestamp::parse(value).ok_or(ReadError::Invalid { tag })?;
         Ok(Some(value))
     }
 
     /// First occurrence of `tag` parsed as a date or `Ok(None)` when absent.
-    pub fn get_date(&self, tag: Tag) -> Result<Option<Date>, InvalidValue> {
+    pub fn get_date(&self, tag: Tag) -> Result<Option<Date>, ReadError> {
         let Some(value) = self.get(tag) else {
             return Ok(None);
         };
 
-        let value = Date::parse(value).ok_or(InvalidValue { tag })?;
+        let value = Date::parse(value).ok_or(ReadError::Invalid { tag })?;
         Ok(Some(value))
     }
 
     /// First occurrence of `tag` parsed as a time of day or `Ok(None)` when absent.
-    pub fn get_time(&self, tag: Tag) -> Result<Option<Time>, InvalidValue> {
+    pub fn get_time(&self, tag: Tag) -> Result<Option<Time>, ReadError> {
         let Some(value) = self.get(tag) else {
             return Ok(None);
         };
 
-        let value = Time::parse(value).ok_or(InvalidValue { tag })?;
+        let value = Time::parse(value).ok_or(ReadError::Invalid { tag })?;
         Ok(Some(value))
     }
 
     /// First occurrence of `tag` parsed as a month or `Ok(None)` when absent.
-    pub fn get_month_year(&self, tag: Tag) -> Result<Option<MonthYear>, InvalidValue> {
+    pub fn get_month_year(&self, tag: Tag) -> Result<Option<MonthYear>, ReadError> {
         let Some(value) = self.get(tag) else {
             return Ok(None);
         };
 
-        let value = MonthYear::parse(value).ok_or(InvalidValue { tag })?;
+        let value = MonthYear::parse(value).ok_or(ReadError::Invalid { tag })?;
         Ok(Some(value))
     }
 
@@ -399,7 +399,10 @@ mod tests {
     #[test]
     fn get_str_rejects_invalid_utf8() {
         let message = message_of(&[(58, b"caf\xE9".as_slice())]);
-        assert_eq!(message.get_str(Tag(58)), Err(InvalidValue { tag: Tag(58) }));
+        assert_eq!(
+            message.get_str(Tag(58)),
+            Err(ReadError::Invalid { tag: Tag(58) })
+        );
     }
 
     #[test]
@@ -423,19 +426,28 @@ mod tests {
     #[test]
     fn get_int_rejects_garbage() {
         let message = message_of(&[(38, "12x3")]);
-        assert_eq!(message.get_int(Tag(38)), Err(InvalidValue { tag: Tag(38) }));
+        assert_eq!(
+            message.get_int(Tag(38)),
+            Err(ReadError::Invalid { tag: Tag(38) })
+        );
     }
 
     #[test]
     fn get_int_rejects_an_empty_value() {
         let message = message_of(&[(38, "")]);
-        assert_eq!(message.get_int(Tag(38)), Err(InvalidValue { tag: Tag(38) }));
+        assert_eq!(
+            message.get_int(Tag(38)),
+            Err(ReadError::Invalid { tag: Tag(38) })
+        );
     }
 
     #[test]
     fn get_int_rejects_invalid_utf8() {
         let message = message_of(&[(38, b"\xE9".as_slice())]);
-        assert_eq!(message.get_int(Tag(38)), Err(InvalidValue { tag: Tag(38) }));
+        assert_eq!(
+            message.get_int(Tag(38)),
+            Err(ReadError::Invalid { tag: Tag(38) })
+        );
     }
 
     #[test]
@@ -457,7 +469,7 @@ mod tests {
             let message = message_of(&[(43, value)]);
             assert_eq!(
                 message.get_bool(Tag(43)),
-                Err(InvalidValue { tag: Tag(43) }),
+                Err(ReadError::Invalid { tag: Tag(43) }),
                 "{value:?}"
             );
         }
@@ -483,7 +495,7 @@ mod tests {
         let message = message_of(&[(44, "1e5")]);
         assert_eq!(
             message.get_decimal(Tag(44)),
-            Err(InvalidValue { tag: Tag(44) })
+            Err(ReadError::Invalid { tag: Tag(44) })
         );
     }
 
@@ -510,7 +522,7 @@ mod tests {
         let message = message_of(&[(52, "2026-10-30T14:29:51Z")]);
         assert_eq!(
             message.get_utc_timestamp(Tag(52)),
-            Err(InvalidValue { tag: Tag(52) })
+            Err(ReadError::Invalid { tag: Tag(52) })
         );
     }
 
@@ -531,7 +543,7 @@ mod tests {
         let message = message_of(&[(75, "2026-10-30")]);
         assert_eq!(
             message.get_date(Tag(75)),
-            Err(InvalidValue { tag: Tag(75) })
+            Err(ReadError::Invalid { tag: Tag(75) })
         );
     }
 
@@ -555,7 +567,7 @@ mod tests {
         let message = message_of(&[(273, "14:29:51Z")]);
         assert_eq!(
             message.get_time(Tag(273)),
-            Err(InvalidValue { tag: Tag(273) })
+            Err(ReadError::Invalid { tag: Tag(273) })
         );
     }
 
@@ -579,7 +591,7 @@ mod tests {
         let message = message_of(&[(200, "2026-12")]);
         assert_eq!(
             message.get_month_year(Tag(200)),
-            Err(InvalidValue { tag: Tag(200) })
+            Err(ReadError::Invalid { tag: Tag(200) })
         );
     }
 
@@ -669,7 +681,10 @@ mod tests {
             let tail = scope_of(&message, 2, 4);
 
             assert_eq!(tail.get_str(Tag(58)), Ok(Some("second")));
-            assert_eq!(tail.get_int(Tag(38)), Err(InvalidValue { tag: Tag(38) }));
+            assert_eq!(
+                tail.get_int(Tag(38)),
+                Err(ReadError::Invalid { tag: Tag(38) })
+            );
         }
 
         #[test]

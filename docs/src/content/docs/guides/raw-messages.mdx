@@ -64,8 +64,8 @@ The examples read this order, shown as ReFIX prints it:
 		let text = message.get_str(Tag(58))?;            // None
 		```
 
-		A field that is absent reads as `Ok(None)`. A value that cannot be converted is an `Err` holding an
-		`InvalidValue`, which names the tag.
+		A field that is absent reads as `Ok(None)`. A value that cannot be converted is an `Err` holding
+		`ReadError::Invalid`, which names the tag.
 	</TabItem>
 </Tabs>
 

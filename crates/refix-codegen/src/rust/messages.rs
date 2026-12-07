@@ -139,28 +139,28 @@ pub(super) fn emit_accessor(field: &Field, names: &Names, lifetime: Lifetime) ->
 
     let method = match Conversion::of(field) {
         Conversion::Str => format!(
-            "    pub fn {name}(&self) -> Result<Option<{reference}str>, InvalidValue> {{\n        self.0.get_str(Tag({tag}))\n    }}\n"
+            "    pub fn {name}(&self) -> Result<Option<{reference}str>, ReadError> {{\n        self.0.get_str(Tag({tag}))\n    }}\n"
         ),
         Conversion::Int => format!(
-            "    pub fn {name}(&self) -> Result<Option<i64>, InvalidValue> {{\n        self.0.get_int(Tag({tag}))\n    }}\n"
+            "    pub fn {name}(&self) -> Result<Option<i64>, ReadError> {{\n        self.0.get_int(Tag({tag}))\n    }}\n"
         ),
         Conversion::Bool => format!(
-            "    pub fn {name}(&self) -> Result<Option<bool>, InvalidValue> {{\n        self.0.get_bool(Tag({tag}))\n    }}\n"
+            "    pub fn {name}(&self) -> Result<Option<bool>, ReadError> {{\n        self.0.get_bool(Tag({tag}))\n    }}\n"
         ),
         Conversion::Decimal => format!(
-            "    pub fn {name}(&self) -> Result<Option<Decimal>, InvalidValue> {{\n        self.0.get_decimal(Tag({tag}))\n    }}\n"
+            "    pub fn {name}(&self) -> Result<Option<Decimal>, ReadError> {{\n        self.0.get_decimal(Tag({tag}))\n    }}\n"
         ),
         Conversion::Date => format!(
-            "    pub fn {name}(&self) -> Result<Option<Date>, InvalidValue> {{\n        self.0.get_date(Tag({tag}))\n    }}\n"
+            "    pub fn {name}(&self) -> Result<Option<Date>, ReadError> {{\n        self.0.get_date(Tag({tag}))\n    }}\n"
         ),
         Conversion::MonthYear => format!(
-            "    pub fn {name}(&self) -> Result<Option<MonthYear>, InvalidValue> {{\n        self.0.get_month_year(Tag({tag}))\n    }}\n"
+            "    pub fn {name}(&self) -> Result<Option<MonthYear>, ReadError> {{\n        self.0.get_month_year(Tag({tag}))\n    }}\n"
         ),
         Conversion::Time => format!(
-            "    pub fn {name}(&self) -> Result<Option<Time>, InvalidValue> {{\n        self.0.get_time(Tag({tag}))\n    }}\n"
+            "    pub fn {name}(&self) -> Result<Option<Time>, ReadError> {{\n        self.0.get_time(Tag({tag}))\n    }}\n"
         ),
         Conversion::UtcTimestamp => format!(
-            "    pub fn {name}(&self) -> Result<Option<UtcTimestamp>, InvalidValue> {{\n        self.0.get_utc_timestamp(Tag({tag}))\n    }}\n"
+            "    pub fn {name}(&self) -> Result<Option<UtcTimestamp>, ReadError> {{\n        self.0.get_utc_timestamp(Tag({tag}))\n    }}\n"
         ),
         Conversion::StrEnum => {
             let type_name = names.enum_type(field);
@@ -174,11 +174,11 @@ pub(super) fn emit_accessor(field: &Field, names: &Names, lifetime: Lifetime) ->
         Conversion::MultipleValues => {
             let type_name = names.enum_type(field);
             format!(
-                "    pub fn {name}(&self) -> Result<Option<MultipleValues<{type_lifetime}, {type_name}<{type_lifetime}>>>, InvalidValue> {{\n        self.0.get_multiple_values(Tag({tag}))\n    }}\n"
+                "    pub fn {name}(&self) -> Result<Option<MultipleValues<{type_lifetime}, {type_name}<{type_lifetime}>>>, ReadError> {{\n        self.0.get_multiple_values(Tag({tag}))\n    }}\n"
             )
         }
         Conversion::MultipleStr => format!(
-            "    pub fn {name}(&self) -> Result<Option<MultipleValues<{type_lifetime}, {reference}str>>, InvalidValue> {{\n        self.0.get_multiple_values(Tag({tag}))\n    }}\n"
+            "    pub fn {name}(&self) -> Result<Option<MultipleValues<{type_lifetime}, {reference}str>>, ReadError> {{\n        self.0.get_multiple_values(Tag({tag}))\n    }}\n"
         ),
         Conversion::Bytes | Conversion::Raw => format!(
             "    pub fn {name}(&self) -> Option<{reference}[u8]> {{\n        self.0.get(Tag({tag}))\n    }}\n"
@@ -198,7 +198,7 @@ fn emit_enum_accessor(
     type_name: &str,
 ) -> String {
     format!(
-        "    pub fn {name}(&self) -> Result<Option<{enum_type}>, InvalidValue> {{\n        Ok(self.0.{getter}(Tag({tag}))?.map({type_name}::from_value))\n    }}\n"
+        "    pub fn {name}(&self) -> Result<Option<{enum_type}>, ReadError> {{\n        Ok(self.0.{getter}(Tag({tag}))?.map({type_name}::from_value))\n    }}\n"
     )
 }
 
@@ -270,7 +270,7 @@ mod tests {
     fn a_scope_string_borrows_for_the_scope() {
         assert_eq!(
             scope_signature(&field("PartyID", 448, DataType::String)),
-            "pub fn party_id(&self) -> Result<Option<&'a str>, InvalidValue> {"
+            "pub fn party_id(&self) -> Result<Option<&'a str>, ReadError> {"
         );
     }
 
@@ -278,7 +278,7 @@ mod tests {
     fn a_char_reads_as_text() {
         assert_eq!(
             scope_signature(&field("OptAttribute", 206, DataType::Char)),
-            "pub fn opt_attribute(&self) -> Result<Option<&'a str>, InvalidValue> {"
+            "pub fn opt_attribute(&self) -> Result<Option<&'a str>, ReadError> {"
         );
     }
 
@@ -286,7 +286,7 @@ mod tests {
     fn an_int_based_type_reads_as_an_integer() {
         assert_eq!(
             scope_signature(&field("MsgSeqNum", 34, DataType::SeqNum)),
-            "pub fn msg_seq_num(&self) -> Result<Option<i64>, InvalidValue> {"
+            "pub fn msg_seq_num(&self) -> Result<Option<i64>, ReadError> {"
         );
     }
 
@@ -294,7 +294,7 @@ mod tests {
     fn a_boolean_reads_as_a_bool() {
         assert_eq!(
             scope_signature(&field("LocateReqd", 114, DataType::Boolean)),
-            "pub fn locate_reqd(&self) -> Result<Option<bool>, InvalidValue> {"
+            "pub fn locate_reqd(&self) -> Result<Option<bool>, ReadError> {"
         );
     }
 
@@ -302,7 +302,7 @@ mod tests {
     fn a_float_reads_as_a_decimal() {
         assert_eq!(
             scope_signature(&field("Price", 44, DataType::Price)),
-            "pub fn price(&self) -> Result<Option<Decimal>, InvalidValue> {"
+            "pub fn price(&self) -> Result<Option<Decimal>, ReadError> {"
         );
     }
 
@@ -310,7 +310,7 @@ mod tests {
     fn a_date_reads_as_a_date() {
         assert_eq!(
             scope_signature(&field("SettlDate", 64, DataType::LocalMktDate)),
-            "pub fn settl_date(&self) -> Result<Option<Date>, InvalidValue> {"
+            "pub fn settl_date(&self) -> Result<Option<Date>, ReadError> {"
         );
     }
 
@@ -318,7 +318,7 @@ mod tests {
     fn a_month_year_reads_as_a_month_year() {
         assert_eq!(
             scope_signature(&field("MaturityMonthYear", 200, DataType::MonthYear)),
-            "pub fn maturity_month_year(&self) -> Result<Option<MonthYear>, InvalidValue> {"
+            "pub fn maturity_month_year(&self) -> Result<Option<MonthYear>, ReadError> {"
         );
     }
 
@@ -326,7 +326,7 @@ mod tests {
     fn a_utc_time_reads_as_a_time() {
         assert_eq!(
             scope_signature(&field("MDEntryTime", 273, DataType::UtcTimeOnly)),
-            "pub fn md_entry_time(&self) -> Result<Option<Time>, InvalidValue> {"
+            "pub fn md_entry_time(&self) -> Result<Option<Time>, ReadError> {"
         );
     }
 
@@ -334,7 +334,7 @@ mod tests {
     fn a_utc_timestamp_reads_as_a_utc_timestamp() {
         assert_eq!(
             scope_signature(&field("TransactTime", 60, DataType::UtcTimestamp)),
-            "pub fn transact_time(&self) -> Result<Option<UtcTimestamp>, InvalidValue> {"
+            "pub fn transact_time(&self) -> Result<Option<UtcTimestamp>, ReadError> {"
         );
     }
 
@@ -377,7 +377,7 @@ mod tests {
         let ord_type = with_value(field("OrdType", 40, DataType::Char));
         assert_eq!(
             scope_signature(&ord_type),
-            "pub fn ord_type(&self) -> Result<Option<OrdType<'a>>, InvalidValue> {"
+            "pub fn ord_type(&self) -> Result<Option<OrdType<'a>>, ReadError> {"
         );
     }
 
@@ -386,7 +386,7 @@ mod tests {
         let party_role = with_value(field("PartyRole", 452, DataType::Int));
         assert_eq!(
             scope_signature(&party_role),
-            "pub fn party_role(&self) -> Result<Option<PartyRole>, InvalidValue> {"
+            "pub fn party_role(&self) -> Result<Option<PartyRole>, ReadError> {"
         );
     }
 
@@ -397,7 +397,7 @@ mod tests {
 
         assert_eq!(
             method(&accessor),
-            "    pub fn exec_inst(&self) -> Result<Option<MultipleValues<'_, ExecInst<'_>>>, InvalidValue> {\n        self.0.get_multiple_values(Tag(18))\n    }\n"
+            "    pub fn exec_inst(&self) -> Result<Option<MultipleValues<'_, ExecInst<'_>>>, ReadError> {\n        self.0.get_multiple_values(Tag(18))\n    }\n"
         );
     }
 
@@ -406,7 +406,7 @@ mod tests {
         let exec_inst = with_value(field("ExecInst", 18, DataType::MultipleCharValue));
         assert_eq!(
             scope_signature(&exec_inst),
-            "pub fn exec_inst(&self) -> Result<Option<MultipleValues<'a, ExecInst<'a>>>, InvalidValue> {"
+            "pub fn exec_inst(&self) -> Result<Option<MultipleValues<'a, ExecInst<'a>>>, ReadError> {"
         );
     }
 
@@ -415,7 +415,7 @@ mod tests {
         let exec_inst = field("ExecInst", 18, DataType::MultipleStringValue);
         assert_eq!(
             scope_signature(&exec_inst),
-            "pub fn exec_inst(&self) -> Result<Option<MultipleValues<'a, &'a str>>, InvalidValue> {"
+            "pub fn exec_inst(&self) -> Result<Option<MultipleValues<'a, &'a str>>, ReadError> {"
         );
     }
 
