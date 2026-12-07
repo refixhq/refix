@@ -1,7 +1,7 @@
 mod error;
 
 use crate::message::{Scope, Slot};
-use crate::{InvalidValue, RawMessage, Tag};
+use crate::{RawMessage, ReadError, Tag};
 pub use error::GroupTableError;
 use layout::Layout;
 use std::fmt;
@@ -390,7 +390,7 @@ impl RawMessage {
         &self,
         table: &impl GroupLayout,
         known: &KnownTags<'_>,
-    ) -> Result<Option<Group<'_>>, InvalidValue> {
+    ) -> Result<Option<Group<'_>>, ReadError> {
         self.scope().get_group(table, known)
     }
 }
@@ -417,12 +417,12 @@ impl<'a> Scope<'a> {
         &self,
         table: &impl GroupLayout,
         known: &KnownTags<'_>,
-    ) -> Result<Option<Group<'a>>, InvalidValue> {
+    ) -> Result<Option<Group<'a>>, ReadError> {
         let Some(walk) = self.walk_group(table, known) else {
             return Ok(None);
         };
         if !walk.anomalies.is_empty() {
-            return Err(InvalidValue {
+            return Err(ReadError::Invalid {
                 tag: table.count_tag(),
             });
         }
@@ -780,7 +780,7 @@ mod tests {
                 let message = message(body);
                 assert_eq!(
                     message.get_group(&NO_PARTY_IDS, &KNOWN).unwrap_err(),
-                    InvalidValue { tag: Tag(453) },
+                    ReadError::Invalid { tag: Tag(453) },
                     "{body}"
                 );
             }

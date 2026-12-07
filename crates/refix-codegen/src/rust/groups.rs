@@ -124,7 +124,7 @@ pub(super) fn emit_group_accessor(
     );
     let docs = member_docs(&summary, count_name, name);
     format!(
-        "{docs}    pub fn {name}(&self) -> Result<Instances<{lifetime}, {type_name}<{lifetime}>>, InvalidValue> {{\n        self.0.get_group(&{type_name}::TABLE, &{known_tags}).map(Instances::from)\n    }}\n"
+        "{docs}    pub fn {name}(&self) -> Result<Instances<{lifetime}, {type_name}<{lifetime}>>, ReadError> {{\n        self.0.get_group(&{type_name}::TABLE, &{known_tags}).map(Instances::from)\n    }}\n"
     )
 }
 

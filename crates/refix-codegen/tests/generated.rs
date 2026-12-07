@@ -8,7 +8,7 @@ use bytes::Bytes;
 use refix_codegen::rust::generate;
 use refix_dictionary::quickfix;
 use refix_message::{
-    Date, Decimal, InvalidValue, MonthYear, Tag, Time, TimePrecision, Tokenizer, UtcTimestamp,
+    Date, Decimal, MonthYear, ReadError, Tag, Time, TimePrecision, Tokenizer, UtcTimestamp,
 };
 
 // Not every generated item is read here, e.g. `DIALECT`.
@@ -205,7 +205,7 @@ fn a_malformed_value_reads_as_an_error() {
 
     assert_eq!(
         order.order_qty_data().order_qty(),
-        Err(InvalidValue { tag: Tag(38) })
+        Err(ReadError::Invalid { tag: Tag(38) })
     );
 }
 
@@ -255,7 +255,7 @@ fn a_malformed_group_reads_as_an_error() {
 
     assert_eq!(
         order.party_ids().unwrap_err(),
-        InvalidValue { tag: Tag(453) }
+        ReadError::Invalid { tag: Tag(453) }
     );
 }
 
@@ -634,7 +634,7 @@ fn a_non_integer_int_coded_enum_is_an_error() {
 
     assert_eq!(
         parties.get(0).unwrap().party_role(),
-        Err(InvalidValue { tag: Tag(452) })
+        Err(ReadError::Invalid { tag: Tag(452) })
     );
 }
 
@@ -686,6 +686,6 @@ fn badly_spaced_multiple_values_are_an_error() {
 
     assert_eq!(
         order.exec_inst().unwrap_err(),
-        InvalidValue { tag: Tag(18) }
+        ReadError::Invalid { tag: Tag(18) }
     );
 }

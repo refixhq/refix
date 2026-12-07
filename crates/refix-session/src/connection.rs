@@ -311,7 +311,7 @@ mod tests {
     use super::*;
     use crate::test_utils::{at, config, inbound, inbound_between, inbound_with};
     use bytes::Bytes;
-    use refix_message::{Dialect, InvalidValue, Tag, Tokenizer};
+    use refix_message::{Dialect, ReadError, Tag, Tokenizer};
 
     #[test]
     fn sends_a_logon_when_first_due() {
@@ -580,7 +580,7 @@ mod tests {
     #[test]
     fn rejects_a_message_for_an_invalid_value() {
         let mut connection = logged_on();
-        let reason = RejectReason::from(InvalidValue { tag: Tag(14) });
+        let reason = RejectReason::from(ReadError::Invalid { tag: Tag(14) });
 
         let effects: Vec<Effect> = connection
             .reject(&inbound("8"), reason, at(1))

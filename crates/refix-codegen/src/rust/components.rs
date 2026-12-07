@@ -106,13 +106,13 @@ impl<'a> Instrument<'a> {
 
     /// The `Symbol` (55) field.
     #[doc(alias = "Symbol")]
-    pub fn symbol(&self) -> Result<Option<&'a str>, InvalidValue> {
+    pub fn symbol(&self) -> Result<Option<&'a str>, ReadError> {
         self.0.get_str(Tag(55))
     }
 
     /// The instances of the `NoSecurityAltID` (454) group.
     #[doc(alias = "NoSecurityAltID")]
-    pub fn security_alt_id(&self) -> Result<Instances<'a, SecAltIDGrp<'a>>, InvalidValue> {
+    pub fn security_alt_id(&self) -> Result<Instances<'a, SecAltIDGrp<'a>>, ReadError> {
         self.0.get_group(&SecAltIDGrp::TABLE, &self.1).map(Instances::from)
     }
 

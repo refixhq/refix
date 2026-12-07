@@ -150,7 +150,7 @@ impl Uses {
             match member {
                 dictionary::Member::Field { field, .. } => self.field(field, names),
                 dictionary::Member::Group(group) => {
-                    self.runtime.extend(["Instances", "InvalidValue", "Tag"]);
+                    self.runtime.extend(["Instances", "ReadError", "Tag"]);
                     self.types.insert(names.group_type(group).to_owned());
                 }
                 dictionary::Member::Component(component) => {
@@ -164,7 +164,7 @@ impl Uses {
         let conversion = Conversion::of(field);
         self.runtime.insert("Tag");
         if !matches!(conversion, Conversion::Bytes | Conversion::Raw) {
-            self.runtime.insert("InvalidValue");
+            self.runtime.insert("ReadError");
         }
         self.runtime.extend(match conversion {
             Conversion::Decimal => Some("Decimal"),
@@ -375,7 +375,7 @@ mod tests {
                 &[
                     "GroupTable",
                     "Instances",
-                    "InvalidValue",
+                    "ReadError",
                     "LazyKnownTags",
                     "RawMessage",
                     "Tag"
@@ -398,7 +398,7 @@ mod tests {
                 &["Instrument"],
                 &[
                     "Instances",
-                    "InvalidValue",
+                    "ReadError",
                     "KnownTags",
                     "LazyKnownTags",
                     "Tag"
@@ -422,7 +422,7 @@ mod tests {
                 &[
                     "GroupTable",
                     "Instances",
-                    "InvalidValue",
+                    "ReadError",
                     "KnownTags",
                     "LazyKnownTags",
                     "Tag"
@@ -435,7 +435,7 @@ mod tests {
             Uses::of_view(Section::Trailer, &dictionary, &envelope, &names),
             uses(
                 &["Trailer"],
-                &["InvalidValue", "LazyKnownTags", "Tag"],
+                &["ReadError", "LazyKnownTags", "Tag"],
                 &[],
                 &[]
             )
@@ -452,7 +452,7 @@ mod tests {
             Uses::of_group(parties, &names),
             uses(
                 &["Parties"],
-                &["GroupTable", "InvalidValue", "LazyKnownTags", "Tag"],
+                &["GroupTable", "ReadError", "LazyKnownTags", "Tag"],
                 &["PartyRole"],
                 &[],
             )
@@ -505,7 +505,7 @@ mod tests {
             "Date",
             "Decimal",
             "Instances",
-            "InvalidValue",
+            "ReadError",
             "LazyKnownTags",
             "MonthYear",
             "MultipleValues",
@@ -516,7 +516,7 @@ mod tests {
 
         assert_eq!(
             emit_imports(&uses(&[], &runtime, &[], &[]), Folder::Messages),
-            "use refix_message::{\n    Date, Decimal, Instances, InvalidValue, LazyKnownTags, MonthYear, MultipleValues, RawMessage,\n    Tag, Time,\n};\n"
+            "use refix_message::{\n    Date, Decimal, Instances, LazyKnownTags, MonthYear, MultipleValues, RawMessage, ReadError, Tag,\n    Time,\n};\n"
         );
     }
 

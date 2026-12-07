@@ -1,4 +1,4 @@
-use crate::{InvalidValue, RawMessage, Scope, Tag};
+use crate::{RawMessage, ReadError, Scope, Tag};
 use std::fmt;
 use std::iter::FusedIterator;
 use std::marker::PhantomData;
@@ -71,7 +71,7 @@ impl RawMessage {
     pub fn get_multiple_values<T>(
         &self,
         tag: Tag,
-    ) -> Result<Option<MultipleValues<'_, T>>, InvalidValue> {
+    ) -> Result<Option<MultipleValues<'_, T>>, ReadError> {
         self.scope().get_multiple_values(tag)
     }
 }
@@ -83,12 +83,12 @@ impl<'a> Scope<'a> {
     pub fn get_multiple_values<T>(
         &self,
         tag: Tag,
-    ) -> Result<Option<MultipleValues<'a, T>>, InvalidValue> {
+    ) -> Result<Option<MultipleValues<'a, T>>, ReadError> {
         let Some(raw) = self.get_str(tag)? else {
             return Ok(None);
         };
         if raw.split(' ').any(str::is_empty) {
-            return Err(InvalidValue { tag });
+            return Err(ReadError::Invalid { tag });
         }
         Ok(Some(MultipleValues {
             raw,
@@ -143,7 +143,7 @@ mod tests {
             let message = message(body);
             assert_eq!(
                 message.get_multiple_values::<&str>(Tag(18)).unwrap_err(),
-                InvalidValue { tag: Tag(18) },
+                ReadError::Invalid { tag: Tag(18) },
                 "{body}"
             );
         }

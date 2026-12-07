@@ -4,8 +4,7 @@ use pyo3::types::{
 };
 use pyo3::{Bound, Py, PyAny, PyErr, PyResult, Python, import_exception, pyclass, pymethods};
 use refix_message::{
-    Group, InvalidValue, OwnedGroupTable, RawMessage as CoreRawMessage, Scope as CoreScope, Slot,
-    Tag,
+    Group, OwnedGroupTable, RawMessage as CoreRawMessage, ReadError, Scope as CoreScope, Slot, Tag,
 };
 
 use crate::group::{GroupTable, KnownTags};
@@ -357,7 +356,7 @@ pub(crate) fn get_date<'py>(
 
     // Python's dates start at year 1.
     if value.year() == 0 {
-        return Err(to_py_err(InvalidValue { tag: Tag(tag) }));
+        return Err(to_py_err(ReadError::Invalid { tag: Tag(tag) }));
     }
     PyDate::new(py, i32::from(value.year()), value.month(), value.day()).map(Some)
 }
@@ -472,6 +471,6 @@ pub(super) fn group_scopes(
         .map(Some)
 }
 
-fn to_py_err(error: InvalidValue) -> PyErr {
-    InvalidValueError::new_err((error.tag.0,))
+fn to_py_err(error: ReadError) -> PyErr {
+    InvalidValueError::new_err((error.tag().0,))
 }
