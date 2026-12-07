@@ -40,6 +40,26 @@ fn receive(c: &mut Criterion) {
     });
 }
 
+fn resend(c: &mut Criterion) {
+    let mut session = logged_on();
+    let order = order();
+    for _ in 0..100 {
+        let _ = session.send("D", &order, now()).unwrap();
+    }
+    let request = message(RESEND_REQUEST);
+    let sent = session.handle_message(request.clone(), now());
+    // The logon is skipped with a gap fill.
+    assert_eq!(transmits(sent), 101);
+
+    c.bench_function("resend_100", |b| {
+        b.iter_batched(
+            || request.clone(),
+            |request| session.handle_message(request, now()),
+            BatchSize::SmallInput,
+        )
+    });
+}
+
 // The messages QuickFIX/J sends to the threaded initiator example.
 const LOGON: &str = "8=FIX.4.4|9=62|35=A|34=1|49=VENUE|52=20261206-21:06:30.335|56=BUY|98=0|\
     108=0|10=056|";
@@ -48,6 +68,9 @@ const FILL: &str = "8=FIX.4.4|9=226|35=8|34=2|49=VENUE|52=20261206-21:06:30.376|
     11=ORDER-1|14=100|17=EXEC-1|31=1.0842|32=100|37=VENUE-1|39=2|54=1|55=EUR/USD|\
     60=20261206-21:06:30.375|150=F|151=0|453=2|448=VENUE|447=D|452=1|448=DESK-7|447=D|452=17|\
     10=059|";
+
+const RESEND_REQUEST: &str = "8=FIX.4.4|9=60|35=2|34=3|49=VENUE|52=20261206-21:06:30.877|\
+    56=BUY|7=1|16=0|10=201|";
 
 fn wire(text: &str) -> Bytes {
     Bytes::from(text.replace('|', "\x01"))
@@ -99,5 +122,5 @@ fn reports(effects: Effects) -> usize {
     effects.into_iter().filter(report).count()
 }
 
-criterion_group!(benches, send, receive);
+criterion_group!(benches, send, receive, resend);
 criterion_main!(benches);
