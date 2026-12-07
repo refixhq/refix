@@ -23,7 +23,7 @@ pybench:
 
 # Run the Rust benchmarks
 bench *args:
-    cargo bench -p refix-message {{ args }}
+    cargo bench -p refix-message -p refix-session {{ args }}
 
 # Run the benchmarks against other Python FIX libraries
 pycompare *args:
