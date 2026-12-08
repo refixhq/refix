@@ -38,7 +38,7 @@ impl Reject<'_> {
             RejectReason::IncorrectDataFormat(tag) => (tag, 6),
         };
         let mut body = FieldWriter::new();
-        body.write_int(tags::REF_SEQ_NUM, self.ref_seq_num as i64);
+        body.write_uint(tags::REF_SEQ_NUM, self.ref_seq_num);
         body.write_int(tags::REF_TAG_ID, i64::from(ref_tag_id.0));
         body.write(tags::REF_MSG_TYPE, self.ref_msg_type)
             .expect("a MsgType that was read has a value and no separator in it");
@@ -58,11 +58,9 @@ impl ResendRequest {
 
     /// Reads the request from `message`, or `None` when a field is missing or invalid.
     pub(crate) fn read(message: &RawMessage) -> Option<Self> {
-        let begin_seq_no = message.get_int(tags::BEGIN_SEQ_NO).ok()??;
-        let end_seq_no = message.get_int(tags::END_SEQ_NO).ok()??;
         Some(Self {
-            begin_seq_no: u64::try_from(begin_seq_no).ok()?,
-            end_seq_no: u64::try_from(end_seq_no).ok()?,
+            begin_seq_no: message.get_uint(tags::BEGIN_SEQ_NO).ok()??,
+            end_seq_no: message.get_uint(tags::END_SEQ_NO).ok()??,
         })
     }
 }
@@ -78,7 +76,7 @@ impl GapFill {
     pub(crate) fn body(&self) -> RawMessage {
         let mut body = FieldWriter::new();
         body.write_bool(tags::GAP_FILL_FLAG, true);
-        body.write_int(tags::NEW_SEQ_NO, self.new_seq_no as i64);
+        body.write_uint(tags::NEW_SEQ_NO, self.new_seq_no);
         body.finish()
     }
 }
