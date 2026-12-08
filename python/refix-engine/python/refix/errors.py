@@ -53,12 +53,23 @@ class TooLargeToIndexError(TokenizeError):
         return "frame too large to index"
 
 
-class InvalidValueError(ValueError):
-    """A field's bytes cannot be read as its declared type."""
+class ReadError(ValueError):
+    """A field cannot be read."""
 
     def __init__(self, tag: int) -> None:
         super().__init__(tag)
         self.tag = tag
+
+
+class MissingFieldError(ReadError):
+    """A required field is not in the message."""
+
+    def __str__(self) -> str:
+        return f"field {self.tag} is missing"
+
+
+class InvalidValueError(ReadError):
+    """A field's bytes cannot be read as its declared type."""
 
     def __str__(self) -> str:
         return f"invalid value in field {self.tag}"

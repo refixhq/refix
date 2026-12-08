@@ -52,8 +52,12 @@ impl Group {
 #[pymethods]
 impl Group {
     #[new]
-    #[pyo3(signature = (tag, instance, /))]
-    fn new(tag: u32, instance: Bound<'_, PyType>) -> PyResult<PyClassInitializer<Self>> {
+    #[pyo3(signature = (tag, instance, /, *, required = false))]
+    fn new(
+        tag: u32,
+        instance: Bound<'_, PyType>,
+        required: bool,
+    ) -> PyResult<PyClassInitializer<Self>> {
         if !instance.is_subclass_of::<GroupInstance>()? {
             let name = instance.qualname()?;
             return Err(PyTypeError::new_err(format!(
@@ -64,7 +68,7 @@ impl Group {
             instance: instance.unbind(),
             table: PyOnceLock::new(),
         };
-        Ok(PyClassInitializer::from(Field::new(tag)).add_subclass(group))
+        Ok(PyClassInitializer::from(Field::new(tag, required)).add_subclass(group))
     }
 
     fn __get__<'py>(
@@ -72,13 +76,16 @@ impl Group {
         obj: Option<&Bound<'py, PyAny>>,
         _owner: &Bound<'_, PyAny>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        Field::get_from(slf.as_super(), obj, |fields, _tag| {
+        Field::get_from(slf.as_super(), obj, |fields, tag| {
             let py = fields.py();
             let table = Self::table(slf)?;
             let known = Fields::known_tags(fields)?;
             let message = fields.get().message(py);
             let scope = fields.get().scope();
             let scopes = raw::group_scopes(py, &message, &scope, table, &known.get().known())?;
+            if scopes.is_none() && slf.as_super().get().is_required() {
+                return Err(raw::missing(tag));
+            }
 
             let class = slf.get().instance.bind(py);
             let instances = scopes
@@ -94,6 +101,7 @@ impl Group {
         let name = slf.get_type().qualname()?;
         let tag = slf.as_super().get().tag();
         let instance = slf.get().instance.bind(slf.py()).qualname()?;
-        Ok(format!("{name}({tag}, {instance})"))
+        let required = slf.as_super().get().required_argument();
+        Ok(format!("{name}({tag}, {instance}{required})"))
     }
 }

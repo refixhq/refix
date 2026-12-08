@@ -8,7 +8,7 @@ import pytest
 import refix
 from refix import fields
 from refix.enums import Unrecognized
-from refix.errors import InvalidValueError
+from refix.errors import InvalidValueError, MissingFieldError
 from test_raw_message import tokenize_bytes
 from test_tokenizer import tokenize_body
 
@@ -87,6 +87,12 @@ class NewOrderSingle(fields.Message):
 
 class CustomOrder(NewOrderSingle):
     desk = fields.Str(9001)
+
+
+class ExecutionReport(fields.Message):
+    order_id = fields.Str(37, required=True)
+    side = fields.Str(54, Side, required=True)
+    party_ids = fields.Group(453, Parties, required=True)
 
 
 class Instrument(fields.Component):
@@ -307,6 +313,50 @@ class TestStr:
     def test_a_class_without_a_base_raises(self):
         with pytest.raises(TypeError, match="'Plain' is not a Message"):
             _ = Plain().symbol
+
+
+class TestRequired:
+    def test_reads_the_value(self):
+        report = ExecutionReport(tokenize_body("35=8|37=VENUE-1|"))
+
+        order_id: str = report.order_id
+
+        assert order_id == "VENUE-1"
+
+    def test_a_missing_field_raises(self):
+        report = ExecutionReport(tokenize_body("35=8|54=1|"))
+
+        with pytest.raises(MissingFieldError) as excinfo:
+            _ = report.order_id
+
+        assert excinfo.value.tag == 37
+
+    def test_reads_an_enum_member(self):
+        report = ExecutionReport(tokenize_body("35=8|54=1|"))
+
+        side: Side | Unrecognized[str] = report.side
+
+        assert side is Side.BUY
+
+    def test_the_repr_shows_the_keyword(self):
+        assert repr(ExecutionReport.order_id) == "Str(37, required=True)"
+        assert repr(ExecutionReport.side) == "Str(54, Side, required=True)"
+
+    def test_a_missing_group_raises_on_its_count_field(self):
+        report = ExecutionReport(tokenize_body("35=8|37=VENUE-1|"))
+
+        with pytest.raises(MissingFieldError) as excinfo:
+            _ = report.party_ids
+
+        assert excinfo.value.tag == 453
+
+    def test_a_group_with_a_count_of_zero_is_empty(self):
+        report = ExecutionReport(tokenize_body("35=8|453=0|"))
+
+        assert report.party_ids == ()
+
+    def test_the_repr_of_a_group_shows_the_keyword(self):
+        assert repr(ExecutionReport.party_ids) == "Group(453, Parties, required=True)"
 
 
 class TestInt:

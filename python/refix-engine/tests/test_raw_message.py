@@ -4,7 +4,7 @@ from decimal import Decimal
 
 import pytest
 import refix
-from refix.errors import InvalidValueError
+from refix.errors import InvalidValueError, MissingFieldError, ReadError
 from test_tokenizer import tokenize_body
 
 
@@ -96,9 +96,29 @@ class TestGetMultipleValues:
             tokenize_bytes(b"35=D|18=1 \xe9|").get_multiple_values(18)
 
 
-class TestInvalidValueError:
+class TestReadError:
     def test_is_a_value_error(self):
-        assert issubclass(InvalidValueError, ValueError)
+        assert issubclass(ReadError, ValueError)
+
+    def test_keeps_the_tag(self):
+        assert ReadError(38).tag == 38
+
+
+class TestMissingFieldError:
+    def test_is_a_read_error(self):
+        assert issubclass(MissingFieldError, ReadError)
+
+    def test_names_the_field(self):
+        assert str(MissingFieldError(11)) == "field 11 is missing"
+
+    def test_pickles(self):
+        clone = pickle.loads(pickle.dumps(MissingFieldError(11)))
+        assert clone.tag == 11
+
+
+class TestInvalidValueError:
+    def test_is_a_read_error(self):
+        assert issubclass(InvalidValueError, ReadError)
 
     def test_names_the_field(self):
         assert str(InvalidValueError(38)) == "invalid value in field 38"

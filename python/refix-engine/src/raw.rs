@@ -10,6 +10,7 @@ use refix_message::{
 use crate::group::{GroupTable, KnownTags};
 
 import_exception!(refix.errors, InvalidValueError);
+import_exception!(refix.errors, MissingFieldError);
 
 /// Python's `decimal.Decimal`, imported on first use.
 pub(crate) static DECIMAL_TYPE: PyOnceLock<Py<PyType>> = PyOnceLock::new();
@@ -471,6 +472,14 @@ pub(super) fn group_scopes(
         .map(Some)
 }
 
+/// The error for a required field that is not in the message.
+pub(crate) fn missing(tag: u32) -> PyErr {
+    to_py_err(ReadError::Missing { tag: Tag(tag) })
+}
+
 fn to_py_err(error: ReadError) -> PyErr {
-    InvalidValueError::new_err((error.tag().0,))
+    match error {
+        ReadError::Missing { tag } => MissingFieldError::new_err((tag.0,)),
+        ReadError::Invalid { tag } => InvalidValueError::new_err((tag.0,)),
+    }
 }

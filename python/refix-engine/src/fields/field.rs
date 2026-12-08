@@ -17,10 +17,14 @@ pub(crate) struct Str {
 #[pymethods]
 impl Str {
     #[new]
-    #[pyo3(signature = (tag, r#enum = None, /))]
-    fn new(tag: u32, r#enum: Option<Bound<'_, PyType>>) -> PyResult<PyClassInitializer<Self>> {
+    #[pyo3(signature = (tag, r#enum = None, /, *, required = false))]
+    fn new(
+        tag: u32,
+        r#enum: Option<Bound<'_, PyType>>,
+        required: bool,
+    ) -> PyResult<PyClassInitializer<Self>> {
         let coded = r#enum.map(Coded::text).transpose()?;
-        Ok(PyClassInitializer::from(Field::new(tag)).add_subclass(Self { coded }))
+        Ok(PyClassInitializer::from(Field::new(tag, required)).add_subclass(Self { coded }))
     }
 
     fn __get__<'py>(
@@ -51,10 +55,14 @@ pub(crate) struct Int {
 #[pymethods]
 impl Int {
     #[new]
-    #[pyo3(signature = (tag, r#enum = None, /))]
-    fn new(tag: u32, r#enum: Option<Bound<'_, PyType>>) -> PyResult<PyClassInitializer<Self>> {
+    #[pyo3(signature = (tag, r#enum = None, /, *, required = false))]
+    fn new(
+        tag: u32,
+        r#enum: Option<Bound<'_, PyType>>,
+        required: bool,
+    ) -> PyResult<PyClassInitializer<Self>> {
         let coded = r#enum.map(Coded::integer).transpose()?;
-        Ok(PyClassInitializer::from(Field::new(tag)).add_subclass(Self { coded }))
+        Ok(PyClassInitializer::from(Field::new(tag, required)).add_subclass(Self { coded }))
     }
 
     fn __get__<'py>(
@@ -83,9 +91,9 @@ pub(crate) struct Decimal;
 #[pymethods]
 impl Decimal {
     #[new]
-    #[pyo3(signature = (tag, /))]
-    fn new(tag: u32) -> PyClassInitializer<Self> {
-        PyClassInitializer::from(Field::new(tag)).add_subclass(Self)
+    #[pyo3(signature = (tag, /, *, required = false))]
+    fn new(tag: u32, required: bool) -> PyClassInitializer<Self> {
+        PyClassInitializer::from(Field::new(tag, required)).add_subclass(Self)
     }
 
     fn __get__<'py>(
@@ -106,9 +114,9 @@ pub(crate) struct Bool;
 #[pymethods]
 impl Bool {
     #[new]
-    #[pyo3(signature = (tag, /))]
-    fn new(tag: u32) -> PyClassInitializer<Self> {
-        PyClassInitializer::from(Field::new(tag)).add_subclass(Self)
+    #[pyo3(signature = (tag, /, *, required = false))]
+    fn new(tag: u32, required: bool) -> PyClassInitializer<Self> {
+        PyClassInitializer::from(Field::new(tag, required)).add_subclass(Self)
     }
 
     fn __get__<'py>(
@@ -129,9 +137,9 @@ pub(crate) struct Bytes;
 #[pymethods]
 impl Bytes {
     #[new]
-    #[pyo3(signature = (tag, /))]
-    fn new(tag: u32) -> PyClassInitializer<Self> {
-        PyClassInitializer::from(Field::new(tag)).add_subclass(Self)
+    #[pyo3(signature = (tag, /, *, required = false))]
+    fn new(tag: u32, required: bool) -> PyClassInitializer<Self> {
+        PyClassInitializer::from(Field::new(tag, required)).add_subclass(Self)
     }
 
     fn __get__<'py>(
@@ -152,9 +160,9 @@ pub(crate) struct Date;
 #[pymethods]
 impl Date {
     #[new]
-    #[pyo3(signature = (tag, /))]
-    fn new(tag: u32) -> PyClassInitializer<Self> {
-        PyClassInitializer::from(Field::new(tag)).add_subclass(Self)
+    #[pyo3(signature = (tag, /, *, required = false))]
+    fn new(tag: u32, required: bool) -> PyClassInitializer<Self> {
+        PyClassInitializer::from(Field::new(tag, required)).add_subclass(Self)
     }
 
     fn __get__<'py>(
@@ -177,9 +185,9 @@ pub(crate) struct Time;
 #[pymethods]
 impl Time {
     #[new]
-    #[pyo3(signature = (tag, /))]
-    fn new(tag: u32) -> PyClassInitializer<Self> {
-        PyClassInitializer::from(Field::new(tag)).add_subclass(Self)
+    #[pyo3(signature = (tag, /, *, required = false))]
+    fn new(tag: u32, required: bool) -> PyClassInitializer<Self> {
+        PyClassInitializer::from(Field::new(tag, required)).add_subclass(Self)
     }
 
     fn __get__<'py>(
@@ -200,9 +208,9 @@ pub(crate) struct TimeNs;
 #[pymethods]
 impl TimeNs {
     #[new]
-    #[pyo3(signature = (tag, /))]
-    fn new(tag: u32) -> PyClassInitializer<Self> {
-        PyClassInitializer::from(Field::new(tag)).add_subclass(Self)
+    #[pyo3(signature = (tag, /, *, required = false))]
+    fn new(tag: u32, required: bool) -> PyClassInitializer<Self> {
+        PyClassInitializer::from(Field::new(tag, required)).add_subclass(Self)
     }
 
     fn __get__<'py>(
@@ -225,9 +233,9 @@ pub(crate) struct UtcTimestamp;
 #[pymethods]
 impl UtcTimestamp {
     #[new]
-    #[pyo3(signature = (tag, /))]
-    fn new(tag: u32) -> PyClassInitializer<Self> {
-        PyClassInitializer::from(Field::new(tag)).add_subclass(Self)
+    #[pyo3(signature = (tag, /, *, required = false))]
+    fn new(tag: u32, required: bool) -> PyClassInitializer<Self> {
+        PyClassInitializer::from(Field::new(tag, required)).add_subclass(Self)
     }
 
     fn __get__<'py>(
@@ -248,9 +256,9 @@ pub(crate) struct UtcTimestampNs;
 #[pymethods]
 impl UtcTimestampNs {
     #[new]
-    #[pyo3(signature = (tag, /))]
-    fn new(tag: u32) -> PyClassInitializer<Self> {
-        PyClassInitializer::from(Field::new(tag)).add_subclass(Self)
+    #[pyo3(signature = (tag, /, *, required = false))]
+    fn new(tag: u32, required: bool) -> PyClassInitializer<Self> {
+        PyClassInitializer::from(Field::new(tag, required)).add_subclass(Self)
     }
 
     fn __get__<'py>(
@@ -271,9 +279,9 @@ pub(crate) struct MonthYear;
 #[pymethods]
 impl MonthYear {
     #[new]
-    #[pyo3(signature = (tag, /))]
-    fn new(tag: u32) -> PyClassInitializer<Self> {
-        PyClassInitializer::from(Field::new(tag)).add_subclass(Self)
+    #[pyo3(signature = (tag, /, *, required = false))]
+    fn new(tag: u32, required: bool) -> PyClassInitializer<Self> {
+        PyClassInitializer::from(Field::new(tag, required)).add_subclass(Self)
     }
 
     fn __get__<'py>(
@@ -296,10 +304,14 @@ pub(crate) struct MultipleValues {
 #[pymethods]
 impl MultipleValues {
     #[new]
-    #[pyo3(signature = (tag, r#enum = None, /))]
-    fn new(tag: u32, r#enum: Option<Bound<'_, PyType>>) -> PyResult<PyClassInitializer<Self>> {
+    #[pyo3(signature = (tag, r#enum = None, /, *, required = false))]
+    fn new(
+        tag: u32,
+        r#enum: Option<Bound<'_, PyType>>,
+        required: bool,
+    ) -> PyResult<PyClassInitializer<Self>> {
         let coded = r#enum.map(Coded::text).transpose()?;
-        Ok(PyClassInitializer::from(Field::new(tag)).add_subclass(Self { coded }))
+        Ok(PyClassInitializer::from(Field::new(tag, required)).add_subclass(Self { coded }))
     }
 
     fn __get__<'py>(
@@ -331,13 +343,15 @@ impl MultipleValues {
 #[pyclass(subclass, frozen, name = "_Field", module = "refix._core")]
 pub(crate) struct Field {
     tag: u32,
+    required: bool,
     attribute: Attribute,
 }
 
 impl Field {
-    pub(super) fn new(tag: u32) -> Self {
+    pub(super) fn new(tag: u32, required: bool) -> Self {
         Self {
             tag,
+            required,
             attribute: Attribute::new(),
         }
     }
@@ -357,25 +371,43 @@ impl Field {
         self.tag
     }
 
-    // Reads from the object with `read` and caches the value on it.
+    pub(super) fn is_required(&self) -> bool {
+        self.required
+    }
+
+    // The keyword as a declaration writes it, or nothing when optional.
+    pub(super) fn required_argument(&self) -> &'static str {
+        if self.required { ", required=True" } else { "" }
+    }
+
+    // Reads from the object with `read` and caches the value on it. A
+    // required field that reads as `None` is missing.
     pub(super) fn get_from<'py>(
         slf: &Bound<'py, Self>,
         obj: Option<&Bound<'py, PyAny>>,
         read: impl FnOnce(&Bound<'py, Fields>, u32) -> PyResult<Bound<'py, PyAny>>,
     ) -> PyResult<Bound<'py, PyAny>> {
         let field = slf.get();
-        field
-            .attribute
-            .get(slf.as_any(), obj, |fields| read(fields, field.tag))
+        field.attribute.get(slf.as_any(), obj, |fields| {
+            let value = read(fields, field.tag)?;
+            if field.required && value.is_none() {
+                return Err(raw::missing(field.tag));
+            }
+            Ok(value)
+        })
     }
 
     // Writes the declaration as it is constructed, such as `Str(54, Side)`.
     fn repr(slf: &Bound<'_, Self>, coded: Option<&Coded>) -> PyResult<String> {
         let name = slf.get_type().qualname()?;
         let tag = slf.get().tag;
+        let required = slf.get().required_argument();
         match coded {
-            Some(coded) => Ok(format!("{name}({tag}, {})", coded.name(slf.py())?)),
-            None => Ok(format!("{name}({tag})")),
+            Some(coded) => Ok(format!(
+                "{name}({tag}, {}{required})",
+                coded.name(slf.py())?
+            )),
+            None => Ok(format!("{name}({tag}{required})")),
         }
     }
 }
