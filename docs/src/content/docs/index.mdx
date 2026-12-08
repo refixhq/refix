@@ -108,12 +108,9 @@ Print each order's fields as typed values.
 		        let Message::NewOrderSingle(order) = Message::from_raw(record.message) else {
 		            continue;
 		        };
-		        let (Some(id), Some(symbol), Some(side), Some(price)) = (
-		            order.cl_ord_id()?,
-		            order.instrument().symbol()?,
-		            order.side()?,
-		            order.price()?,
-		        ) else {
+		        let id = order.cl_ord_id()?;
+		        let side = order.side()?;
+		        let (Some(symbol), Some(price)) = (order.instrument().symbol()?, order.price()?) else {
 		            continue;
 		        };
 		        println!("{id} {symbol} {side:?} {price}");

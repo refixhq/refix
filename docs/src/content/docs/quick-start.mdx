@@ -70,12 +70,9 @@ Save this as `fix.log`. It holds a NewOrderSingle and a Heartbeat, each after a 
 		        let Message::NewOrderSingle(order) = Message::from_raw(record.message) else {
 		            continue;
 		        };
-		        let (Some(id), Some(symbol), Some(side), Some(price)) = (
-		            order.cl_ord_id()?,
-		            order.instrument().symbol()?,
-		            order.side()?,
-		            order.price()?,
-		        ) else {
+		        let id = order.cl_ord_id()?;
+		        let side = order.side()?;
+		        let (Some(symbol), Some(price)) = (order.instrument().symbol()?, order.price()?) else {
 		            continue;
 		        };
 		        println!("{id} {symbol} {side:?} {price}");
@@ -88,7 +85,8 @@ Save this as `fix.log`. It holds a NewOrderSingle and a Heartbeat, each after a 
 		ORDER-1 ACME Buy 101.25
 		```
 
-		A field that is absent reads as `Ok(None)`, and a value that cannot be read is an `Err`.
+		A field the dictionary requires reads as its value, and is an `Err` when it is missing. An optional field that
+		is absent reads as `Ok(None)`. A value that cannot be read is an `Err`.
 	</TabItem>
 </Tabs>
 

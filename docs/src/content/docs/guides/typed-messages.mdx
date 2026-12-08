@@ -123,15 +123,17 @@ The examples read this order:
 	</TabItem>
 	<TabItem label="Rust">
 		```rust
-		let id = order.cl_ord_id()?;        // Some("ORDER-1")
-		let side = order.side()?;           // Some(Side::Buy)
-		let ord_type = order.ord_type()?;   // Some(OrdType::Limit)
+		let id = order.cl_ord_id()?;        // "ORDER-1"
+		let side = order.side()?;           // Side::Buy
+		let ord_type = order.ord_type()?;   // OrdType::Limit
 		let price = order.price()?;         // Some(101.25)
-		let time = order.transact_time()?;  // Some(2026-11-03 09:30:36.250 UTC)
+		let time = order.transact_time()?;  // 2026-11-03 09:30:36.250 UTC
 		let text = order.text()?;           // None
 		```
 
-		A field that is absent reads as `Ok(None)`, and a value that cannot be converted is an `Err`.
+		A field the dictionary requires reads as its value, and is an `Err` when it is missing. An optional field that
+		is absent reads as `Ok(None)`. A value that cannot be converted is an `Err`. Either error is a `ReadError`,
+		which names the tag.
 	</TabItem>
 </Tabs>
 
@@ -156,9 +158,9 @@ Each accessor is named after its field in the dictionary, in snake case.
 		use refix_fix44::Side;
 
 		match order.side()? {
-		    Some(Side::Buy) => println!("buy"),
-		    Some(Side::Sell) => println!("sell"),
-		    Some(Side::Unrecognized(value)) => println!("not in the dictionary: {value}"),
+		    Side::Buy => println!("buy"),
+		    Side::Sell => println!("sell"),
+		    Side::Unrecognized(value) => println!("not in the dictionary: {value}"),
 		    _ => {}
 		}
 		```
@@ -211,8 +213,8 @@ FIX 4.2 has no components, so `refix-fix42` reads every field from the message.
 	<TabItem label="Rust">
 		```rust
 		let header = order.header();
-		let sender = header.sender_comp_id()?;  // Some("BUYSIDE")
-		let seq = header.msg_seq_num()?;        // Some(3)
+		let sender = header.sender_comp_id()?;  // "BUYSIDE"
+		let seq = header.msg_seq_num()?;        // 3
 		```
 	</TabItem>
 </Tabs>
@@ -245,9 +247,8 @@ snapshot has two entries:
 	<TabItem label="Rust">
 		```rust
 		for entry in &snapshot.md_entries()? {
-		    let (Some(kind), Some(price), Some(size)) =
-		        (entry.md_entry_type()?, entry.md_entry_px()?, entry.md_entry_size()?)
-		    else {
+		    let kind = entry.md_entry_type()?;
+		    let (Some(price), Some(size)) = (entry.md_entry_px()?, entry.md_entry_size()?) else {
 		        continue;
 		    };
 		    println!("{kind:?} {price} {size}");
@@ -259,7 +260,8 @@ snapshot has two entries:
 		Offer 101.30 300
 		```
 
-		The group also has `len`, `is_empty` and `get`, and is empty when the group is absent.
+		The group also has `len`, `is_empty` and `get`. An optional group that is absent is empty, and a required one
+		that is absent is an `Err`.
 
 		The first group read of each message type builds a list of tags, which takes a few microseconds.
 		`refix_fix44::warm_up()` builds every list, so call it at startup to keep that out of the first messages.
