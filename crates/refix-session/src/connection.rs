@@ -216,7 +216,7 @@ impl Connection {
         let mut header = FieldWriter::new();
         header.write_str(tags::SENDER_COMP_ID, &self.config.sender_comp_id)?;
         header.write_str(tags::TARGET_COMP_ID, &self.config.target_comp_id)?;
-        header.write_int(tags::MSG_SEQ_NUM, sequence as i64);
+        header.write_uint(tags::MSG_SEQ_NUM, sequence);
         header.write_utc_timestamp(tags::SENDING_TIME, sending_time);
         frame(&self.config.begin_string, msg_type, &header.finish(), body)
     }
@@ -295,7 +295,7 @@ impl Connection {
         let mut header = FieldWriter::new();
         header.write_str(tags::SENDER_COMP_ID, &self.config.sender_comp_id)?;
         header.write_str(tags::TARGET_COMP_ID, &self.config.target_comp_id)?;
-        header.write_int(tags::MSG_SEQ_NUM, sequence as i64);
+        header.write_uint(tags::MSG_SEQ_NUM, sequence);
         header.write_bool(tags::POSS_DUP_FLAG, true);
         header.write_utc_timestamp(tags::SENDING_TIME, sending_time);
         match first_sent {

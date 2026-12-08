@@ -150,6 +150,7 @@ pub(super) fn emit_accessor(
     let value_type = match conversion {
         Conversion::Str => format!("{reference}str"),
         Conversion::Int => "i64".to_owned(),
+        Conversion::Uint => "u64".to_owned(),
         Conversion::Bool => "bool".to_owned(),
         Conversion::Decimal => "Decimal".to_owned(),
         Conversion::Date => "Date".to_owned(),
@@ -168,6 +169,7 @@ pub(super) fn emit_accessor(
     let getter = match conversion {
         Conversion::Str | Conversion::StrEnum => "get_str",
         Conversion::Int | Conversion::IntEnum => "get_int",
+        Conversion::Uint => "get_uint",
         Conversion::Bool => "get_bool",
         Conversion::Decimal => "get_decimal",
         Conversion::Date => "get_date",
@@ -308,8 +310,19 @@ mod tests {
     #[test]
     fn an_int_based_type_reads_as_an_integer() {
         assert_eq!(
-            scope_signature(&field("MsgSeqNum", 34, DataType::SeqNum)),
-            "pub fn msg_seq_num(&self) -> Result<Option<i64>, ReadError> {"
+            scope_signature(&field("HeartBtInt", 108, DataType::Int)),
+            "pub fn heart_bt_int(&self) -> Result<Option<i64>, ReadError> {"
+        );
+    }
+
+    #[test]
+    fn a_sequence_number_reads_as_an_unsigned_integer() {
+        assert_eq!(
+            method(&accessor(
+                &field("MsgSeqNum", 34, DataType::SeqNum),
+                Lifetime::Receiver
+            )),
+            "    pub fn msg_seq_num(&self) -> Result<Option<u64>, ReadError> {\n        self.0.get_uint(Tag(34))\n    }\n"
         );
     }
 

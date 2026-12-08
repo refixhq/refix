@@ -12,14 +12,13 @@ pub(crate) struct Header<'a> {
 impl<'a> Header<'a> {
     /// Reads the header of `message`, or `None` when a field is missing or invalid.
     pub(crate) fn read(message: &'a RawMessage) -> Option<Self> {
-        let sequence = message.get_int(tags::MSG_SEQ_NUM).ok()??;
         Some(Self {
             msg_type: message
                 .get(tags::MSG_TYPE)
                 .filter(|value| !value.is_empty())?,
             sender_comp_id: message.get(tags::SENDER_COMP_ID)?,
             target_comp_id: message.get(tags::TARGET_COMP_ID)?,
-            sequence: u64::try_from(sequence).ok()?,
+            sequence: message.get_uint(tags::MSG_SEQ_NUM).ok()??,
         })
     }
 }

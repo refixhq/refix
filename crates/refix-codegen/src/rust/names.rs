@@ -47,6 +47,7 @@ const ROOT: &[&str] = &[
     "refix_message",
     "std",
     "str",
+    "u64",
     "u8",
     "warm_up",
 ];

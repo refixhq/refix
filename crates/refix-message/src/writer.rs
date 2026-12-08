@@ -96,6 +96,16 @@ impl FieldWriter {
         self.end(tag, value_start);
     }
 
+    /// Writes a field with `value` as a non-negative integer.
+    ///
+    /// Panics as [`write`](Self::write) does.
+    pub fn write_uint(&mut self, tag: Tag, value: u64) {
+        let value_start = self.begin(tag);
+        let mut buffer = [0; 20];
+        self.bytes.extend_from_slice(digits(&mut buffer, value));
+        self.end(tag, value_start);
+    }
+
     /// Writes a field with `Y` for true or `N` for false.
     ///
     /// Panics as [`write`](Self::write) does.
@@ -461,6 +471,18 @@ mod tests {
 
             assert_eq!(message.get_str(Tag(38)), Ok(Some(&*value.to_string())));
             assert_eq!(message.get_int(Tag(38)), Ok(Some(value)));
+        }
+    }
+
+    #[test]
+    fn writes_an_unsigned_integer_that_reads_back() {
+        for value in [0, 7, u64::MAX] {
+            let mut writer = FieldWriter::new();
+            writer.write_uint(Tag(34), value);
+
+            let message = writer.finish();
+
+            assert_eq!(message.get_uint(Tag(34)), Ok(Some(value)));
         }
     }
 

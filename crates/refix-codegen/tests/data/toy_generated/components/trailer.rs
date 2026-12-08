@@ -25,8 +25,8 @@ impl<'a> Trailer<'a> {
 
     /// The `SignatureLength` (93) field.
     #[doc(alias = "SignatureLength")]
-    pub fn signature_length(&self) -> Result<Option<i64>, ReadError> {
-        self.0.get_int(Tag(93))
+    pub fn signature_length(&self) -> Result<Option<u64>, ReadError> {
+        self.0.get_uint(Tag(93))
     }
 
     /// The `Signature` (89) field.

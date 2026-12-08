@@ -89,6 +89,9 @@ Each method returns the first field with the tag.
 		`time` can hold.
 	</TabItem>
 	<TabItem label="Rust">
+		`get_uint` returns a `u64`, for a count, a length or a sequence number.
+	</TabItem>
+	<TabItem label="Rust">
 		The value types are ReFIX's own. Cargo features convert them to the types of other crates: `rust_decimal-1`
 		and `bigdecimal-04` for `Decimal`, and `chrono-04`, `jiff-02` and `time-03` for `Date`, `Time` and
 		`UtcTimestamp`.
@@ -341,6 +344,8 @@ Timestamps and times are written with a set number of fraction digits. Digits pa
 		```
 
 		A `UtcTimestamp` or a `Time` carries its precision, and `with_precision` changes it.
+
+		`write_uint` writes a `u64`, for a count, a length or a sequence number.
 	</TabItem>
 </Tabs>
 

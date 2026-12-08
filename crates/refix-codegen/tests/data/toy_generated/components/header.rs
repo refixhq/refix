@@ -50,8 +50,8 @@ impl<'a> Header<'a> {
 
     /// The `BodyLength` (9) field.
     #[doc(alias = "BodyLength")]
-    pub fn body_length(&self) -> Result<i64, ReadError> {
-        match self.0.get_int(Tag(9))? {
+    pub fn body_length(&self) -> Result<u64, ReadError> {
+        match self.0.get_uint(Tag(9))? {
             Some(value) => Ok(value),
             None => Err(ReadError::Missing { tag: Tag(9) }),
         }
@@ -86,8 +86,8 @@ impl<'a> Header<'a> {
 
     /// The `MsgSeqNum` (34) field.
     #[doc(alias = "MsgSeqNum")]
-    pub fn msg_seq_num(&self) -> Result<i64, ReadError> {
-        match self.0.get_int(Tag(34))? {
+    pub fn msg_seq_num(&self) -> Result<u64, ReadError> {
+        match self.0.get_uint(Tag(34))? {
             Some(value) => Ok(value),
             None => Err(ReadError::Missing { tag: Tag(34) }),
         }

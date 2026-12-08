@@ -11,6 +11,8 @@ pub(crate) enum Conversion {
     Str,
     /// An integer, with `get_int`.
     Int,
+    /// A non-negative integer, with `get_uint`.
+    Uint,
     /// `Y` or `N`, with `get_bool`.
     Bool,
     /// A decimal, with `get_decimal`.
@@ -61,6 +63,7 @@ impl Conversion {
             | DataType::Xid
             | DataType::XidRef => Self::Str,
             _ if data_type.is_multiple_value() => Self::MultipleStr,
+            DataType::Length | DataType::NumInGroup | DataType::SeqNum => Self::Uint,
             _ if data_type.is_int_based() => Self::Int,
             DataType::Boolean => Self::Bool,
             _ if data_type.is_float_based() => Self::Decimal,
@@ -163,7 +166,18 @@ mod tests {
     #[test]
     fn int_based_types_read_as_integers() {
         assert_eq!(Conversion::of(&field(DataType::Int)), Conversion::Int);
-        assert_eq!(Conversion::of(&field(DataType::SeqNum)), Conversion::Int);
+        assert_eq!(Conversion::of(&field(DataType::TagNum)), Conversion::Int);
+    }
+
+    #[test]
+    fn counts_lengths_and_sequence_numbers_read_as_unsigned_integers() {
+        for data_type in [DataType::Length, DataType::NumInGroup, DataType::SeqNum] {
+            assert_eq!(
+                Conversion::of(&field(data_type.clone())),
+                Conversion::Uint,
+                "{data_type:?}"
+            );
+        }
     }
 
     #[test]
