@@ -31,6 +31,7 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<fields::View>()?;
     m.add_class::<fields::Str>()?;
     m.add_class::<fields::Int>()?;
+    m.add_class::<fields::Uint>()?;
     m.add_class::<fields::Decimal>()?;
     m.add_class::<fields::Bool>()?;
     m.add_class::<fields::Bytes>()?;

@@ -161,6 +161,18 @@ class Int[T](_Field[T]):
         required: Literal[True],
     ) -> None: ...
 
+class Uint[T](_Field[T]):
+    @overload
+    def __init__(
+        self: Uint[int | None],
+        tag: int,
+        /,
+        *,
+        required: Literal[False] = False,
+    ) -> None: ...
+    @overload
+    def __init__(self: Uint[int], tag: int, /, *, required: Literal[True]) -> None: ...
+
 class Decimal[T](_Field[T]):
     @overload
     def __init__(

@@ -84,6 +84,29 @@ impl Int {
     }
 }
 
+/// A field read as a non-negative integer.
+#[pyclass(extends = Field, frozen, module = "refix.fields")]
+pub(crate) struct Uint;
+
+#[pymethods]
+impl Uint {
+    #[new]
+    #[pyo3(signature = (tag, /, *, required = false))]
+    fn new(tag: u32, required: bool) -> PyClassInitializer<Self> {
+        PyClassInitializer::from(Field::new(tag, required)).add_subclass(Self)
+    }
+
+    fn __get__<'py>(
+        slf: &Bound<'py, Self>,
+        obj: Option<&Bound<'py, PyAny>>,
+        _owner: &Bound<'_, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        Field::get(slf.as_super(), obj, |py, scope, tag| {
+            raw::get_uint(scope, tag)?.into_bound_py_any(py)
+        })
+    }
+}
+
 /// A field read as a `Decimal`.
 #[pyclass(extends = Field, frozen, module = "refix.fields")]
 pub(crate) struct Decimal;
