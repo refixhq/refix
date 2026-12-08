@@ -38,8 +38,11 @@ impl<'a> Parties<'a> {
 
     /// The `PartyID` (448) field.
     #[doc(alias = "PartyID")]
-    pub fn party_id(&self) -> Result<Option<&'a str>, ReadError> {
-        self.0.get_str(Tag(448))
+    pub fn party_id(&self) -> Result<&'a str, ReadError> {
+        match self.0.get_str(Tag(448))? {
+            Some(value) => Ok(value),
+            None => Err(ReadError::Missing { tag: Tag(448) }),
+        }
     }
 
     /// The `PartyRole` (452) field.

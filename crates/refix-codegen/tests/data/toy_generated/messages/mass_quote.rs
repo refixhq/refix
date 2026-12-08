@@ -37,14 +37,20 @@ impl MassQuote {
 
     /// The `QuoteID` (117) field.
     #[doc(alias = "QuoteID")]
-    pub fn quote_id(&self) -> Result<Option<&str>, ReadError> {
-        self.0.get_str(Tag(117))
+    pub fn quote_id(&self) -> Result<&str, ReadError> {
+        match self.0.get_str(Tag(117))? {
+            Some(value) => Ok(value),
+            None => Err(ReadError::Missing { tag: Tag(117) }),
+        }
     }
 
     /// The instances of the `NoQuoteSets` (296) group.
     #[doc(alias = "NoQuoteSets")]
     pub fn quote_sets(&self) -> Result<Instances<'_, MassQuoteQuoteSets<'_>>, ReadError> {
-        self.0.get_group(&MassQuoteQuoteSets::TABLE, &Self::known_tags().get()).map(Instances::from)
+        match self.0.get_group(&MassQuoteQuoteSets::TABLE, &Self::known_tags().get())? {
+            None => Err(ReadError::Missing { tag: Tag(296) }),
+            group => Ok(Instances::from(group)),
+        }
     }
 }
 
@@ -92,8 +98,11 @@ impl<'a> MassQuoteQuoteSets<'a> {
 
     /// The `QuoteSetID` (302) field.
     #[doc(alias = "QuoteSetID")]
-    pub fn quote_set_id(&self) -> Result<Option<&'a str>, ReadError> {
-        self.0.get_str(Tag(302))
+    pub fn quote_set_id(&self) -> Result<&'a str, ReadError> {
+        match self.0.get_str(Tag(302))? {
+            Some(value) => Ok(value),
+            None => Err(ReadError::Missing { tag: Tag(302) }),
+        }
     }
 
     /// The instances of the `NoQuoteEntries` (295) group.
@@ -141,8 +150,11 @@ impl<'a> MassQuoteQuoteSetsQuoteEntries<'a> {
 
     /// The `QuoteEntryID` (299) field.
     #[doc(alias = "QuoteEntryID")]
-    pub fn quote_entry_id(&self) -> Result<Option<&'a str>, ReadError> {
-        self.0.get_str(Tag(299))
+    pub fn quote_entry_id(&self) -> Result<&'a str, ReadError> {
+        match self.0.get_str(Tag(299))? {
+            Some(value) => Ok(value),
+            None => Err(ReadError::Missing { tag: Tag(299) }),
+        }
     }
 
     /// The `Instrument` component.

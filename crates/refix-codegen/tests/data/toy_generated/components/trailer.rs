@@ -37,8 +37,11 @@ impl<'a> Trailer<'a> {
 
     /// The `CheckSum` (10) field.
     #[doc(alias = "CheckSum")]
-    pub fn check_sum(&self) -> Result<Option<&'a str>, ReadError> {
-        self.0.get_str(Tag(10))
+    pub fn check_sum(&self) -> Result<&'a str, ReadError> {
+        match self.0.get_str(Tag(10))? {
+            Some(value) => Ok(value),
+            None => Err(ReadError::Missing { tag: Tag(10) }),
+        }
     }
 }
 

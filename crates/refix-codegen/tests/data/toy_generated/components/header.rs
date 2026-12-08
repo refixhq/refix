@@ -41,44 +41,65 @@ impl<'a> Header<'a> {
 
     /// The `BeginString` (8) field.
     #[doc(alias = "BeginString")]
-    pub fn begin_string(&self) -> Result<Option<&'a str>, ReadError> {
-        self.0.get_str(Tag(8))
+    pub fn begin_string(&self) -> Result<&'a str, ReadError> {
+        match self.0.get_str(Tag(8))? {
+            Some(value) => Ok(value),
+            None => Err(ReadError::Missing { tag: Tag(8) }),
+        }
     }
 
     /// The `BodyLength` (9) field.
     #[doc(alias = "BodyLength")]
-    pub fn body_length(&self) -> Result<Option<i64>, ReadError> {
-        self.0.get_int(Tag(9))
+    pub fn body_length(&self) -> Result<i64, ReadError> {
+        match self.0.get_int(Tag(9))? {
+            Some(value) => Ok(value),
+            None => Err(ReadError::Missing { tag: Tag(9) }),
+        }
     }
 
     /// The `MsgType` (35) field.
     #[doc(alias = "MsgType")]
-    pub fn msg_type(&self) -> Result<Option<&'a str>, ReadError> {
-        self.0.get_str(Tag(35))
+    pub fn msg_type(&self) -> Result<&'a str, ReadError> {
+        match self.0.get_str(Tag(35))? {
+            Some(value) => Ok(value),
+            None => Err(ReadError::Missing { tag: Tag(35) }),
+        }
     }
 
     /// The `SenderCompID` (49) field.
     #[doc(alias = "SenderCompID")]
-    pub fn sender_comp_id(&self) -> Result<Option<&'a str>, ReadError> {
-        self.0.get_str(Tag(49))
+    pub fn sender_comp_id(&self) -> Result<&'a str, ReadError> {
+        match self.0.get_str(Tag(49))? {
+            Some(value) => Ok(value),
+            None => Err(ReadError::Missing { tag: Tag(49) }),
+        }
     }
 
     /// The `TargetCompID` (56) field.
     #[doc(alias = "TargetCompID")]
-    pub fn target_comp_id(&self) -> Result<Option<&'a str>, ReadError> {
-        self.0.get_str(Tag(56))
+    pub fn target_comp_id(&self) -> Result<&'a str, ReadError> {
+        match self.0.get_str(Tag(56))? {
+            Some(value) => Ok(value),
+            None => Err(ReadError::Missing { tag: Tag(56) }),
+        }
     }
 
     /// The `MsgSeqNum` (34) field.
     #[doc(alias = "MsgSeqNum")]
-    pub fn msg_seq_num(&self) -> Result<Option<i64>, ReadError> {
-        self.0.get_int(Tag(34))
+    pub fn msg_seq_num(&self) -> Result<i64, ReadError> {
+        match self.0.get_int(Tag(34))? {
+            Some(value) => Ok(value),
+            None => Err(ReadError::Missing { tag: Tag(34) }),
+        }
     }
 
     /// The `SendingTime` (52) field.
     #[doc(alias = "SendingTime")]
-    pub fn sending_time(&self) -> Result<Option<UtcTimestamp>, ReadError> {
-        self.0.get_utc_timestamp(Tag(52))
+    pub fn sending_time(&self) -> Result<UtcTimestamp, ReadError> {
+        match self.0.get_utc_timestamp(Tag(52))? {
+            Some(value) => Ok(value),
+            None => Err(ReadError::Missing { tag: Tag(52) }),
+        }
     }
 
     /// The instances of the `NoHops` (627) group.
@@ -123,8 +144,11 @@ impl<'a> HeaderHops<'a> {
 
     /// The `HopCompID` (628) field.
     #[doc(alias = "HopCompID")]
-    pub fn hop_comp_id(&self) -> Result<Option<&'a str>, ReadError> {
-        self.0.get_str(Tag(628))
+    pub fn hop_comp_id(&self) -> Result<&'a str, ReadError> {
+        match self.0.get_str(Tag(628))? {
+            Some(value) => Ok(value),
+            None => Err(ReadError::Missing { tag: Tag(628) }),
+        }
     }
 }
 

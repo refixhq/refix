@@ -104,6 +104,8 @@ fn emit_instance_impl(group: dictionary::Group<'_>, names: &Names) -> String {
 }
 
 /// The accessor reading a group's instances, walking with `known_tags`.
+///
+/// A group the dictionary requires is missing when its count field is absent.
 pub(super) fn emit_group_accessor(
     group: dictionary::Group<'_>,
     names: &Names,
@@ -123,8 +125,16 @@ pub(super) fn emit_group_accessor(
         code(count_name)
     );
     let docs = member_docs(&summary, count_name, name);
+    let read = format!("self.0.get_group(&{type_name}::TABLE, &{known_tags})");
+    let body = if group.is_required() {
+        format!(
+            "        match {read}? {{\n            None => Err(ReadError::Missing {{ tag: Tag({count_tag}) }}),\n            group => Ok(Instances::from(group)),\n        }}\n"
+        )
+    } else {
+        format!("        {read}.map(Instances::from)\n")
+    };
     format!(
-        "{docs}    pub fn {name}(&self) -> Result<Instances<{lifetime}, {type_name}<{lifetime}>>, ReadError> {{\n        self.0.get_group(&{type_name}::TABLE, &{known_tags}).map(Instances::from)\n    }}\n"
+        "{docs}    pub fn {name}(&self) -> Result<Instances<{lifetime}, {type_name}<{lifetime}>>, ReadError> {{\n{body}    }}\n"
     )
 }
 

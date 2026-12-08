@@ -148,7 +148,9 @@ impl Uses {
     ) {
         for member in members {
             match member {
-                dictionary::Member::Field { field, .. } => self.field(field, names),
+                dictionary::Member::Field { field, is_required } => {
+                    self.field(field, is_required, names);
+                }
                 dictionary::Member::Group(group) => {
                     self.runtime.extend(["Instances", "ReadError", "Tag"]);
                     self.types.insert(names.group_type(group).to_owned());
@@ -160,10 +162,11 @@ impl Uses {
         }
     }
 
-    fn field(&mut self, field: &Field, names: &Names) {
+    fn field(&mut self, field: &Field, is_required: bool, names: &Names) {
         let conversion = Conversion::of(field);
         self.runtime.insert("Tag");
-        if !matches!(conversion, Conversion::Bytes | Conversion::Raw) {
+        // Reading bytes cannot fail, but a required field can be missing.
+        if is_required || !matches!(conversion, Conversion::Bytes | Conversion::Raw) {
             self.runtime.insert("ReadError");
         }
         self.runtime.extend(match conversion {

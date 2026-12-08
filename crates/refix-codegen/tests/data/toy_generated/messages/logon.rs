@@ -83,8 +83,11 @@ impl<'a> LogonMsgTypes<'a> {
 
     /// The `RefMsgType` (372) field.
     #[doc(alias = "RefMsgType")]
-    pub fn ref_msg_type(&self) -> Result<Option<&'a str>, ReadError> {
-        self.0.get_str(Tag(372))
+    pub fn ref_msg_type(&self) -> Result<&'a str, ReadError> {
+        match self.0.get_str(Tag(372))? {
+            Some(value) => Ok(value),
+            None => Err(ReadError::Missing { tag: Tag(372) }),
+        }
     }
 }
 

@@ -1,5 +1,5 @@
 use refix_dictionary::spec::Field;
-use refix_dictionary::{MemberContext, Tag, dictionary};
+use refix_dictionary::{MemberContext, dictionary};
 
 use super::components::emit_component_accessor;
 use super::docs::{code, member_docs, plain};
@@ -118,7 +118,9 @@ pub(super) fn emit_accessors<'a>(
 ) -> Vec<String> {
     members
         .map(|member| match member {
-            dictionary::Member::Field { field, .. } => emit_accessor(field, names, lifetime),
+            dictionary::Member::Field { field, is_required } => {
+                emit_accessor(field, is_required, names, lifetime)
+            }
             dictionary::Member::Group(group) => {
                 emit_group_accessor(group, names, lifetime, known_tags)
             }
@@ -129,7 +131,14 @@ pub(super) fn emit_accessors<'a>(
         .collect()
 }
 
-pub(super) fn emit_accessor(field: &Field, names: &Names, lifetime: Lifetime) -> String {
+/// The accessor of a field, which returns the value itself where the
+/// dictionary requires the field.
+pub(super) fn emit_accessor(
+    field: &Field,
+    is_required: bool,
+    names: &Names,
+    lifetime: Lifetime,
+) -> String {
     let name = names.accessor(field);
     let tag = field.tag;
     let (reference, type_lifetime) = match lifetime {
@@ -137,69 +146,74 @@ pub(super) fn emit_accessor(field: &Field, names: &Names, lifetime: Lifetime) ->
         Lifetime::Scope => ("&'a ", "'a"),
     };
 
-    let method = match Conversion::of(field) {
-        Conversion::Str => format!(
-            "    pub fn {name}(&self) -> Result<Option<{reference}str>, ReadError> {{\n        self.0.get_str(Tag({tag}))\n    }}\n"
+    let conversion = Conversion::of(field);
+    let value_type = match conversion {
+        Conversion::Str => format!("{reference}str"),
+        Conversion::Int => "i64".to_owned(),
+        Conversion::Bool => "bool".to_owned(),
+        Conversion::Decimal => "Decimal".to_owned(),
+        Conversion::Date => "Date".to_owned(),
+        Conversion::MonthYear => "MonthYear".to_owned(),
+        Conversion::Time => "Time".to_owned(),
+        Conversion::UtcTimestamp => "UtcTimestamp".to_owned(),
+        Conversion::StrEnum => format!("{}<{type_lifetime}>", names.enum_type(field)),
+        Conversion::IntEnum => names.enum_type(field).to_owned(),
+        Conversion::MultipleValues => format!(
+            "MultipleValues<{type_lifetime}, {}<{type_lifetime}>>",
+            names.enum_type(field)
         ),
-        Conversion::Int => format!(
-            "    pub fn {name}(&self) -> Result<Option<i64>, ReadError> {{\n        self.0.get_int(Tag({tag}))\n    }}\n"
-        ),
-        Conversion::Bool => format!(
-            "    pub fn {name}(&self) -> Result<Option<bool>, ReadError> {{\n        self.0.get_bool(Tag({tag}))\n    }}\n"
-        ),
-        Conversion::Decimal => format!(
-            "    pub fn {name}(&self) -> Result<Option<Decimal>, ReadError> {{\n        self.0.get_decimal(Tag({tag}))\n    }}\n"
-        ),
-        Conversion::Date => format!(
-            "    pub fn {name}(&self) -> Result<Option<Date>, ReadError> {{\n        self.0.get_date(Tag({tag}))\n    }}\n"
-        ),
-        Conversion::MonthYear => format!(
-            "    pub fn {name}(&self) -> Result<Option<MonthYear>, ReadError> {{\n        self.0.get_month_year(Tag({tag}))\n    }}\n"
-        ),
-        Conversion::Time => format!(
-            "    pub fn {name}(&self) -> Result<Option<Time>, ReadError> {{\n        self.0.get_time(Tag({tag}))\n    }}\n"
-        ),
-        Conversion::UtcTimestamp => format!(
-            "    pub fn {name}(&self) -> Result<Option<UtcTimestamp>, ReadError> {{\n        self.0.get_utc_timestamp(Tag({tag}))\n    }}\n"
-        ),
-        Conversion::StrEnum => {
-            let type_name = names.enum_type(field);
-            let enum_type = format!("{type_name}<{type_lifetime}>");
-            emit_enum_accessor(name, tag, "get_str", &enum_type, type_name)
+        Conversion::MultipleStr => format!("MultipleValues<{type_lifetime}, {reference}str>"),
+        Conversion::Bytes | Conversion::Raw => format!("{reference}[u8]"),
+    };
+    let getter = match conversion {
+        Conversion::Str | Conversion::StrEnum => "get_str",
+        Conversion::Int | Conversion::IntEnum => "get_int",
+        Conversion::Bool => "get_bool",
+        Conversion::Decimal => "get_decimal",
+        Conversion::Date => "get_date",
+        Conversion::MonthYear => "get_month_year",
+        Conversion::Time => "get_time",
+        Conversion::UtcTimestamp => "get_utc_timestamp",
+        Conversion::MultipleValues | Conversion::MultipleStr => "get_multiple_values",
+        Conversion::Bytes | Conversion::Raw => "get",
+    };
+    // Bytes are read as they are, so that read cannot fail.
+    let is_fallible = !matches!(conversion, Conversion::Bytes | Conversion::Raw);
+    let read = format!(
+        "self.0.{getter}(Tag({tag})){}",
+        if is_fallible { "?" } else { "" }
+    );
+    let classified = match conversion {
+        Conversion::StrEnum | Conversion::IntEnum => {
+            Some(format!("{}::from_value", names.enum_type(field)))
         }
-        Conversion::IntEnum => {
-            let type_name = names.enum_type(field);
-            emit_enum_accessor(name, tag, "get_int", type_name, type_name)
-        }
-        Conversion::MultipleValues => {
-            let type_name = names.enum_type(field);
-            format!(
-                "    pub fn {name}(&self) -> Result<Option<MultipleValues<{type_lifetime}, {type_name}<{type_lifetime}>>>, ReadError> {{\n        self.0.get_multiple_values(Tag({tag}))\n    }}\n"
-            )
-        }
-        Conversion::MultipleStr => format!(
-            "    pub fn {name}(&self) -> Result<Option<MultipleValues<{type_lifetime}, {reference}str>>, ReadError> {{\n        self.0.get_multiple_values(Tag({tag}))\n    }}\n"
-        ),
-        Conversion::Bytes | Conversion::Raw => format!(
-            "    pub fn {name}(&self) -> Option<{reference}[u8]> {{\n        self.0.get(Tag({tag}))\n    }}\n"
-        ),
+        _ => None,
+    };
+
+    let method = if is_required {
+        let value = match &classified {
+            Some(classify) => format!("{classify}(value)"),
+            None => "value".to_owned(),
+        };
+        format!(
+            "    pub fn {name}(&self) -> Result<{value_type}, ReadError> {{\n        match {read} {{\n            Some(value) => Ok({value}),\n            None => Err(ReadError::Missing {{ tag: Tag({tag}) }}),\n        }}\n    }}\n"
+        )
+    } else {
+        let (result, body) = match (&classified, is_fallible) {
+            (Some(classify), _) => (
+                format!("Result<Option<{value_type}>, ReadError>"),
+                format!("Ok({read}.map({classify}))"),
+            ),
+            (None, true) => (
+                format!("Result<Option<{value_type}>, ReadError>"),
+                format!("self.0.{getter}(Tag({tag}))"),
+            ),
+            (None, false) => (format!("Option<{value_type}>"), read),
+        };
+        format!("    pub fn {name}(&self) -> {result} {{\n        {body}\n    }}\n")
     };
     let summary = format!("The {} ({tag}) field.", code(&field.name));
     format!("{}{method}", member_docs(&summary, &field.name, name))
-}
-
-/// An accessor reading `tag` with `getter` and classifying it into the
-/// `type_name` enum.
-fn emit_enum_accessor(
-    name: &str,
-    tag: Tag,
-    getter: &str,
-    enum_type: &str,
-    type_name: &str,
-) -> String {
-    format!(
-        "    pub fn {name}(&self) -> Result<Option<{enum_type}>, ReadError> {{\n        Ok(self.0.{getter}(Tag({tag}))?.map({type_name}::from_value))\n    }}\n"
-    )
 }
 
 /// A byte string literal of `value`'s UTF-8 bytes, escaping quotes,
@@ -235,9 +249,18 @@ mod tests {
         let dictionary = message_with(vec![field.clone()]);
         emit_accessor(
             field,
+            false,
             &Names::new(&dictionary, &mut Vec::new()).unwrap(),
             lifetime,
         )
+    }
+
+    /// The accessor of `field` where the dictionary requires it, without its
+    /// doc comment.
+    fn required(field: &Field) -> String {
+        let dictionary = message_with(vec![field.clone()]);
+        let names = Names::new(&dictionary, &mut Vec::new()).unwrap();
+        method(&emit_accessor(field, true, &names, Lifetime::Receiver)).to_owned()
     }
 
     /// An accessor from its signature on, without its doc comment.
@@ -287,6 +310,22 @@ mod tests {
         assert_eq!(
             scope_signature(&field("MsgSeqNum", 34, DataType::SeqNum)),
             "pub fn msg_seq_num(&self) -> Result<Option<i64>, ReadError> {"
+        );
+    }
+
+    #[test]
+    fn a_required_field_reads_as_its_value_or_is_missing() {
+        assert_eq!(
+            required(&field("ClOrdID", 11, DataType::String)),
+            "    pub fn cl_ord_id(&self) -> Result<&str, ReadError> {\n        match self.0.get_str(Tag(11))? {\n            Some(value) => Ok(value),\n            None => Err(ReadError::Missing { tag: Tag(11) }),\n        }\n    }\n"
+        );
+    }
+
+    #[test]
+    fn a_required_field_read_as_bytes_is_its_bytes_or_missing() {
+        assert_eq!(
+            required(&field("Price", 44, DataType::Other("PRICE".to_owned()))),
+            "    pub fn price_raw(&self) -> Result<&[u8], ReadError> {\n        match self.0.get(Tag(44)) {\n            Some(value) => Ok(value),\n            None => Err(ReadError::Missing { tag: Tag(44) }),\n        }\n    }\n"
         );
     }
 
@@ -347,7 +386,7 @@ mod tests {
         let length = field("SignatureLength", 93, DataType::Length);
         let dictionary = message_with(vec![length, signature.clone()]);
         let names = Names::new(&dictionary, &mut Vec::new()).unwrap();
-        let accessor = emit_accessor(&signature, &names, Lifetime::Scope);
+        let accessor = emit_accessor(&signature, false, &names, Lifetime::Scope);
 
         assert_eq!(
             method(&accessor).lines().next().unwrap().trim(),
@@ -370,6 +409,14 @@ mod tests {
             description: "FIRST".to_owned(),
         }];
         field
+    }
+
+    #[test]
+    fn a_required_enum_classifies_its_value_or_is_missing() {
+        assert_eq!(
+            required(&with_value(field("OrdType", 40, DataType::Char))),
+            "    pub fn ord_type(&self) -> Result<OrdType<'_>, ReadError> {\n        match self.0.get_str(Tag(40))? {\n            Some(value) => Ok(OrdType::from_value(value)),\n            None => Err(ReadError::Missing { tag: Tag(40) }),\n        }\n    }\n"
+        );
     }
 
     #[test]
