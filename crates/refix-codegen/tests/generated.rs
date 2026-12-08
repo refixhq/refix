@@ -255,6 +255,31 @@ fn an_absent_group_reads_as_empty() {
 }
 
 #[test]
+fn an_absent_required_group_reads_as_missing() {
+    let raw = Tokenizer::default()
+        .tokenize(frame("35=i|117=Q1|"))
+        .unwrap();
+
+    let quote = MassQuote::from_raw(raw);
+
+    assert_eq!(
+        quote.quote_sets().err(),
+        Some(ReadError::Missing { tag: Tag(296) })
+    );
+}
+
+#[test]
+fn a_required_group_with_a_count_of_zero_reads_as_empty() {
+    let raw = Tokenizer::default()
+        .tokenize(frame("35=i|117=Q1|296=0|"))
+        .unwrap();
+
+    let quote = MassQuote::from_raw(raw);
+
+    assert!(quote.quote_sets().unwrap().is_empty());
+}
+
+#[test]
 fn a_malformed_group_reads_as_an_error() {
     let raw = Tokenizer::default()
         .tokenize(frame("35=D|453=2|448=AL|38=200|"))

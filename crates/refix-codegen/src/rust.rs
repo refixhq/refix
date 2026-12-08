@@ -1062,6 +1062,28 @@ impl std::fmt::Display for NewOrderSingle {
         }
 
         #[test]
+        fn a_required_group_is_missing_without_its_count_field() {
+            let msg_types = Member::Group(Group {
+                count_tag: Tag(384),
+                is_required: true,
+                members: vec![field_ref(372)],
+            });
+            let spec = spec_of(
+                vec![message("Logon", "A", vec![msg_types])],
+                vec![
+                    field("NoMsgTypes", 384, DataType::NumInGroup),
+                    field("RefMsgType", 372, DataType::String),
+                ],
+            );
+
+            let package = package_of(spec);
+
+            assert!(file(&package, "messages/logon.rs").contains(
+                "        match self.0.get_group(&LogonMsgTypes::TABLE, &Self::known_tags().get())? {\n            None => Err(ReadError::Missing { tag: Tag(384) }),\n            group => Ok(Instances::from(group)),\n        }\n"
+            ));
+        }
+
+        #[test]
         fn a_group_in_a_group_instance_gets_a_type_in_its_parents_file() {
             let mut spec = parties_spec(vec![message(
                 "NewOrderSingle",

@@ -47,7 +47,10 @@ impl MassQuote {
     /// The instances of the `NoQuoteSets` (296) group.
     #[doc(alias = "NoQuoteSets")]
     pub fn quote_sets(&self) -> Result<Instances<'_, MassQuoteQuoteSets<'_>>, ReadError> {
-        self.0.get_group(&MassQuoteQuoteSets::TABLE, &Self::known_tags().get()).map(Instances::from)
+        match self.0.get_group(&MassQuoteQuoteSets::TABLE, &Self::known_tags().get())? {
+            None => Err(ReadError::Missing { tag: Tag(296) }),
+            group => Ok(Instances::from(group)),
+        }
     }
 }
 
