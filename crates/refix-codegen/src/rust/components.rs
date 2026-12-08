@@ -106,8 +106,11 @@ impl<'a> Instrument<'a> {
 
     /// The `Symbol` (55) field.
     #[doc(alias = "Symbol")]
-    pub fn symbol(&self) -> Result<Option<&'a str>, ReadError> {
-        self.0.get_str(Tag(55))
+    pub fn symbol(&self) -> Result<&'a str, ReadError> {
+        match self.0.get_str(Tag(55))? {
+            Some(value) => Ok(value),
+            None => Err(ReadError::Missing { tag: Tag(55) }),
+        }
     }
 
     /// The instances of the `NoSecurityAltID` (454) group.

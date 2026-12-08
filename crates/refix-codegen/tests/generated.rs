@@ -84,7 +84,7 @@ fn typed_reads_over_a_tokenized_frame() {
 
     assert_eq!(NewOrderSingle::MSG_TYPE, b"D");
     assert_eq!(order.raw().get(Tag(35)), Some(b"D".as_slice()));
-    assert_eq!(order.cl_ord_id(), Ok(Some("ORDER-1")));
+    assert_eq!(order.cl_ord_id(), Ok("ORDER-1"));
     assert_eq!(order.order_qty_data().order_qty(), Ok(Some(200)));
     assert_eq!(order.price(), Ok(Some(Decimal::new(1015, -1))));
     assert_eq!(
@@ -115,7 +115,7 @@ fn reads_each_message_as_its_msg_type_names() {
     let Message::NewOrderSingle(order) = Message::from_raw(order) else {
         panic!("expected a NewOrderSingle");
     };
-    assert_eq!(order.cl_ord_id(), Ok(Some("ORDER-1")));
+    assert_eq!(order.cl_ord_id(), Ok("ORDER-1"));
     assert!(matches!(Message::from_raw(logon), Message::Logon(_)));
 }
 
@@ -187,6 +187,15 @@ fn an_absent_field_reads_as_none() {
 }
 
 #[test]
+fn an_absent_required_field_reads_as_missing() {
+    let raw = Tokenizer::default().tokenize(frame("35=D|40=1|")).unwrap();
+
+    let order = NewOrderSingle::from_raw(raw);
+
+    assert_eq!(order.cl_ord_id(), Err(ReadError::Missing { tag: Tag(11) }));
+}
+
+#[test]
 fn an_unrecognized_enum_value_is_representable() {
     let raw = Tokenizer::default().tokenize(frame("35=D|40=X|")).unwrap();
 
@@ -220,15 +229,15 @@ fn typed_reads_over_groups() {
     let order = NewOrderSingle::from_raw(raw);
     let parties = order.party_ids().unwrap();
 
-    let ids: Vec<Option<&str>> = parties
+    let ids: Vec<&str> = parties
         .iter()
         .map(|party| party.party_id().unwrap())
         .collect();
-    assert_eq!(ids, [Some("AL"), Some("BOB")]);
+    assert_eq!(ids, ["AL", "BOB"]);
 
     let sub_ids = parties.get(0).unwrap().party_sub_ids().unwrap();
     assert_eq!(sub_ids.len(), 1);
-    assert_eq!(sub_ids.get(0).unwrap().party_sub_id(), Ok(Some("DESK-1")));
+    assert_eq!(sub_ids.get(0).unwrap().party_sub_id(), Ok("DESK-1"));
     assert!(parties.get(1).unwrap().party_sub_ids().unwrap().is_empty());
 
     assert_eq!(order.order_qty_data().order_qty(), Ok(Some(200)));
@@ -281,20 +290,20 @@ fn reads_the_header_and_trailer() {
 
     let order = NewOrderSingle::from_raw(raw);
 
-    assert_eq!(order.header().begin_string(), Ok(Some("FIX.4.4")));
-    assert_eq!(order.header().msg_seq_num(), Ok(Some(7)));
-    assert_eq!(order.header().msg_type(), Ok(Some("D")));
-    assert_eq!(order.header().sender_comp_id(), Ok(Some("SENDER")));
-    assert_eq!(order.header().target_comp_id(), Ok(Some("TARGET")));
+    assert_eq!(order.header().begin_string(), Ok("FIX.4.4"));
+    assert_eq!(order.header().msg_seq_num(), Ok(7));
+    assert_eq!(order.header().msg_type(), Ok("D"));
+    assert_eq!(order.header().sender_comp_id(), Ok("SENDER"));
+    assert_eq!(order.header().target_comp_id(), Ok("TARGET"));
     assert_eq!(
         order.header().sending_time(),
-        Ok(Some(UtcTimestamp::new(
+        Ok(UtcTimestamp::new(
             1_793_370_591_123_456_789,
             TimePrecision::NANOS
-        )))
+        ))
     );
     assert_eq!(order.trailer().signature(), Some(b"SIGN".as_slice()));
-    assert!(order.trailer().check_sum().unwrap().is_some());
+    assert!(order.trailer().check_sum().is_ok());
 }
 
 #[test]
@@ -305,7 +314,7 @@ fn reads_a_header_without_the_message_type() {
 
     let header = Header::from(raw.scope());
 
-    assert_eq!(header.sender_comp_id(), Ok(Some("SENDER")));
+    assert_eq!(header.sender_comp_id(), Ok("SENDER"));
 }
 
 #[test]
@@ -317,8 +326,8 @@ fn a_message_header_ends_its_groups_where_the_body_starts() {
     let logon = Logon::from_raw(raw);
 
     let hops = logon.header().hops().unwrap();
-    let hop_ids: Vec<Option<&str>> = hops.iter().map(|hop| hop.hop_comp_id().unwrap()).collect();
-    assert_eq!(hop_ids, [Some("HOP-1"), Some("HOP-2")]);
+    let hop_ids: Vec<&str> = hops.iter().map(|hop| hop.hop_comp_id().unwrap()).collect();
+    assert_eq!(hop_ids, ["HOP-1", "HOP-2"]);
     assert_eq!(hops.get(1).unwrap().raw().get(Tag(384)), None);
 }
 
@@ -331,7 +340,7 @@ fn a_header_without_the_message_type_keeps_body_fields_in_its_last_group() {
     let header = Header::from(raw.scope());
 
     let last = header.hops().unwrap().get(1).unwrap();
-    assert_eq!(last.hop_comp_id(), Ok(Some("HOP-2")));
+    assert_eq!(last.hop_comp_id(), Ok("HOP-2"));
     assert_eq!(last.raw().get(Tag(384)), Some(b"1".as_slice()));
 }
 
@@ -343,13 +352,13 @@ fn reads_a_group_declared_in_its_message() {
 
     let logon = Logon::from_raw(raw);
 
-    let msg_types: Vec<Option<&str>> = logon
+    let msg_types: Vec<&str> = logon
         .msg_types()
         .unwrap()
         .iter()
         .map(|msg_type| msg_type.ref_msg_type().unwrap())
         .collect();
-    assert_eq!(msg_types, [Some("D"), Some("8")]);
+    assert_eq!(msg_types, ["D", "8"]);
 }
 
 #[test]
@@ -370,11 +379,7 @@ fn reads_a_group_declared_in_a_group_instance() {
     }
     assert_eq!(
         entries,
-        [
-            (Some("SET-1"), Some("E1")),
-            (Some("SET-1"), Some("E2")),
-            (Some("SET-2"), Some("E3")),
-        ]
+        [("SET-1", "E1"), ("SET-1", "E2"), ("SET-2", "E3"),]
     );
 }
 
@@ -402,7 +407,7 @@ fn a_group_type_is_named_after_what_declares_it() {
     let entries = set.quote_entries().unwrap();
     let entry: toy::MassQuoteQuoteSetsQuoteEntries<'_> = entries.get(0).unwrap();
 
-    assert_eq!(entry.quote_entry_id(), Ok(Some("E1")));
+    assert_eq!(entry.quote_entry_id(), Ok("E1"));
 }
 
 #[test]
@@ -444,7 +449,7 @@ fn a_view_reads_the_groups_of_its_component() {
         .unwrap();
 
     let order = NewOrderSingle::from_raw(raw);
-    let alt_ids: Vec<Option<&str>> = order
+    let alt_ids: Vec<&str> = order
         .instrument()
         .security_alt_id()
         .unwrap()
@@ -452,7 +457,7 @@ fn a_view_reads_the_groups_of_its_component() {
         .map(|alt_id| alt_id.security_alt_id().unwrap())
         .collect();
 
-    assert_eq!(alt_ids, [Some("ALT-1"), Some("ALT-2")]);
+    assert_eq!(alt_ids, ["ALT-1", "ALT-2"]);
     assert_eq!(order.order_qty_data().order_qty(), Ok(Some(200)));
 }
 

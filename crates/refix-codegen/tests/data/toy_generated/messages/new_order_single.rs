@@ -47,8 +47,11 @@ impl NewOrderSingle {
 
     /// The `ClOrdID` (11) field.
     #[doc(alias = "ClOrdID")]
-    pub fn cl_ord_id(&self) -> Result<Option<&str>, ReadError> {
-        self.0.get_str(Tag(11))
+    pub fn cl_ord_id(&self) -> Result<&str, ReadError> {
+        match self.0.get_str(Tag(11))? {
+            Some(value) => Ok(value),
+            None => Err(ReadError::Missing { tag: Tag(11) }),
+        }
     }
 
     /// The instances of the `NoPartyIDs` (453) group.

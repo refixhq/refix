@@ -370,8 +370,11 @@ impl NewOrderSingle {
 
     /// The `ClOrdID` (11) field.
     #[doc(alias = "ClOrdID")]
-    pub fn cl_ord_id(&self) -> Result<Option<&str>, ReadError> {
-        self.0.get_str(Tag(11))
+    pub fn cl_ord_id(&self) -> Result<&str, ReadError> {
+        match self.0.get_str(Tag(11))? {
+            Some(value) => Ok(value),
+            None => Err(ReadError::Missing { tag: Tag(11) }),
+        }
     }
 
     /// The `OrderQty` (38) field.
@@ -889,8 +892,11 @@ impl<'a> Parties<'a> {
 
     /// The `PartyID` (448) field.
     #[doc(alias = "PartyID")]
-    pub fn party_id(&self) -> Result<Option<&'a str>, ReadError> {
-        self.0.get_str(Tag(448))
+    pub fn party_id(&self) -> Result<&'a str, ReadError> {
+        match self.0.get_str(Tag(448))? {
+            Some(value) => Ok(value),
+            None => Err(ReadError::Missing { tag: Tag(448) }),
+        }
     }
 
     /// The instances of the `NoPartySubIDs` (802) group.
@@ -940,8 +946,11 @@ impl<'a> PtysSubGrp<'a> {
 
     /// The `PartySubID` (523) field.
     #[doc(alias = "PartySubID")]
-    pub fn party_sub_id(&self) -> Result<Option<&'a str>, ReadError> {
-        self.0.get_str(Tag(523))
+    pub fn party_sub_id(&self) -> Result<&'a str, ReadError> {
+        match self.0.get_str(Tag(523))? {
+            Some(value) => Ok(value),
+            None => Err(ReadError::Missing { tag: Tag(523) }),
+        }
     }
 }
 

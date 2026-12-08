@@ -32,8 +32,11 @@ impl<'a> SecAltIDGrp<'a> {
 
     /// The `SecurityAltID` (455) field.
     #[doc(alias = "SecurityAltID")]
-    pub fn security_alt_id(&self) -> Result<Option<&'a str>, ReadError> {
-        self.0.get_str(Tag(455))
+    pub fn security_alt_id(&self) -> Result<&'a str, ReadError> {
+        match self.0.get_str(Tag(455))? {
+            Some(value) => Ok(value),
+            None => Err(ReadError::Missing { tag: Tag(455) }),
+        }
     }
 }
 

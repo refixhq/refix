@@ -46,13 +46,13 @@ fn new_order_single() -> RawMessage {
 /// Fails with the reason to reject the report when a field cannot be read.
 fn print_execution(report: &ExecutionReport) -> Result<(), RejectReason> {
     let cl_ord_id = report.cl_ord_id()?.ok_or(missing(11))?;
-    let status = report.ord_status()?.ok_or(missing(39))?;
-    let filled = report.cum_qty()?.ok_or(missing(14))?;
-    let price = report.avg_px()?.ok_or(missing(6))?;
+    let status = report.ord_status()?;
+    let filled = report.cum_qty()?;
+    let price = report.avg_px()?;
     println!("{cl_ord_id}: {status:?}, {filled} filled at {price}");
 
     for party in &report.party_ids()? {
-        let id = party.party_id()?.ok_or(missing(448))?;
+        let id = party.party_id()?;
         let role = party.party_role()?.ok_or(missing(452))?;
         println!("  {role:?}: {id}");
     }

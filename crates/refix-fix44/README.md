@@ -17,16 +17,16 @@ let Message::NewOrderSingle(order) = Message::from_raw(raw) else {
     panic!("expected a NewOrderSingle");
 };
 
-assert_eq!(order.header().sender_comp_id(), Ok(Some("SENDER")));
-assert_eq!(order.header().msg_seq_num(), Ok(Some(1)));
-assert_eq!(order.cl_ord_id(), Ok(Some("ORDER-1")));
+assert_eq!(order.header().sender_comp_id(), Ok("SENDER"));
+assert_eq!(order.header().msg_seq_num(), Ok(1));
+assert_eq!(order.cl_ord_id(), Ok("ORDER-1"));
 assert_eq!(order.instrument().symbol(), Ok(Some("ACME")));
-assert_eq!(order.side(), Ok(Some(Side::Buy)));
-assert_eq!(order.ord_type(), Ok(Some(OrdType::Limit)));
+assert_eq!(order.side(), Ok(Side::Buy));
+assert_eq!(order.ord_type(), Ok(OrdType::Limit));
 assert_eq!(order.price(), Ok(Some(Decimal::new(10125, -2))));
 assert_eq!(
     order.transact_time(),
-    Ok(Some(UtcTimestamp::new(1_791_451_800_000_000_000, TimePrecision::SECONDS)))
+    Ok(UtcTimestamp::new(1_791_451_800_000_000_000, TimePrecision::SECONDS))
 );
 ```
 
