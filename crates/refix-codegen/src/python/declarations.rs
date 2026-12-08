@@ -35,7 +35,7 @@ fn emit_field(field: &Field, names: &Names) -> String {
     let tag = field.tag;
     let declaration = match Conversion::of(field) {
         Conversion::Str => format!("fields.Str({tag})"),
-        Conversion::Int => format!("fields.Int({tag})"),
+        Conversion::Int | Conversion::Uint => format!("fields.Int({tag})"),
         Conversion::Bool => format!("fields.Bool({tag})"),
         Conversion::Decimal => format!("fields.Decimal({tag})"),
         Conversion::Date => format!("fields.Date({tag})"),

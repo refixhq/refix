@@ -196,6 +196,18 @@ fn an_absent_required_field_reads_as_missing() {
 }
 
 #[test]
+fn a_negative_sequence_number_reads_as_an_error() {
+    let raw = Tokenizer::default().tokenize(frame("35=D|34=-7|")).unwrap();
+
+    let order = NewOrderSingle::from_raw(raw);
+
+    assert_eq!(
+        order.header().msg_seq_num(),
+        Err(ReadError::Invalid { tag: Tag(34) })
+    );
+}
+
+#[test]
 fn an_unrecognized_enum_value_is_representable() {
     let raw = Tokenizer::default().tokenize(frame("35=D|40=X|")).unwrap();
 
