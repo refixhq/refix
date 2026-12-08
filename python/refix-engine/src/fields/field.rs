@@ -371,8 +371,12 @@ impl Field {
         self.tag
     }
 
+    pub(super) fn is_required(&self) -> bool {
+        self.required
+    }
+
     // The keyword as a declaration writes it, or nothing when optional.
-    fn required_argument(&self) -> &'static str {
+    pub(super) fn required_argument(&self) -> &'static str {
         if self.required { ", required=True" } else { "" }
     }
 

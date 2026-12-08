@@ -92,6 +92,7 @@ class CustomOrder(NewOrderSingle):
 class ExecutionReport(fields.Message):
     order_id = fields.Str(37, required=True)
     side = fields.Str(54, Side, required=True)
+    party_ids = fields.Group(453, Parties, required=True)
 
 
 class Instrument(fields.Component):
@@ -340,6 +341,22 @@ class TestRequired:
     def test_the_repr_shows_the_keyword(self):
         assert repr(ExecutionReport.order_id) == "Str(37, required=True)"
         assert repr(ExecutionReport.side) == "Str(54, Side, required=True)"
+
+    def test_a_missing_group_raises_on_its_count_field(self):
+        report = ExecutionReport(tokenize_body("35=8|37=VENUE-1|"))
+
+        with pytest.raises(MissingFieldError) as excinfo:
+            _ = report.party_ids
+
+        assert excinfo.value.tag == 453
+
+    def test_a_group_with_a_count_of_zero_is_empty(self):
+        report = ExecutionReport(tokenize_body("35=8|453=0|"))
+
+        assert report.party_ids == ()
+
+    def test_the_repr_of_a_group_shows_the_keyword(self):
+        assert repr(ExecutionReport.party_ids) == "Group(453, Parties, required=True)"
 
 
 class TestInt:
