@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0](https://github.com/refixhq/refix/compare/refix-fix42-v0.4.2...refix-fix42-v0.5.0) - 2026-12-08
+
+### Added
+
+- [**breaking**] read counts, lengths and sequence numbers as unsigned ([#234](https://github.com/refixhq/refix/pull/234))
+- [**breaking**] return the value of a required field ([#233](https://github.com/refixhq/refix/pull/233))
+- [**breaking**] say whether a field is missing or invalid ([#231](https://github.com/refixhq/refix/pull/231))
+
 ## [0.4.2](https://github.com/refixhq/refix/compare/refix-fix42-v0.4.1...refix-fix42-v0.4.2) - 2026-12-01
 
 ### Other
