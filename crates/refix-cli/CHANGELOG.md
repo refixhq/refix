@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.2](https://github.com/refixhq/refix/compare/refix-cli-v0.3.1...refix-cli-v0.3.2) - 2026-12-08
+
+### Other
+
+- updated the following local packages: refix-codegen
+
 ## [0.3.1](https://github.com/refixhq/refix/compare/refix-cli-v0.3.0...refix-cli-v0.3.1) - 2026-12-01
 
 ### Other

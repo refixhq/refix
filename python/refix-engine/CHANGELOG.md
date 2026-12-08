@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.0](https://github.com/refixhq/refix/compare/python-v0.13.1...python-v0.14.0) - 2026-12-08
+
+### Added
+
+- read and write unsigned integers in Python ([#236](https://github.com/refixhq/refix/pull/236))
+- mark a Python field as required ([#235](https://github.com/refixhq/refix/pull/235))
+- [**breaking**] say whether a field is missing or invalid ([#231](https://github.com/refixhq/refix/pull/231))
+
 ## [0.13.1](https://github.com/refixhq/refix/compare/python-v0.13.0...python-v0.13.1) - 2026-12-01
 
 ### Other
