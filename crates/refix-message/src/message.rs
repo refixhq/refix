@@ -80,6 +80,12 @@ impl RawMessage {
         self.scope().get_int(tag)
     }
 
+    /// First occurrence of `tag` parsed as a non-negative integer or
+    /// `Ok(None)` when absent.
+    pub fn get_uint(&self, tag: Tag) -> Result<Option<u64>, ReadError> {
+        self.scope().get_uint(tag)
+    }
+
     /// First occurrence of `tag` parsed as a boolean or `Ok(None)` when absent.
     pub fn get_bool(&self, tag: Tag) -> Result<Option<bool>, ReadError> {
         self.scope().get_bool(tag)
@@ -183,6 +189,17 @@ impl<'a> Scope<'a> {
 
     /// First occurrence of `tag` parsed as an integer or `Ok(None)` when absent.
     pub fn get_int(&self, tag: Tag) -> Result<Option<i64>, ReadError> {
+        let Some(value) = self.get_str(tag)? else {
+            return Ok(None);
+        };
+
+        let value = value.parse().map_err(|_| ReadError::Invalid { tag })?;
+        Ok(Some(value))
+    }
+
+    /// First occurrence of `tag` parsed as an integer that is not negative or
+    /// `Ok(None)` when absent.
+    pub fn get_uint(&self, tag: Tag) -> Result<Option<u64>, ReadError> {
         let Some(value) = self.get_str(tag)? else {
             return Ok(None);
         };
@@ -415,6 +432,21 @@ mod tests {
     fn get_int_parses_a_negative_value() {
         let message = message_of(&[(38, "-5")]);
         assert_eq!(message.get_int(Tag(38)), Ok(Some(-5)));
+    }
+
+    #[test]
+    fn get_uint_parses_digits() {
+        let message = message_of(&[(34, "18446744073709551615")]);
+        assert_eq!(message.get_uint(Tag(34)), Ok(Some(u64::MAX)));
+    }
+
+    #[test]
+    fn get_uint_rejects_a_negative_value() {
+        let message = message_of(&[(34, "-5")]);
+        assert_eq!(
+            message.get_uint(Tag(34)),
+            Err(ReadError::Invalid { tag: Tag(34) })
+        );
     }
 
     #[test]
