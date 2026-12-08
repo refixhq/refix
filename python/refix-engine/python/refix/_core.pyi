@@ -3,7 +3,7 @@ import decimal
 import enum
 from collections.abc import Sequence
 from datetime import date, datetime, time
-from typing import Never, Self, overload
+from typing import Literal, Never, Self, overload
 
 from refix import values
 from refix.enums import Unrecognized
@@ -103,44 +103,221 @@ class View[C: Component]:
 
 class Str[T](_Field[T]):
     @overload
-    def __init__(self: Str[str], tag: int, /) -> None: ...
+    def __init__(
+        self: Str[str | None],
+        tag: int,
+        /,
+        *,
+        required: Literal[False] = False,
+    ) -> None: ...
+    @overload
+    def __init__(self: Str[str], tag: int, /, *, required: Literal[True]) -> None: ...
     @overload
     def __init__[E: enum.StrEnum](
-        self: Str[E | Unrecognized[str]], tag: int, enum: type[E], /
+        self: Str[E | Unrecognized[str] | None],
+        tag: int,
+        enum: type[E],
+        /,
+        *,
+        required: Literal[False] = False,
+    ) -> None: ...
+    @overload
+    def __init__[E: enum.StrEnum](
+        self: Str[E | Unrecognized[str]],
+        tag: int,
+        enum: type[E],
+        /,
+        *,
+        required: Literal[True],
     ) -> None: ...
 
 class Int[T](_Field[T]):
     @overload
-    def __init__(self: Int[int], tag: int, /) -> None: ...
+    def __init__(
+        self: Int[int | None],
+        tag: int,
+        /,
+        *,
+        required: Literal[False] = False,
+    ) -> None: ...
+    @overload
+    def __init__(self: Int[int], tag: int, /, *, required: Literal[True]) -> None: ...
     @overload
     def __init__[E: enum.IntEnum](
-        self: Int[E | Unrecognized[int]], tag: int, enum: type[E], /
+        self: Int[E | Unrecognized[int] | None],
+        tag: int,
+        enum: type[E],
+        /,
+        *,
+        required: Literal[False] = False,
+    ) -> None: ...
+    @overload
+    def __init__[E: enum.IntEnum](
+        self: Int[E | Unrecognized[int]],
+        tag: int,
+        enum: type[E],
+        /,
+        *,
+        required: Literal[True],
     ) -> None: ...
 
-class Decimal(_Field[decimal.Decimal]): ...
-class Bool(_Field[bool]): ...
-class Bytes(_Field[bytes]): ...
-class Date(_Field[date]): ...
-class Time(_Field[time]): ...
-class TimeNs(_Field[int]): ...
-class UtcTimestamp(_Field[datetime]): ...
-class UtcTimestampNs(_Field[int]): ...
-class MonthYear(_Field[values.MonthYear]): ...
-
-class MultipleValues[T](_Field[tuple[T, ...]]):
+class Decimal[T](_Field[T]):
     @overload
-    def __init__(self: MultipleValues[str], tag: int, /) -> None: ...
+    def __init__(
+        self: Decimal[decimal.Decimal | None],
+        tag: int,
+        /,
+        *,
+        required: Literal[False] = False,
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Decimal[decimal.Decimal], tag: int, /, *, required: Literal[True]
+    ) -> None: ...
+
+class Bool[T](_Field[T]):
+    @overload
+    def __init__(
+        self: Bool[bool | None],
+        tag: int,
+        /,
+        *,
+        required: Literal[False] = False,
+    ) -> None: ...
+    @overload
+    def __init__(self: Bool[bool], tag: int, /, *, required: Literal[True]) -> None: ...
+
+class Bytes[T](_Field[T]):
+    @overload
+    def __init__(
+        self: Bytes[bytes | None],
+        tag: int,
+        /,
+        *,
+        required: Literal[False] = False,
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Bytes[bytes], tag: int, /, *, required: Literal[True]
+    ) -> None: ...
+
+class Date[T](_Field[T]):
+    @overload
+    def __init__(
+        self: Date[date | None],
+        tag: int,
+        /,
+        *,
+        required: Literal[False] = False,
+    ) -> None: ...
+    @overload
+    def __init__(self: Date[date], tag: int, /, *, required: Literal[True]) -> None: ...
+
+class Time[T](_Field[T]):
+    @overload
+    def __init__(
+        self: Time[time | None],
+        tag: int,
+        /,
+        *,
+        required: Literal[False] = False,
+    ) -> None: ...
+    @overload
+    def __init__(self: Time[time], tag: int, /, *, required: Literal[True]) -> None: ...
+
+class TimeNs[T](_Field[T]):
+    @overload
+    def __init__(
+        self: TimeNs[int | None],
+        tag: int,
+        /,
+        *,
+        required: Literal[False] = False,
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: TimeNs[int], tag: int, /, *, required: Literal[True]
+    ) -> None: ...
+
+class UtcTimestamp[T](_Field[T]):
+    @overload
+    def __init__(
+        self: UtcTimestamp[datetime | None],
+        tag: int,
+        /,
+        *,
+        required: Literal[False] = False,
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: UtcTimestamp[datetime], tag: int, /, *, required: Literal[True]
+    ) -> None: ...
+
+class UtcTimestampNs[T](_Field[T]):
+    @overload
+    def __init__(
+        self: UtcTimestampNs[int | None],
+        tag: int,
+        /,
+        *,
+        required: Literal[False] = False,
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: UtcTimestampNs[int], tag: int, /, *, required: Literal[True]
+    ) -> None: ...
+
+class MonthYear[T](_Field[T]):
+    @overload
+    def __init__(
+        self: MonthYear[values.MonthYear | None],
+        tag: int,
+        /,
+        *,
+        required: Literal[False] = False,
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: MonthYear[values.MonthYear], tag: int, /, *, required: Literal[True]
+    ) -> None: ...
+
+class MultipleValues[T](_Field[T]):
+    @overload
+    def __init__(
+        self: MultipleValues[tuple[str, ...] | None],
+        tag: int,
+        /,
+        *,
+        required: Literal[False] = False,
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: MultipleValues[tuple[str, ...]], tag: int, /, *, required: Literal[True]
+    ) -> None: ...
     @overload
     def __init__[E: enum.StrEnum](
-        self: MultipleValues[E | Unrecognized[str]], tag: int, enum: type[E], /
+        self: MultipleValues[tuple[E | Unrecognized[str], ...] | None],
+        tag: int,
+        enum: type[E],
+        /,
+        *,
+        required: Literal[False] = False,
+    ) -> None: ...
+    @overload
+    def __init__[E: enum.StrEnum](
+        self: MultipleValues[tuple[E | Unrecognized[str], ...]],
+        tag: int,
+        enum: type[E],
+        /,
+        *,
+        required: Literal[True],
     ) -> None: ...
 
 class _Field[T]:
-    def __init__(self, tag: int, /) -> None: ...
     @overload
     def __get__(self, obj: None, owner: type, /) -> Self: ...
     @overload
-    def __get__(self, obj: object, owner: type, /) -> T | None: ...
+    def __get__(self, obj: object, owner: type, /) -> T: ...
     def __set__(self, obj: object, value: Never, /) -> None: ...
 
 class FieldWriter:

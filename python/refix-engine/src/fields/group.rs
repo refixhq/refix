@@ -64,7 +64,7 @@ impl Group {
             instance: instance.unbind(),
             table: PyOnceLock::new(),
         };
-        Ok(PyClassInitializer::from(Field::new(tag)).add_subclass(group))
+        Ok(PyClassInitializer::from(Field::new(tag, false)).add_subclass(group))
     }
 
     fn __get__<'py>(

@@ -472,6 +472,11 @@ pub(super) fn group_scopes(
         .map(Some)
 }
 
+/// The error for a required field that is not in the message.
+pub(crate) fn missing(tag: u32) -> PyErr {
+    to_py_err(ReadError::Missing { tag: Tag(tag) })
+}
+
 fn to_py_err(error: ReadError) -> PyErr {
     match error {
         ReadError::Missing { tag } => MissingFieldError::new_err((tag.0,)),
