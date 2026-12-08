@@ -92,6 +92,7 @@ class CustomOrder(NewOrderSingle):
 class ExecutionReport(fields.Message):
     order_id = fields.Str(37, required=True)
     side = fields.Str(54, Side, required=True)
+    msg_seq_num = fields.Uint(34)
     party_ids = fields.Group(453, Parties, required=True)
 
 
@@ -357,6 +358,24 @@ class TestRequired:
 
     def test_the_repr_of_a_group_shows_the_keyword(self):
         assert repr(ExecutionReport.party_ids) == "Group(453, Parties, required=True)"
+
+
+class TestUint:
+    def test_reads_an_integer(self):
+        report = ExecutionReport(tokenize_body("35=8|34=18446744073709551615|"))
+
+        assert report.msg_seq_num == 2**64 - 1
+
+    def test_absent_field_is_none(self):
+        assert ExecutionReport(tokenize_body("35=8|")).msg_seq_num is None
+
+    def test_a_negative_integer_raises(self):
+        report = ExecutionReport(tokenize_body("35=8|34=-7|"))
+
+        with pytest.raises(InvalidValueError) as excinfo:
+            _ = report.msg_seq_num
+
+        assert excinfo.value.tag == 34
 
 
 class TestInt:

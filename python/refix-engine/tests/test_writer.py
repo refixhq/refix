@@ -93,6 +93,27 @@ class TestWriteInt:
             written("write_int", 38, 2**63)
 
 
+class TestWriteUint:
+    @pytest.mark.parametrize("value", [0, 7, 2**64 - 1])
+    def test_writes_an_integer_that_reads_back(self, value: int):
+        message = written("write_uint", 34, value)
+
+        assert message.get_str(34) == str(value)
+        assert message.get_uint(34) == value
+
+    def test_bool_raises(self):
+        with pytest.raises(TypeError, match="write_uint takes an int, not bool"):
+            written("write_uint", 34, True)
+
+    def test_negative_integer_raises(self):
+        with pytest.raises(OverflowError):
+            written("write_uint", 34, -7)
+
+    def test_integer_past_64_bits_raises(self):
+        with pytest.raises(OverflowError):
+            written("write_uint", 34, 2**64)
+
+
 class TestWriteBool:
     def test_writes_y_and_n(self):
         writer = refix.FieldWriter()

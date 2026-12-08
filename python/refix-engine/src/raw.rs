@@ -61,6 +61,11 @@ impl RawMessage {
         get_int(&self.0.scope(), tag)
     }
 
+    /// Return the first `tag` field as a non-negative integer, or `None` when absent.
+    fn get_uint(&self, tag: u32) -> PyResult<Option<u64>> {
+        get_uint(&self.0.scope(), tag)
+    }
+
     /// Return the first `tag` field as a boolean, or `None` when absent.
     fn get_bool(&self, tag: u32) -> PyResult<Option<bool>> {
         get_bool(&self.0.scope(), tag)
@@ -195,6 +200,11 @@ impl Scope {
         get_int(&self.scope(), tag)
     }
 
+    /// Return the first `tag` field as a non-negative integer, or `None` when absent.
+    fn get_uint(&self, tag: u32) -> PyResult<Option<u64>> {
+        get_uint(&self.scope(), tag)
+    }
+
     /// Return the first `tag` field as a boolean, or `None` when absent.
     fn get_bool(&self, tag: u32) -> PyResult<Option<bool>> {
         get_bool(&self.scope(), tag)
@@ -296,6 +306,10 @@ pub(crate) fn get_str<'py>(
 
 pub(crate) fn get_int(scope: &CoreScope<'_>, tag: u32) -> PyResult<Option<i64>> {
     scope.get_int(Tag(tag)).map_err(to_py_err)
+}
+
+pub(crate) fn get_uint(scope: &CoreScope<'_>, tag: u32) -> PyResult<Option<u64>> {
+    scope.get_uint(Tag(tag)).map_err(to_py_err)
 }
 
 pub(crate) fn get_bool(scope: &CoreScope<'_>, tag: u32) -> PyResult<Option<bool>> {

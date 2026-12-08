@@ -42,7 +42,7 @@ The examples read this order, shown as ReFIX prints it:
 	<TabItem label="Python">
 		```python
 		message.get_str(11)            # 'ORDER-1'
-		message.get_int(34)            # 3
+		message.get_uint(34)           # 3
 		message.get_decimal(44)        # Decimal('101.25')
 		message.get_utc_timestamp(60)  # datetime(2026, 11, 3, 9, 30, 36, tzinfo=timezone.utc)
 		message.get(55)                # b'ACME'
@@ -57,7 +57,7 @@ The examples read this order, shown as ReFIX prints it:
 		use refix::message::Tag;
 
 		let id = message.get_str(Tag(11))?;              // Some("ORDER-1")
-		let seq = message.get_int(Tag(34))?;             // Some(3)
+		let seq = message.get_uint(Tag(34))?;            // Some(3)
 		let price = message.get_decimal(Tag(44))?;       // Some(101.25)
 		let time = message.get_utc_timestamp(Tag(60))?;  // Some(2026-11-03 09:30:36 UTC)
 		let symbol = message.get(Tag(55));               // Some(b"ACME")
@@ -76,6 +76,7 @@ Each method returns the first field with the tag.
 | `get`               | `bytes`     | `&[u8]`        |
 | `get_str`           | `str`       | `&str`         |
 | `get_int`           | `int`       | `i64`          |
+| `get_uint`          | `int`       | `u64`          |
 | `get_bool`          | `bool`      | `bool`         |
 | `get_decimal`       | `Decimal`   | `Decimal`      |
 | `get_utc_timestamp` | `datetime`  | `UtcTimestamp` |
@@ -83,13 +84,12 @@ Each method returns the first field with the tag.
 | `get_time`          | `time`      | `Time`         |
 | `get_month_year`    | `MonthYear` | `MonthYear`    |
 
+`get_uint` reads a count, a length or a sequence number. A negative value cannot be converted.
+
 <Tabs syncKey="language">
 	<TabItem label="Python">
 		`get_utc_timestamp_ns` and `get_time_ns` return nanoseconds as an `int`, for values finer than `datetime` and
 		`time` can hold.
-	</TabItem>
-	<TabItem label="Rust">
-		`get_uint` returns a `u64`, for a count, a length or a sequence number.
 	</TabItem>
 	<TabItem label="Rust">
 		The value types are ReFIX's own. Cargo features convert them to the types of other crates: `rust_decimal-1`
@@ -241,7 +241,7 @@ frame them into a message.
 		header = refix.FieldWriter()
 		header.write_str(49, "BUYSIDE")
 		header.write_str(56, "VENUE")
-		header.write_int(34, 3)
+		header.write_uint(34, 3)
 		header.write_utc_timestamp(52, now)
 
 		body = refix.FieldWriter()
@@ -267,7 +267,7 @@ frame them into a message.
 		let mut header = FieldWriter::new();
 		header.write_str(Tag(49), "BUYSIDE")?;
 		header.write_str(Tag(56), "VENUE")?;
-		header.write_int(Tag(34), 3);
+		header.write_uint(Tag(34), 3);
 		header.write_utc_timestamp(Tag(52), now);
 
 		let mut body = FieldWriter::new();
@@ -315,12 +315,15 @@ Each method writes one field.
 | `write`               | `bytes`            | `&[u8]`        |
 | `write_str`           | `str`              | `&str`         |
 | `write_int`           | `int`              | `i64`          |
+| `write_uint`          | `int`              | `u64`          |
 | `write_bool`          | `bool`             | `bool`         |
 | `write_decimal`       | `Decimal` or `int` | `Decimal`      |
 | `write_utc_timestamp` | `datetime`         | `UtcTimestamp` |
 | `write_date`          | `date`             | `Date`         |
 | `write_time`          | `time`             | `Time`         |
 | `write_month_year`    | `MonthYear`        | `MonthYear`    |
+
+`write_uint` writes a count, a length or a sequence number.
 
 Timestamps and times are written with a set number of fraction digits. Digits past it are cut, not rounded.
 
@@ -344,8 +347,6 @@ Timestamps and times are written with a set number of fraction digits. Digits pa
 		```
 
 		A `UtcTimestamp` or a `Time` carries its precision, and `with_precision` changes it.
-
-		`write_uint` writes a `u64`, for a count, a length or a sequence number.
 	</TabItem>
 </Tabs>
 

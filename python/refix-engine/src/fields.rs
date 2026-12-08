@@ -6,8 +6,8 @@ mod group;
 mod view;
 
 pub(crate) use field::{
-    Bool, Bytes, Date, Decimal, Int, MonthYear, MultipleValues, Str, Time, TimeNs, UtcTimestamp,
-    UtcTimestampNs,
+    Bool, Bytes, Date, Decimal, Int, MonthYear, MultipleValues, Str, Time, TimeNs, Uint,
+    UtcTimestamp, UtcTimestampNs,
 };
 pub(crate) use group::Group;
 pub(crate) use view::View;
