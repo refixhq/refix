@@ -197,7 +197,7 @@ impl<'a> Scope<'a> {
         Ok(Some(value))
     }
 
-    /// First occurrence of `tag` parsed as an integer that is not negative or
+    /// First occurrence of `tag` parsed as a non-negative integer or
     /// `Ok(None)` when absent.
     pub fn get_uint(&self, tag: Tag) -> Result<Option<u64>, ReadError> {
         let Some(value) = self.get_str(tag)? else {

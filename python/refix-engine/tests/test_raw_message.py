@@ -96,6 +96,22 @@ class TestGetMultipleValues:
             tokenize_bytes(b"35=D|18=1 \xe9|").get_multiple_values(18)
 
 
+class TestGetUint:
+    def test_reads_an_integer_past_the_signed_range(self):
+        message = tokenize_body("35=D|34=18446744073709551615|")
+
+        assert message.get_uint(34) == 2**64 - 1
+
+    def test_absent_tag_is_none(self):
+        assert tokenize_body("35=D|").get_uint(34) is None
+
+    def test_a_negative_integer_raises(self):
+        with pytest.raises(InvalidValueError) as excinfo:
+            tokenize_body("35=D|34=-7|").get_uint(34)
+
+        assert excinfo.value.tag == 34
+
+
 class TestReadError:
     def test_is_a_value_error(self):
         assert issubclass(ReadError, ValueError)

@@ -60,6 +60,17 @@ impl FieldWriter {
         Ok(())
     }
 
+    /// Write a field with `value` as a non-negative integer.
+    ///
+    /// A `bool` raises `TypeError`, as `write_bool` is the method for it.
+    fn write_uint(&mut self, tag: u32, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        if value.is_instance_of::<PyBool>() {
+            return Err(wrong_type("write_uint", "an int", value));
+        }
+        self.0.write_uint(Tag(tag), value.extract()?);
+        Ok(())
+    }
+
     /// Write a field with `Y` for `True` or `N` for `False`.
     fn write_bool(&mut self, tag: u32, value: bool) {
         self.0.write_bool(Tag(tag), value);
