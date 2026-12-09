@@ -6,10 +6,6 @@ use crate::{
 };
 use refix_message::{FieldWriter, RawMessage, WriteError, frame};
 
-/// The fields `framed` writes before the body: BeginString, BodyLength, MsgType, SenderCompID,
-/// TargetCompID, MsgSeqNum and SendingTime.
-const FRAMED_HEADER_FIELDS: usize = 7;
-
 /// One connection of a FIX session, from logon to logout.
 ///
 /// A driver calls [`Connection::handle_deadline`] when [`Connection::deadline`] is reached, and
@@ -234,7 +230,7 @@ impl Connection {
         let mut gap_from = None;
         for sequence in begin..=end {
             let sent = &self.sent[sequence as usize - 1];
-            match self.again(sent, sequence, now) {
+            match self.prepare_resend(sent, now) {
                 Some(message) => {
                     if let Some(from) = gap_from.take() {
                         self.fill_gap(from, sequence, now, effects);
@@ -251,58 +247,71 @@ impl Connection {
         }
     }
 
-    /// The message to send in place of `sent`, or `None` when it is to be skipped.
-    fn again(&self, sent: &RawMessage, sequence: u64, now: Now) -> Option<RawMessage> {
+    /// Prepares `sent` to be sent again, or gives `None` when it is to be skipped.
+    ///
+    /// The message is `sent` as it was, but for PossDupFlag, SendingTime and OrigSendingTime.
+    fn prepare_resend(&self, sent: &RawMessage, now: Now) -> Option<RawMessage> {
         let msg_type = sent.get_str(tags::MSG_TYPE).ok()??;
         if !messages::is_application(msg_type.as_bytes()) {
             return None;
         }
         let first_sent = sent.get(tags::SENDING_TIME)?;
-        let mut body = FieldWriter::new();
-        let fields = sent
-            .entries()
-            .skip(FRAMED_HEADER_FIELDS)
-            .filter(|(tag, _)| *tag != tags::CHECK_SUM);
-        for (tag, value) in fields {
-            // TODO: a data field that holds the separator cannot be copied this way
-            body.write(tag, value).ok()?;
+        let sending_time = now.utc.with_precision(self.config.sending_time_precision);
+        let mut fields = FieldWriter::new();
+        for field in sent.scope().fields() {
+            match field.tag() {
+                // Written by `frame`.
+                tags::BEGIN_STRING | tags::BODY_LENGTH | tags::MSG_TYPE | tags::CHECK_SUM => {}
+                // Written with SendingTime.
+                tags::POSS_DUP_FLAG | tags::ORIG_SENDING_TIME => {}
+                tags::SENDING_TIME => {
+                    fields.write_bool(tags::POSS_DUP_FLAG, true);
+                    fields.write_utc_timestamp(tags::SENDING_TIME, sending_time);
+                    fields.write(tags::ORIG_SENDING_TIME, first_sent).ok()?;
+                }
+                _ => fields.copy_field(field).ok()?,
+            }
         }
-        self.framed_again(msg_type, &body.finish(), sequence, now, Some(first_sent))
-            .ok()
+        let nothing = FieldWriter::new().finish();
+        frame(
+            &self.config.begin_string,
+            msg_type,
+            &fields.finish(),
+            &nothing,
+        )
+        .ok()
     }
 
     /// Tells the counterparty to skip the sequence numbers from `from` up to `new_seq_no`.
     fn fill_gap(&self, from: u64, new_seq_no: u64, now: Now, effects: &mut Effects) {
-        let gap_fill = GapFill { new_seq_no };
         let message = self
-            .framed_again(GapFill::MSG_TYPE, &gap_fill.body(), from, now, None)
+            .build_gap_fill(from, new_seq_no, now)
             .expect("the configuration was checked and the gap fill writes no framing field");
         effects.push(Effect::Transmit(message.bytes().clone()));
     }
 
-    /// Frames a message that takes a sequence number used before.
-    ///
-    /// `first_sent` is the SendingTime of the message when it was first sent.
-    fn framed_again(
+    /// Builds a gap fill, which takes the sequence number `from` that was used before.
+    fn build_gap_fill(
         &self,
-        msg_type: &str,
-        body: &RawMessage,
-        sequence: u64,
+        from: u64,
+        new_seq_no: u64,
         now: Now,
-        first_sent: Option<&[u8]>,
     ) -> Result<RawMessage, WriteError> {
         let sending_time = now.utc.with_precision(self.config.sending_time_precision);
         let mut header = FieldWriter::new();
         header.write_str(tags::SENDER_COMP_ID, &self.config.sender_comp_id)?;
         header.write_str(tags::TARGET_COMP_ID, &self.config.target_comp_id)?;
-        header.write_uint(tags::MSG_SEQ_NUM, sequence);
+        header.write_uint(tags::MSG_SEQ_NUM, from);
         header.write_bool(tags::POSS_DUP_FLAG, true);
         header.write_utc_timestamp(tags::SENDING_TIME, sending_time);
-        match first_sent {
-            Some(first_sent) => header.write(tags::ORIG_SENDING_TIME, first_sent)?,
-            None => header.write_utc_timestamp(tags::ORIG_SENDING_TIME, sending_time),
-        }
-        frame(&self.config.begin_string, msg_type, &header.finish(), body)
+        header.write_utc_timestamp(tags::ORIG_SENDING_TIME, sending_time);
+        let gap_fill = GapFill { new_seq_no };
+        frame(
+            &self.config.begin_string,
+            GapFill::MSG_TYPE,
+            &header.finish(),
+            &gap_fill.body(),
+        )
     }
 }
 
@@ -666,7 +675,7 @@ mod tests {
     }
 
     #[test]
-    fn fills_the_gap_for_a_message_it_cannot_copy() {
+    fn sends_a_data_field_that_holds_the_separator_again() {
         let mut connection = logged_on();
         let mut body = FieldWriter::new();
         body.write_data(Tag(95), Tag(96), b"a\x01b").unwrap();
@@ -674,8 +683,13 @@ mod tests {
 
         let sent = transmitted(connection.handle_message(resend_request(2, 0), at(5)));
 
-        let sent: Vec<String> = sent.iter().map(|message| summary(message)).collect();
-        assert_eq!(sent, ["35=4 34=2 36=3"]);
+        assert_eq!(
+            sent,
+            [
+                "8=FIX.4.4|9=94|35=D|49=BUY|56=VENUE|34=2|43=Y|52=20261202-09:30:05.250|\
+                 122=20261202-09:30:01.250|95=3|96=a|b|10=155|"
+            ]
+        );
     }
 
     #[test]

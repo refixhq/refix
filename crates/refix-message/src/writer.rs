@@ -3,7 +3,7 @@ mod frame;
 
 use crate::framing::SOH;
 use crate::message::RawField;
-use crate::{Date, Decimal, MonthYear, RawMessage, Tag, Time, UtcTimestamp};
+use crate::{Date, Decimal, Field, MonthYear, RawMessage, Tag, Time, UtcTimestamp};
 use bytes::Bytes;
 pub use error::WriteError;
 pub use frame::frame;
@@ -218,6 +218,46 @@ impl FieldWriter {
         Ok(())
     }
 
+    /// Copies a field of a message.
+    ///
+    /// The value is written as it is, so an empty value stays empty and a data value keeps a
+    /// separator it holds.
+    ///
+    /// A value that holds the separator has to follow the field it followed in its message,
+    /// which counts its bytes. Anywhere else it is an error, and nothing is written.
+    /// Panics as [`write`](Self::write) does.
+    ///
+    /// ```
+    /// use refix_message::{FieldWriter, Tag};
+    ///
+    /// let mut order = FieldWriter::new();
+    /// order.write_str(Tag(11), "ORDER-1")?;
+    /// order.write_str(Tag(1), "ACCOUNT-1")?;
+    /// order.write_data(Tag(95), Tag(96), b"a\x01b")?;
+    /// let order = order.finish();
+    ///
+    /// let mut amended = FieldWriter::new();
+    /// for field in order.scope().fields() {
+    ///     match field.tag() {
+    ///         Tag(1) => amended.write_str(Tag(1), "ACCOUNT-2")?,
+    ///         _ => amended.copy_field(field)?,
+    ///     }
+    /// }
+    ///
+    /// assert_eq!(amended.finish().to_string(), r"11=ORDER-1|1=ACCOUNT-2|95=3|96=a\x01b");
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn copy_field(&mut self, field: Field<'_>) -> Result<(), WriteError> {
+        let (tag, value) = (field.tag(), field.value());
+        if value.contains(&SOH) && !self.ends_with(field.preceding()) {
+            return Err(WriteError::SeparatorInValue { tag });
+        }
+        let value_start = self.begin(tag);
+        self.bytes.extend_from_slice(value);
+        self.end(tag, value_start);
+        Ok(())
+    }
+
     /// Writes every field of `fields` again, in the same order.
     ///
     /// The values are written as they are, without the checks of [`write`](Self::write).
@@ -254,6 +294,15 @@ impl FieldWriter {
             value_start: value_start as u32,
             value_end: value_end as u32,
         });
+    }
+
+    /// Whether the field written last has the tag and the value of `field`.
+    fn ends_with(&self, field: Option<Field<'_>>) -> bool {
+        let (Some(last), Some(field)) = (self.fields.last(), field) else {
+            return false;
+        };
+        let value = &self.bytes[last.value_start as usize..last.value_end as usize];
+        last.tag == field.tag() && value == field.value()
     }
 
     /// Writes the fields of `message`, which take `size` when written.
@@ -685,6 +734,42 @@ mod tests {
         assert_eq!(message.get_str(Tag(55)), Ok(Some("ACME")));
         assert_eq!(message.get(Tag(351)), Some(&b"a\x01b"[..]));
         assert_eq!(message.get_int(Tag(38)), Ok(Some(100)));
+    }
+
+    #[test]
+    fn copies_a_data_field_of_another_message_after_its_length() {
+        let mut signed = FieldWriter::new();
+        signed.write_str(Tag(58), "signed").unwrap();
+        signed.write_data(Tag(95), Tag(96), b"a\x01b").unwrap();
+        let signed = signed.finish();
+        let mut writer = FieldWriter::new();
+        for field in signed.scope().fields().skip(1) {
+            writer.copy_field(field).unwrap();
+        }
+
+        let message = writer.finish();
+
+        assert_eq!(message.bytes().as_ref(), b"95=3\x0196=a\x01b\x01");
+        assert_eq!(message.get(Tag(96)), Some(&b"a\x01b"[..]));
+    }
+
+    #[test]
+    fn rejects_a_data_field_without_its_length_and_writes_nothing() {
+        let mut signed = FieldWriter::new();
+        signed.write_str(Tag(58), "signed").unwrap();
+        signed.write_data(Tag(95), Tag(96), b"a\x01b").unwrap();
+        let signed = signed.finish();
+        let mut writer = FieldWriter::new();
+        let mut results = Vec::new();
+        for field in signed.scope().fields() {
+            if field.tag() != Tag(95) {
+                results.push(writer.copy_field(field));
+            }
+        }
+
+        let error = WriteError::SeparatorInValue { tag: Tag(96) };
+        assert_eq!(results, [Ok(()), Err(error)]);
+        assert_eq!(writer.finish().bytes().as_ref(), b"58=signed\x01");
     }
 
     #[test]
