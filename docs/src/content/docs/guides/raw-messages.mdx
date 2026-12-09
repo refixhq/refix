@@ -293,7 +293,8 @@ The result is a raw message, the same as one that was read:
 ```
 
 `frame` writes BeginString (8), BodyLength (9), MsgType (35) and CheckSum (10), so the header and the body must not
-hold them.
+hold them. The body must not hold a field that a session writes either, such as MsgSeqNum (34) or SendingTime (52).
+Those go in the header.
 
 The writer has no dictionary. It does not check that a tag exists, that the required fields are there or that the
 fields of a group are in order. It rejects an empty value and a value that contains SOH.

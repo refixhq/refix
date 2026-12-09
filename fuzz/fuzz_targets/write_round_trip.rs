@@ -7,6 +7,7 @@ const SOH: u8 = 0x01;
 const DATA_LENGTH: Tag = Tag(95);
 const DATA: Tag = Tag(96);
 const FRAMING: [Tag; 4] = [Tag(8), Tag(9), Tag(35), Tag(10)];
+const SESSION: [Tag; 5] = [Tag(34), Tag(43), Tag(49), Tag(52), Tag(56)];
 
 /// The fields of one part and what the tokenizer should read for them.
 #[derive(Default)]
@@ -30,6 +31,8 @@ fuzz_target!(|data: &[u8]| {
         }
     }
 
+    let in_body = body.written.iter().find(|(tag, _)| SESSION.contains(tag));
+    let in_body = in_body.map(|(tag, _)| *tag);
     let written = [header.written, body.written].concat();
     let reserved = written.iter().find(|(tag, _)| FRAMING.contains(tag));
     let framed = frame(
@@ -38,11 +41,13 @@ fuzz_target!(|data: &[u8]| {
         &header.writer.finish(),
         &body.writer.finish(),
     );
-    let message = match (framed, reserved) {
-        (Ok(message), None) => message,
-        (Err(WriteError::ReservedTag { .. }), Some(_)) => return,
-        (Err(error), _) => panic!("frame failed with {error}"),
-        (Ok(_), Some((tag, _))) => panic!("frame took field {tag}"),
+    let message = match (framed, reserved, in_body) {
+        (Ok(message), None, None) => message,
+        (Err(WriteError::ReservedTag { .. }), Some(_), _) => return,
+        (Err(WriteError::SessionTag { .. }), None, Some(_)) => return,
+        (Err(error), _, _) => panic!("frame failed with {error}"),
+        (Ok(_), Some((tag, _)), _) => panic!("frame took field {tag}"),
+        (Ok(_), None, Some(tag)) => panic!("frame took field {tag} in the body"),
     };
 
     let read = Tokenizer::default()

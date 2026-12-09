@@ -250,7 +250,8 @@ impl FieldWriter {
 ///
 /// Writes BeginString (8), BodyLength (9) and MsgType (35), then the fields of
 /// `header` and of `body`, then CheckSum (10). One of those four fields in
-/// `header` or `body` raises `WriteError`.
+/// `header` or `body` raises `WriteError`, and so does a field that a session
+/// writes, such as MsgSeqNum (34), in `body`.
 #[pyfunction]
 pub(crate) fn frame(
     begin_string: &str,
@@ -326,6 +327,7 @@ fn wrong_type(method: &str, expected: &str, value: &Bound<'_, PyAny>) -> PyErr {
 fn to_py_err(error: CoreWriteError) -> PyErr {
     let (CoreWriteError::EmptyValue { tag }
     | CoreWriteError::SeparatorInValue { tag }
-    | CoreWriteError::ReservedTag { tag }) = error;
+    | CoreWriteError::ReservedTag { tag }
+    | CoreWriteError::SessionTag { tag }) = error;
     WriteError::new_err((tag.0, error.to_string()))
 }

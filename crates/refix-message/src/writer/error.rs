@@ -10,6 +10,8 @@ pub enum WriteError {
     SeparatorInValue { tag: Tag },
     /// The field is one that framing writes itself.
     ReservedTag { tag: Tag },
+    /// The field is one that a session writes, in a body.
+    SessionTag { tag: Tag },
 }
 
 impl fmt::Display for WriteError {
@@ -20,6 +22,7 @@ impl fmt::Display for WriteError {
                 write!(f, "separator in the value for field {tag}")
             }
             WriteError::ReservedTag { tag } => write!(f, "field {tag} is written by framing"),
+            WriteError::SessionTag { tag } => write!(f, "field {tag} is written by the session"),
         }
     }
 }
@@ -44,6 +47,10 @@ mod tests {
             (
                 WriteError::ReservedTag { tag: Tag(35) },
                 "field 35 is written by framing",
+            ),
+            (
+                WriteError::SessionTag { tag: Tag(34) },
+                "field 34 is written by the session",
             ),
         ];
         for (error, expected) in cases {
