@@ -2,6 +2,7 @@ use refix_message::Tag;
 
 pub(crate) const BEGIN_SEQ_NO: Tag = Tag(7);
 pub(crate) const BEGIN_STRING: Tag = Tag(8);
+pub(crate) const BODY_LENGTH: Tag = Tag(9);
 pub(crate) const CHECK_SUM: Tag = Tag(10);
 pub(crate) const END_SEQ_NO: Tag = Tag(16);
 pub(crate) const MSG_SEQ_NUM: Tag = Tag(34);
