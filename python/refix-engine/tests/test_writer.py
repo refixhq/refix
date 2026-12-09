@@ -392,14 +392,14 @@ class TestWriteData:
         assert writer.finish().bytes == b""
 
 
-class TestWriteFields:
-    def test_writes_the_fields_of_a_written_message_after_its_own(self):
+class TestCopyFields:
+    def test_copies_the_fields_of_a_written_message_after_its_own(self):
         instrument = refix.FieldWriter()
         instrument.write_str(55, "ACME")
         instrument.write_str(48, "US0000000001")
         writer = refix.FieldWriter()
         writer.write_str(11, "ORDER-1")
-        writer.write_fields(instrument.finish())
+        writer.copy_fields(instrument.finish())
         writer.write_int(38, 100)
 
         message = writer.finish()
@@ -407,10 +407,10 @@ class TestWriteFields:
         assert str(message) == "11=ORDER-1|55=ACME|48=US0000000001|38=100"
         assert message.get_int(38) == 100
 
-    def test_writes_fields_read_from_a_log_with_the_separator(self):
+    def test_copies_fields_read_from_a_log_with_the_separator(self):
         (record,) = refix.read_log(io.BytesIO(b"8=FIX.4.4|9=5|35=0|10=163|\n"))
         writer = refix.FieldWriter()
-        writer.write_fields(record.message)
+        writer.copy_fields(record.message)
 
         message = writer.finish()
 
