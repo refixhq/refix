@@ -8,6 +8,7 @@ mod length_tags;
 pub mod log;
 mod message;
 pub mod multiple_values;
+mod required;
 pub mod stream;
 mod tag;
 #[cfg(test)]
@@ -24,6 +25,7 @@ pub use group::{
 pub use log::LogReader;
 pub use message::{RawMessage, Scope, Slot};
 pub use multiple_values::MultipleValues;
+pub use required::Required;
 pub use stream::MessageStream;
 pub use tag::Tag;
 pub use tokenizer::{TokenizeError, Tokenizer};
