@@ -179,6 +179,15 @@ impl<'a> Field<'a> {
     pub fn value(&self) -> &'a [u8] {
         self.message.value(self.slot)
     }
+
+    /// The field before this one in its message.
+    pub(crate) fn preceding(&self) -> Option<Field<'a>> {
+        let slot = Slot(self.slot.0.checked_sub(1)?);
+        Some(Field {
+            message: self.message,
+            slot,
+        })
+    }
 }
 
 impl fmt::Debug for Field<'_> {
