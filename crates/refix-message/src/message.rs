@@ -162,6 +162,32 @@ impl fmt::Debug for RawMessage {
     }
 }
 
+/// One field of a message.
+#[derive(Clone, Copy)]
+pub struct Field<'a> {
+    message: &'a RawMessage,
+    slot: Slot,
+}
+
+impl<'a> Field<'a> {
+    /// The field's tag.
+    pub fn tag(&self) -> Tag {
+        self.message.fields[self.slot.index()].tag
+    }
+
+    /// The field's value as its bytes.
+    pub fn value(&self) -> &'a [u8] {
+        self.message.value(self.slot)
+    }
+}
+
+impl fmt::Debug for Field<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let field = self.message.scope().narrow(self.slot, self.slot.next());
+        write!(f, "Field({field})")
+    }
+}
+
 /// A bounded view of a message's fields - the whole frame or one group
 /// instance.
 #[derive(Clone, Copy)]
@@ -266,6 +292,17 @@ impl<'a> Scope<'a> {
 
         let value = MonthYear::parse(value).ok_or(ReadError::Invalid { tag })?;
         Ok(Some(value))
+    }
+
+    /// Every field of this scope, in wire order, duplicates included.
+    ///
+    /// A run of bytes that could not be tokenised is a field with [`Tag::MALFORMED`].
+    pub fn fields(&self) -> impl Iterator<Item = Field<'a>> + use<'a> {
+        let message = self.message;
+        (self.start.0..self.end.0).map(move |slot| Field {
+            message,
+            slot: Slot(slot),
+        })
     }
 
     /// First occurrence of `tag` at or after `from` and before the end of
@@ -677,6 +714,26 @@ mod tests {
             let rebuilt = message.scope_between(tail.start(), tail.end()).unwrap();
 
             assert_eq!(rebuilt.get_str(Tag(58)), Ok(Some("second")));
+        }
+
+        #[test]
+        fn a_scope_gives_its_own_fields_in_order() {
+            let message = message_of(&[(38, "100"), (58, "first"), (38, "x"), (58, "second")]);
+            let tail = scope_of(&message, 1, 4);
+
+            let fields: Vec<(Tag, &[u8])> = tail
+                .fields()
+                .map(|field| (field.tag(), field.value()))
+                .collect();
+
+            assert_eq!(
+                fields,
+                [
+                    (Tag(58), &b"first"[..]),
+                    (Tag(38), &b"x"[..]),
+                    (Tag(58), &b"second"[..])
+                ]
+            );
         }
 
         #[test]

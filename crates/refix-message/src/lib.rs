@@ -23,7 +23,7 @@ pub use group::{
     OwnedGroupTable,
 };
 pub use log::LogReader;
-pub use message::{RawMessage, Scope, Slot};
+pub use message::{Field, RawMessage, Scope, Slot};
 pub use multiple_values::MultipleValues;
 pub use required::Required;
 pub use stream::MessageStream;
