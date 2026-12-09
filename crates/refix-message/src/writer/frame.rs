@@ -15,6 +15,10 @@ const FRAMING_LEN: usize = 23;
 /// `body`, then CheckSum (10).
 ///
 /// It is an error for `header` or `body` to hold one of those four fields.
+///
+/// It is also an error for `body` to hold a field that a session writes: MsgSeqNum (34),
+/// PossDupFlag (43), SenderCompID (49), SendingTime (52), TargetCompID (56), SecureDataLen (90),
+/// SecureData (91), OrigSendingTime (122) or LastMsgSeqNumProcessed (369).
 /// `begin_string` and `msg_type` are checked as [`FieldWriter::write_str`] checks a value.
 ///
 /// ```
@@ -50,6 +54,9 @@ pub fn frame(
             return Err(WriteError::ReservedTag { tag: field.tag });
         }
     }
+    if let Some(field) = body.raw_fields().iter().find(|field| is_session(field.tag)) {
+        return Err(WriteError::SessionTag { tag: field.tag });
+    }
     let header_size = WrittenSize::of(header.scope());
     let body_size = WrittenSize::of(body.scope());
     let counted = "35=".len() + msg_type.len() + 1 + header_size.len + body_size.len;
@@ -68,6 +75,11 @@ pub fn frame(
 
 fn is_framing(tag: Tag) -> bool {
     matches!(tag, BEGIN_STRING | BODY_LENGTH | MSG_TYPE | CHECK_SUM)
+}
+
+/// Whether `tag` is a field that a session writes, which is the same in every version of FIX.
+fn is_session(tag: Tag) -> bool {
+    matches!(tag.0, 34 | 43 | 49 | 52 | 56 | 90 | 91 | 122 | 369)
 }
 
 impl FieldWriter {
@@ -170,6 +182,19 @@ mod tests {
 
             assert_eq!(frame("FIX.4.4", "D", &fields, &body()).err(), error);
             assert_eq!(frame("FIX.4.4", "D", &header(7), &fields).err(), error);
+        }
+    }
+
+    #[test]
+    fn rejects_a_field_that_a_session_writes_in_the_body() {
+        for tag in [34, 43, 49, 52, 56, 90, 91, 122, 369].map(Tag) {
+            let mut writer = FieldWriter::new();
+            writer.write_str(tag, "1").unwrap();
+            let fields = writer.finish();
+            let error = Some(WriteError::SessionTag { tag });
+
+            assert_eq!(frame("FIX.4.4", "D", &header(7), &fields).err(), error);
+            assert!(frame("FIX.4.4", "D", &fields, &body()).is_ok());
         }
     }
 
