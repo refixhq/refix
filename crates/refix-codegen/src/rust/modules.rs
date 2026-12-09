@@ -152,7 +152,12 @@ impl Uses {
                     self.field(field, is_required, names);
                 }
                 dictionary::Member::Group(group) => {
-                    self.runtime.extend(["Instances", "ReadError", "Tag"]);
+                    self.runtime.extend(["Instances", "Tag"]);
+                    self.runtime.insert(if group.is_required() {
+                        "ReadError"
+                    } else {
+                        "Invalid"
+                    });
                     self.types.insert(names.group_type(group).to_owned());
                 }
                 dictionary::Member::Component(component) => {
@@ -165,10 +170,9 @@ impl Uses {
     fn field(&mut self, field: &Field, is_required: bool, names: &Names) {
         let conversion = Conversion::of(field);
         self.runtime.insert("Tag");
-        // Reading bytes cannot fail, but a required field can be missing.
-        if is_required || !matches!(conversion, Conversion::Bytes | Conversion::Raw) {
-            self.runtime.insert("ReadError");
-        }
+        // An optional read cannot be missing, so its error is its own type.
+        self.runtime
+            .insert(if is_required { "ReadError" } else { "Invalid" });
         self.runtime.extend(match conversion {
             Conversion::Decimal => Some("Decimal"),
             Conversion::Date => Some("Date"),
@@ -378,6 +382,7 @@ mod tests {
                 &[
                     "GroupTable",
                     "Instances",
+                    "Invalid",
                     "ReadError",
                     "LazyKnownTags",
                     "RawMessage",
@@ -399,13 +404,7 @@ mod tests {
             Uses::of_component(instrument, &names),
             uses(
                 &["Instrument"],
-                &[
-                    "Instances",
-                    "ReadError",
-                    "KnownTags",
-                    "LazyKnownTags",
-                    "Tag"
-                ],
+                &["Instances", "Invalid", "KnownTags", "LazyKnownTags", "Tag"],
                 &[],
                 &["Parties"],
             )
@@ -425,6 +424,7 @@ mod tests {
                 &[
                     "GroupTable",
                     "Instances",
+                    "Invalid",
                     "ReadError",
                     "KnownTags",
                     "LazyKnownTags",

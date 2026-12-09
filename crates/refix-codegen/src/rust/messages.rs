@@ -133,6 +133,9 @@ pub(super) fn emit_accessors<'a>(
 
 /// The accessor of a field, which returns the value itself where the
 /// dictionary requires the field.
+///
+/// An optional field's error names the tag in its type, so the caller can
+/// require the field.
 pub(super) fn emit_accessor(
     field: &Field,
     is_required: bool,
@@ -201,18 +204,20 @@ pub(super) fn emit_accessor(
             "    pub fn {name}(&self) -> Result<{value_type}, ReadError> {{\n        match {read} {{\n            Some(value) => Ok({value}),\n            None => Err(ReadError::Missing {{ tag: Tag({tag}) }}),\n        }}\n    }}\n"
         )
     } else {
-        let (result, body) = match (&classified, is_fallible) {
-            (Some(classify), _) => (
-                format!("Result<Option<{value_type}>, ReadError>"),
-                format!("Ok({read}.map({classify}))"),
-            ),
-            (None, true) => (
-                format!("Result<Option<{value_type}>, ReadError>"),
-                format!("self.0.{getter}(Tag({tag}))"),
-            ),
-            (None, false) => (format!("Option<{value_type}>"), read),
+        let body = if is_fallible {
+            let value = match &classified {
+                Some(classify) => format!("value.map({classify})"),
+                None => "value".to_owned(),
+            };
+            format!(
+                "match self.0.{getter}(Tag({tag})) {{\n            Ok(value) => Ok({value}),\n            Err(_) => Err(Invalid),\n        }}"
+            )
+        } else {
+            format!("Ok({read})")
         };
-        format!("    pub fn {name}(&self) -> {result} {{\n        {body}\n    }}\n")
+        format!(
+            "    pub fn {name}(&self) -> Result<Option<{value_type}>, Invalid<{tag}>> {{\n        {body}\n    }}\n"
+        )
     };
     let summary = format!("The {} ({tag}) field.", code(&field.name));
     format!("{}{method}", member_docs(&summary, &field.name, name))
@@ -295,7 +300,7 @@ mod tests {
     fn a_scope_string_borrows_for_the_scope() {
         assert_eq!(
             scope_signature(&field("PartyID", 448, DataType::String)),
-            "pub fn party_id(&self) -> Result<Option<&'a str>, ReadError> {"
+            "pub fn party_id(&self) -> Result<Option<&'a str>, Invalid<448>> {"
         );
     }
 
@@ -303,7 +308,7 @@ mod tests {
     fn a_char_reads_as_text() {
         assert_eq!(
             scope_signature(&field("OptAttribute", 206, DataType::Char)),
-            "pub fn opt_attribute(&self) -> Result<Option<&'a str>, ReadError> {"
+            "pub fn opt_attribute(&self) -> Result<Option<&'a str>, Invalid<206>> {"
         );
     }
 
@@ -311,7 +316,7 @@ mod tests {
     fn an_int_based_type_reads_as_an_integer() {
         assert_eq!(
             scope_signature(&field("HeartBtInt", 108, DataType::Int)),
-            "pub fn heart_bt_int(&self) -> Result<Option<i64>, ReadError> {"
+            "pub fn heart_bt_int(&self) -> Result<Option<i64>, Invalid<108>> {"
         );
     }
 
@@ -322,7 +327,7 @@ mod tests {
                 &field("MsgSeqNum", 34, DataType::SeqNum),
                 Lifetime::Receiver
             )),
-            "    pub fn msg_seq_num(&self) -> Result<Option<u64>, ReadError> {\n        self.0.get_uint(Tag(34))\n    }\n"
+            "    pub fn msg_seq_num(&self) -> Result<Option<u64>, Invalid<34>> {\n        match self.0.get_uint(Tag(34)) {\n            Ok(value) => Ok(value),\n            Err(_) => Err(Invalid),\n        }\n    }\n"
         );
     }
 
@@ -346,7 +351,7 @@ mod tests {
     fn a_boolean_reads_as_a_bool() {
         assert_eq!(
             scope_signature(&field("LocateReqd", 114, DataType::Boolean)),
-            "pub fn locate_reqd(&self) -> Result<Option<bool>, ReadError> {"
+            "pub fn locate_reqd(&self) -> Result<Option<bool>, Invalid<114>> {"
         );
     }
 
@@ -354,7 +359,7 @@ mod tests {
     fn a_float_reads_as_a_decimal() {
         assert_eq!(
             scope_signature(&field("Price", 44, DataType::Price)),
-            "pub fn price(&self) -> Result<Option<Decimal>, ReadError> {"
+            "pub fn price(&self) -> Result<Option<Decimal>, Invalid<44>> {"
         );
     }
 
@@ -362,7 +367,7 @@ mod tests {
     fn a_date_reads_as_a_date() {
         assert_eq!(
             scope_signature(&field("SettlDate", 64, DataType::LocalMktDate)),
-            "pub fn settl_date(&self) -> Result<Option<Date>, ReadError> {"
+            "pub fn settl_date(&self) -> Result<Option<Date>, Invalid<64>> {"
         );
     }
 
@@ -370,7 +375,7 @@ mod tests {
     fn a_month_year_reads_as_a_month_year() {
         assert_eq!(
             scope_signature(&field("MaturityMonthYear", 200, DataType::MonthYear)),
-            "pub fn maturity_month_year(&self) -> Result<Option<MonthYear>, ReadError> {"
+            "pub fn maturity_month_year(&self) -> Result<Option<MonthYear>, Invalid<200>> {"
         );
     }
 
@@ -378,7 +383,7 @@ mod tests {
     fn a_utc_time_reads_as_a_time() {
         assert_eq!(
             scope_signature(&field("MDEntryTime", 273, DataType::UtcTimeOnly)),
-            "pub fn md_entry_time(&self) -> Result<Option<Time>, ReadError> {"
+            "pub fn md_entry_time(&self) -> Result<Option<Time>, Invalid<273>> {"
         );
     }
 
@@ -386,7 +391,7 @@ mod tests {
     fn a_utc_timestamp_reads_as_a_utc_timestamp() {
         assert_eq!(
             scope_signature(&field("TransactTime", 60, DataType::UtcTimestamp)),
-            "pub fn transact_time(&self) -> Result<Option<UtcTimestamp>, ReadError> {"
+            "pub fn transact_time(&self) -> Result<Option<UtcTimestamp>, Invalid<60>> {"
         );
     }
 
@@ -403,7 +408,7 @@ mod tests {
 
         assert_eq!(
             method(&accessor).lines().next().unwrap().trim(),
-            "pub fn signature(&self) -> Option<&'a [u8]> {"
+            "pub fn signature(&self) -> Result<Option<&'a [u8]>, Invalid<89>> {"
         );
     }
 
@@ -412,7 +417,17 @@ mod tests {
         let price = field("Price", 44, DataType::Other("PRICE".to_owned()));
         assert_eq!(
             scope_signature(&price),
-            "pub fn price_raw(&self) -> Option<&'a [u8]> {"
+            "pub fn price_raw(&self) -> Result<Option<&'a [u8]>, Invalid<44>> {"
+        );
+    }
+
+    #[test]
+    fn an_optional_field_read_as_bytes_never_fails() {
+        let price = field("Price", 44, DataType::Other("PRICE".to_owned()));
+
+        assert_eq!(
+            method(&accessor(&price, Lifetime::Receiver)),
+            "    pub fn price_raw(&self) -> Result<Option<&[u8]>, Invalid<44>> {\n        Ok(self.0.get(Tag(44)))\n    }\n"
         );
     }
 
@@ -437,7 +452,7 @@ mod tests {
         let ord_type = with_value(field("OrdType", 40, DataType::Char));
         assert_eq!(
             scope_signature(&ord_type),
-            "pub fn ord_type(&self) -> Result<Option<OrdType<'a>>, ReadError> {"
+            "pub fn ord_type(&self) -> Result<Option<OrdType<'a>>, Invalid<40>> {"
         );
     }
 
@@ -446,7 +461,7 @@ mod tests {
         let party_role = with_value(field("PartyRole", 452, DataType::Int));
         assert_eq!(
             scope_signature(&party_role),
-            "pub fn party_role(&self) -> Result<Option<PartyRole>, ReadError> {"
+            "pub fn party_role(&self) -> Result<Option<PartyRole>, Invalid<452>> {"
         );
     }
 
@@ -457,7 +472,7 @@ mod tests {
 
         assert_eq!(
             method(&accessor),
-            "    pub fn exec_inst(&self) -> Result<Option<MultipleValues<'_, ExecInst<'_>>>, ReadError> {\n        self.0.get_multiple_values(Tag(18))\n    }\n"
+            "    pub fn exec_inst(&self) -> Result<Option<MultipleValues<'_, ExecInst<'_>>>, Invalid<18>> {\n        match self.0.get_multiple_values(Tag(18)) {\n            Ok(value) => Ok(value),\n            Err(_) => Err(Invalid),\n        }\n    }\n"
         );
     }
 
@@ -466,7 +481,7 @@ mod tests {
         let exec_inst = with_value(field("ExecInst", 18, DataType::MultipleCharValue));
         assert_eq!(
             scope_signature(&exec_inst),
-            "pub fn exec_inst(&self) -> Result<Option<MultipleValues<'a, ExecInst<'a>>>, ReadError> {"
+            "pub fn exec_inst(&self) -> Result<Option<MultipleValues<'a, ExecInst<'a>>>, Invalid<18>> {"
         );
     }
 
@@ -475,7 +490,7 @@ mod tests {
         let exec_inst = field("ExecInst", 18, DataType::MultipleStringValue);
         assert_eq!(
             scope_signature(&exec_inst),
-            "pub fn exec_inst(&self) -> Result<Option<MultipleValues<'a, &'a str>>, ReadError> {"
+            "pub fn exec_inst(&self) -> Result<Option<MultipleValues<'a, &'a str>>, Invalid<18>> {"
         );
     }
 
@@ -485,16 +500,17 @@ mod tests {
         let ord_type = with_value(field("OrdType", 40, DataType::Char));
         let body = |field: &Field| {
             let accessor = accessor(field, Lifetime::Receiver);
-            method(&accessor).lines().nth(1).unwrap().trim().to_owned()
+            let lines: Vec<&str> = method(&accessor).lines().map(str::trim).collect();
+            lines[1..3].join(" ")
         };
 
         assert_eq!(
             body(&party_role),
-            "Ok(self.0.get_int(Tag(452))?.map(PartyRole::from_value))"
+            "match self.0.get_int(Tag(452)) { Ok(value) => Ok(value.map(PartyRole::from_value)),"
         );
         assert_eq!(
             body(&ord_type),
-            "Ok(self.0.get_str(Tag(40))?.map(OrdType::from_value))"
+            "match self.0.get_str(Tag(40)) { Ok(value) => Ok(value.map(OrdType::from_value)),"
         );
     }
 

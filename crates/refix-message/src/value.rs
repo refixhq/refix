@@ -8,7 +8,7 @@ mod utc_timestamp;
 
 pub use date::Date;
 pub use decimal::Decimal;
-pub use error::{OutOfRange, ReadError};
+pub use error::{Invalid, OutOfRange, ReadError};
 pub use month_year::MonthYear;
 pub use time::Time;
 pub use time_precision::TimePrecision;

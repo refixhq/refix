@@ -8,7 +8,8 @@ use bytes::Bytes;
 use refix_codegen::rust::generate;
 use refix_dictionary::quickfix;
 use refix_message::{
-    Date, Decimal, MonthYear, ReadError, Tag, Time, TimePrecision, Tokenizer, UtcTimestamp,
+    Date, Decimal, Invalid, MonthYear, ReadError, Required, Tag, Time, TimePrecision, Tokenizer,
+    UtcTimestamp,
 };
 
 // Not every generated item is read here, e.g. `DIALECT`.
@@ -187,6 +188,21 @@ fn an_absent_field_reads_as_none() {
 }
 
 #[test]
+fn an_optional_field_can_be_required() {
+    let raw = Tokenizer::default()
+        .tokenize(frame("35=D|44=101.25|"))
+        .unwrap();
+
+    let order = NewOrderSingle::from_raw(raw);
+
+    assert_eq!(order.price().required(), Ok(Decimal::new(10125, -2)));
+    assert_eq!(
+        order.settl_date().required(),
+        Err(ReadError::Missing { tag: Tag(64) })
+    );
+}
+
+#[test]
 fn an_absent_required_field_reads_as_missing() {
     let raw = Tokenizer::default().tokenize(frame("35=D|40=1|")).unwrap();
 
@@ -224,10 +240,7 @@ fn a_malformed_value_reads_as_an_error() {
 
     let order = NewOrderSingle::from_raw(raw);
 
-    assert_eq!(
-        order.order_qty_data().order_qty(),
-        Err(ReadError::Invalid { tag: Tag(38) })
-    );
+    assert_eq!(order.order_qty_data().order_qty(), Err(Invalid));
 }
 
 #[test]
@@ -267,6 +280,25 @@ fn an_absent_group_reads_as_empty() {
 }
 
 #[test]
+fn an_optional_group_can_be_required() {
+    let absent = Tokenizer::default()
+        .tokenize(frame("35=D|11=ORDER-1|"))
+        .unwrap();
+    let present = Tokenizer::default()
+        .tokenize(frame("35=D|453=1|448=AL|"))
+        .unwrap();
+
+    let absent = NewOrderSingle::from_raw(absent);
+    let present = NewOrderSingle::from_raw(present);
+
+    assert_eq!(
+        absent.party_ids().required().err(),
+        Some(ReadError::Missing { tag: Tag(453) })
+    );
+    assert_eq!(present.party_ids().required().unwrap().len(), 1);
+}
+
+#[test]
 fn an_absent_required_group_reads_as_missing() {
     let raw = Tokenizer::default()
         .tokenize(frame("35=i|117=Q1|"))
@@ -299,10 +331,7 @@ fn a_malformed_group_reads_as_an_error() {
 
     let order = NewOrderSingle::from_raw(raw);
 
-    assert_eq!(
-        order.party_ids().unwrap_err(),
-        ReadError::Invalid { tag: Tag(453) }
-    );
+    assert_eq!(order.party_ids().unwrap_err(), Invalid);
 }
 
 #[test]
@@ -339,7 +368,7 @@ fn reads_the_header_and_trailer() {
             TimePrecision::NANOS
         ))
     );
-    assert_eq!(order.trailer().signature(), Some(b"SIGN".as_slice()));
+    assert_eq!(order.trailer().signature(), Ok(Some(b"SIGN".as_slice())));
     assert!(order.trailer().check_sum().is_ok());
 }
 
@@ -674,10 +703,7 @@ fn a_non_integer_int_coded_enum_is_an_error() {
     let order = NewOrderSingle::from_raw(raw);
     let parties = order.party_ids().unwrap();
 
-    assert_eq!(
-        parties.get(0).unwrap().party_role(),
-        Err(ReadError::Invalid { tag: Tag(452) })
-    );
+    assert_eq!(parties.get(0).unwrap().party_role(), Err(Invalid));
 }
 
 #[test]
@@ -726,8 +752,5 @@ fn badly_spaced_multiple_values_are_an_error() {
 
     let order = NewOrderSingle::from_raw(raw);
 
-    assert_eq!(
-        order.exec_inst().unwrap_err(),
-        ReadError::Invalid { tag: Tag(18) }
-    );
+    assert_eq!(order.exec_inst().unwrap_err(), Invalid);
 }
