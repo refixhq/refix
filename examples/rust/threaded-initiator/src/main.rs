@@ -1,6 +1,6 @@
 use refix_driver_threaded::Driver;
 use refix_fix44::{ExecutionReport, Message};
-use refix_message::{Decimal, FieldWriter, RawMessage, Tag, TimePrecision, UtcTimestamp};
+use refix_message::{Decimal, FieldWriter, RawMessage, Required, Tag, TimePrecision, UtcTimestamp};
 use refix_session::{Event, RejectReason, SessionConfig};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -45,7 +45,7 @@ fn new_order_single() -> RawMessage {
 ///
 /// Fails with the reason to reject the report when a field cannot be read.
 fn print_execution(report: &ExecutionReport) -> Result<(), RejectReason> {
-    let cl_ord_id = report.cl_ord_id()?.ok_or(missing(11))?;
+    let cl_ord_id = report.cl_ord_id().required()?;
     let status = report.ord_status()?;
     let filled = report.cum_qty()?;
     let price = report.avg_px()?;
@@ -53,14 +53,9 @@ fn print_execution(report: &ExecutionReport) -> Result<(), RejectReason> {
 
     for party in &report.party_ids()? {
         let id = party.party_id()?;
-        let role = party.party_role()?.ok_or(missing(452))?;
+        let role = party.party_role().required()?;
         println!("  {role:?}: {id}");
     }
 
     Ok(())
-}
-
-/// The reason to reject a message that has no field `tag`.
-fn missing(tag: u32) -> RejectReason {
-    RejectReason::RequiredTagMissing(Tag(tag))
 }
