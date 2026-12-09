@@ -136,12 +136,17 @@ impl RawMessage {
 
     /// The bytes of the field at `index`, from its tag to the end of its value.
     fn field_text(&self, index: usize) -> &[u8] {
-        let start = match index.checked_sub(1) {
-            Some(previous) => self.fields[previous].value_end as usize + 1,
-            None => 0,
-        };
+        let start = self.field_start(index);
         let end = self.fields[index].value_end as usize;
         self.bytes.get(start..end).unwrap_or_default()
+    }
+
+    /// Where the field at `index` starts in the bytes, at its tag.
+    fn field_start(&self, index: usize) -> usize {
+        match index.checked_sub(1) {
+            Some(previous) => self.fields[previous].value_end as usize + 1,
+            None => 0,
+        }
     }
 
     /// The index itself.
@@ -330,6 +335,21 @@ impl<'a> Scope<'a> {
             start,
             end,
         }
+    }
+
+    /// The index of this scope's fields.
+    pub(crate) fn raw_fields(&self) -> &'a [RawField] {
+        &self.message.fields[self.start.index()..self.end.index()]
+    }
+
+    /// The bytes of the message this scope is part of.
+    pub(crate) fn message_bytes(&self) -> &'a [u8] {
+        &self.message.bytes
+    }
+
+    /// Where this scope's first field starts in those bytes, at its tag.
+    pub(crate) fn first_byte(&self) -> usize {
+        self.message.field_start(self.start.index())
     }
 
     /// The slot of this scope's first field.

@@ -3,7 +3,7 @@ mod frame;
 
 use crate::framing::SOH;
 use crate::message::RawField;
-use crate::{Date, Decimal, Field, MonthYear, RawMessage, Tag, Time, UtcTimestamp};
+use crate::{Date, Decimal, Field, MonthYear, RawMessage, Scope, Tag, Time, UtcTimestamp};
 use bytes::Bytes;
 pub use error::WriteError;
 pub use frame::frame;
@@ -252,9 +252,7 @@ impl FieldWriter {
         if value.contains(&SOH) && !self.ends_with(field.preceding()) {
             return Err(WriteError::SeparatorInValue { tag });
         }
-        let value_start = self.begin(tag);
-        self.bytes.extend_from_slice(value);
-        self.end(tag, value_start);
+        self.copy(tag, value);
         Ok(())
     }
 
@@ -263,6 +261,7 @@ impl FieldWriter {
     /// The values are written as they are, without the checks of [`write`](Self::write).
     /// Panics as [`write`](Self::write) does.
     pub fn write_fields(&mut self, fields: &RawMessage) {
+        let fields = fields.scope();
         self.append(fields, &WrittenSize::of(fields));
     }
 
@@ -305,26 +304,33 @@ impl FieldWriter {
         last.tag == field.tag() && value == field.value()
     }
 
-    /// Writes the fields of `message`, which take `size` when written.
-    fn append(&mut self, message: &RawMessage, size: &WrittenSize) {
+    /// Writes `fields`, which take `size` when written.
+    fn append(&mut self, fields: Scope<'_>, size: &WrittenSize) {
         self.bytes.reserve(size.len);
         if !size.bytes_match {
-            for (tag, value) in message.entries() {
-                let value_start = self.begin(tag);
-                self.bytes.extend_from_slice(value);
-                self.end(tag, value_start);
+            for field in fields.fields() {
+                self.copy(field.tag(), field.value());
             }
             return;
         }
-        let shift = self.bytes.len() as u32;
-        self.bytes.extend_from_slice(message.bytes());
+        let from = fields.first_byte();
+        let to = self.bytes.len();
+        self.bytes
+            .extend_from_slice(&fields.message_bytes()[from..from + size.len]);
         self.check_len();
-        let moved = message.raw_fields().iter().map(|field| RawField {
+        let moved = fields.raw_fields().iter().map(|field| RawField {
             tag: field.tag,
-            value_start: field.value_start + shift,
-            value_end: field.value_end + shift,
+            value_start: field.value_start - from as u32 + to as u32,
+            value_end: field.value_end - from as u32 + to as u32,
         });
         self.fields.extend(moved);
+    }
+
+    /// Writes a field with `value` as it is.
+    fn copy(&mut self, tag: Tag, value: &[u8]) {
+        let value_start = self.begin(tag);
+        self.bytes.extend_from_slice(value);
+        self.end(tag, value_start);
     }
 
     fn check_len(&self) {
@@ -379,20 +385,21 @@ impl FieldWriter {
     }
 }
 
-/// The size of a message's fields when written.
+/// The size of a scope's fields when written.
 struct WrittenSize {
     /// The count of bytes they take.
     len: usize,
-    /// Whether the message's own bytes are exactly those bytes, so they can be copied.
+    /// Whether the scope's own bytes are exactly those bytes, so they can be copied.
     bytes_match: bool,
 }
 
 impl WrittenSize {
-    fn of(message: &RawMessage) -> Self {
-        let bytes = message.bytes();
+    fn of(fields: Scope<'_>) -> Self {
+        let bytes = fields.message_bytes();
+        let from = fields.first_byte();
         let mut len = 0;
-        let mut bytes_match = true;
-        for field in message.raw_fields() {
+        let mut bytes_match = !fields.raw_fields().is_empty();
+        for field in fields.raw_fields() {
             let tag_width = field
                 .tag
                 .0
@@ -400,14 +407,11 @@ impl WrittenSize {
                 .map_or(1, |log| log as usize + 1);
             let value_start = len + tag_width + 1;
             let value_end = value_start + (field.value_end - field.value_start) as usize;
-            bytes_match &=
-                field.value_start as usize == value_start && bytes.get(value_end) == Some(&SOH);
+            bytes_match &= field.value_start as usize == from + value_start
+                && bytes.get(from + value_end) == Some(&SOH);
             len = value_end + 1;
         }
-        Self {
-            len,
-            bytes_match: bytes_match && len == bytes.len(),
-        }
+        Self { len, bytes_match }
     }
 }
 
