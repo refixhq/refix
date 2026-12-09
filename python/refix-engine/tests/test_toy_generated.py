@@ -227,6 +227,14 @@ class TestGroups:
     def test_an_absent_group_reads_as_empty(self):
         assert order("35=D|11=ORDER-1|").party_ids == ()
 
+    def test_a_missing_required_group_raises(self):
+        quote = MassQuote.from_raw(tokenize_body("35=i|117=Q1|"))
+
+        with pytest.raises(MissingFieldError) as excinfo:
+            _ = quote.quote_sets
+
+        assert excinfo.value.tag == 296
+
     def test_a_malformed_group_raises(self):
         with pytest.raises(InvalidValueError) as excinfo:
             _ = order("35=D|453=2|448=AL|38=200|").party_ids

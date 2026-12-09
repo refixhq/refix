@@ -33,7 +33,7 @@ class MassQuote(fields.Message):
     header = fields.View(Header)
     trailer = fields.View(Trailer)
     quote_id = fields.Str(117, required=True)
-    quote_sets = fields.Group(296, QuoteSets)
+    quote_sets = fields.Group(296, QuoteSets, required=True)
 
     if TYPE_CHECKING:
         def __init__(self) -> None: ...

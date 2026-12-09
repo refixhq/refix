@@ -968,6 +968,28 @@ class NewOrderSingle(fields.Message):
     }
 
     #[test]
+    fn a_required_group_is_declared_required() {
+        let quote_sets = Member::Group(Group {
+            count_tag: Tag(296),
+            is_required: true,
+            members: vec![field_ref(302)],
+        });
+        let generated = generated(
+            vec![message("MassQuote", "i", vec![quote_sets])],
+            vec![
+                field("NoQuoteSets", 296, DataType::NumInGroup, &[]),
+                field("QuoteSetID", 302, DataType::String, &[]),
+            ],
+            vec![],
+        );
+
+        assert!(
+            listing(&generated)
+                .contains("    quote_sets = fields.Group(296, QuoteSets, required=True)\n")
+        );
+    }
+
+    #[test]
     fn an_enum_named_like_a_message_is_renamed_with_a_warning() {
         let generated = generated(
             vec![message("SecurityStatus", "f", vec![field_ref(965)])],

@@ -75,7 +75,8 @@ fn emit_group(group: dictionary::Group<'_>, names: &Names) -> String {
     let name = names.group_property(group);
     let count_tag = group.count_field().tag;
     let class = names.group_class(group);
-    format!("    {name} = fields.Group({count_tag}, {class})\n")
+    let required = required_argument(group.is_required());
+    format!("    {name} = fields.Group({count_tag}, {class}{required})\n")
 }
 
 /// The keyword marking a declaration as required, or nothing when optional.
