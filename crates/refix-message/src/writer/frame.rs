@@ -50,8 +50,8 @@ pub fn frame(
             return Err(WriteError::ReservedTag { tag: field.tag });
         }
     }
-    let header_size = WrittenSize::of(header);
-    let body_size = WrittenSize::of(body);
+    let header_size = WrittenSize::of(header.scope());
+    let body_size = WrittenSize::of(body.scope());
     let counted = "35=".len() + msg_type.len() + 1 + header_size.len + body_size.len;
     let len = begin_string.len() + counted + FRAMING_LEN;
     let fields = 4 + header.raw_fields().len() + body.raw_fields().len();
@@ -60,8 +60,8 @@ pub fn frame(
     writer.write_str(BEGIN_STRING, begin_string)?;
     writer.write_int(BODY_LENGTH, counted as i64);
     writer.write_str(MSG_TYPE, msg_type)?;
-    writer.append(header, &header_size);
-    writer.append(body, &body_size);
+    writer.append(header.scope(), &header_size);
+    writer.append(body.scope(), &body_size);
     writer.check_sum();
     Ok(writer.finish())
 }

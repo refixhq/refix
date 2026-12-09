@@ -231,9 +231,13 @@ impl FieldWriter {
             .map_err(to_py_err)
     }
 
-    /// Write every field of `fields` again, in the same order.
-    fn write_fields(&mut self, fields: &Bound<'_, RawMessage>) {
-        self.0.write_fields(fields.get().core());
+    /// Copy every field of `fields`, in the same order.
+    ///
+    /// A first value that holds the separator raises `WriteError`.
+    fn copy_fields(&mut self, fields: &Bound<'_, RawMessage>) -> PyResult<()> {
+        self.0
+            .copy_fields(fields.get().core().scope())
+            .map_err(to_py_err)
     }
 
     /// Return the fields written as a message, and start again with none.

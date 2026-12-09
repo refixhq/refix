@@ -3,7 +3,7 @@ mod frame;
 
 use crate::framing::SOH;
 use crate::message::RawField;
-use crate::{Date, Decimal, Field, MonthYear, RawMessage, Tag, Time, UtcTimestamp};
+use crate::{Date, Decimal, Field, MonthYear, RawMessage, Scope, Tag, Time, UtcTimestamp};
 use bytes::Bytes;
 pub use error::WriteError;
 pub use frame::frame;
@@ -248,22 +248,25 @@ impl FieldWriter {
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn copy_field(&mut self, field: Field<'_>) -> Result<(), WriteError> {
-        let (tag, value) = (field.tag(), field.value());
-        if value.contains(&SOH) && !self.ends_with(field.preceding()) {
-            return Err(WriteError::SeparatorInValue { tag });
-        }
-        let value_start = self.begin(tag);
-        self.bytes.extend_from_slice(value);
-        self.end(tag, value_start);
+        self.check_separator(field)?;
+        self.copy(field.tag(), field.value());
         Ok(())
     }
 
-    /// Writes every field of `fields` again, in the same order.
+    /// Copies every field of `fields`, in the same order.
     ///
     /// The values are written as they are, without the checks of [`write`](Self::write).
+    ///
+    /// The first value is under the rule of [`copy_field`](Self::copy_field): if it holds the
+    /// separator and does not follow the field it followed in its message, it is an error, and
+    /// nothing is written.
     /// Panics as [`write`](Self::write) does.
-    pub fn write_fields(&mut self, fields: &RawMessage) {
+    pub fn copy_fields(&mut self, fields: Scope<'_>) -> Result<(), WriteError> {
+        if let Some(first) = fields.fields().next() {
+            self.check_separator(first)?;
+        }
         self.append(fields, &WrittenSize::of(fields));
+        Ok(())
     }
 
     /// The fields written, as a message.
@@ -296,6 +299,15 @@ impl FieldWriter {
         });
     }
 
+    /// Refuses a value that holds the separator, unless it follows the field it followed in its
+    /// message.
+    fn check_separator(&self, field: Field<'_>) -> Result<(), WriteError> {
+        if field.value().contains(&SOH) && !self.ends_with(field.preceding()) {
+            return Err(WriteError::SeparatorInValue { tag: field.tag() });
+        }
+        Ok(())
+    }
+
     /// Whether the field written last has the tag and the value of `field`.
     fn ends_with(&self, field: Option<Field<'_>>) -> bool {
         let (Some(last), Some(field)) = (self.fields.last(), field) else {
@@ -305,26 +317,33 @@ impl FieldWriter {
         last.tag == field.tag() && value == field.value()
     }
 
-    /// Writes the fields of `message`, which take `size` when written.
-    fn append(&mut self, message: &RawMessage, size: &WrittenSize) {
+    /// Writes `fields`, which take `size` when written.
+    fn append(&mut self, fields: Scope<'_>, size: &WrittenSize) {
         self.bytes.reserve(size.len);
         if !size.bytes_match {
-            for (tag, value) in message.entries() {
-                let value_start = self.begin(tag);
-                self.bytes.extend_from_slice(value);
-                self.end(tag, value_start);
+            for field in fields.fields() {
+                self.copy(field.tag(), field.value());
             }
             return;
         }
-        let shift = self.bytes.len() as u32;
-        self.bytes.extend_from_slice(message.bytes());
+        let from = fields.first_byte();
+        let to = self.bytes.len();
+        self.bytes
+            .extend_from_slice(&fields.message_bytes()[from..from + size.len]);
         self.check_len();
-        let moved = message.raw_fields().iter().map(|field| RawField {
+        let moved = fields.raw_fields().iter().map(|field| RawField {
             tag: field.tag,
-            value_start: field.value_start + shift,
-            value_end: field.value_end + shift,
+            value_start: field.value_start - from as u32 + to as u32,
+            value_end: field.value_end - from as u32 + to as u32,
         });
         self.fields.extend(moved);
+    }
+
+    /// Writes a field with `value` as it is.
+    fn copy(&mut self, tag: Tag, value: &[u8]) {
+        let value_start = self.begin(tag);
+        self.bytes.extend_from_slice(value);
+        self.end(tag, value_start);
     }
 
     fn check_len(&self) {
@@ -379,20 +398,21 @@ impl FieldWriter {
     }
 }
 
-/// The size of a message's fields when written.
+/// The size of a scope's fields when written.
 struct WrittenSize {
     /// The count of bytes they take.
     len: usize,
-    /// Whether the message's own bytes are exactly those bytes, so they can be copied.
+    /// Whether the scope's own bytes are exactly those bytes, so they can be copied.
     bytes_match: bool,
 }
 
 impl WrittenSize {
-    fn of(message: &RawMessage) -> Self {
-        let bytes = message.bytes();
+    fn of(fields: Scope<'_>) -> Self {
+        let bytes = fields.message_bytes();
+        let from = fields.first_byte();
         let mut len = 0;
-        let mut bytes_match = true;
-        for field in message.raw_fields() {
+        let mut bytes_match = !fields.raw_fields().is_empty();
+        for field in fields.raw_fields() {
             let tag_width = field
                 .tag
                 .0
@@ -400,14 +420,11 @@ impl WrittenSize {
                 .map_or(1, |log| log as usize + 1);
             let value_start = len + tag_width + 1;
             let value_end = value_start + (field.value_end - field.value_start) as usize;
-            bytes_match &=
-                field.value_start as usize == value_start && bytes.get(value_end) == Some(&SOH);
+            bytes_match &= field.value_start as usize == from + value_start
+                && bytes.get(from + value_end) == Some(&SOH);
             len = value_end + 1;
         }
-        Self {
-            len,
-            bytes_match: bytes_match && len == bytes.len(),
-        }
+        Self { len, bytes_match }
     }
 }
 
@@ -427,7 +444,7 @@ fn digits(buffer: &mut [u8; 20], mut number: u64) -> &[u8] {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{TimePrecision, Tokenizer};
+    use crate::{GroupTable, KnownTags, TimePrecision, Tokenizer};
 
     /// The fields of `bytes`, each ended by `separator`.
     fn read(bytes: &'static [u8], separator: u8) -> RawMessage {
@@ -713,7 +730,7 @@ mod tests {
     }
 
     #[test]
-    fn writes_the_fields_of_a_written_message_after_its_own() {
+    fn copies_the_fields_of_a_written_message_after_its_own() {
         let mut instrument = FieldWriter::new();
         instrument.write_str(Tag(55), "ACME").unwrap();
         instrument
@@ -722,7 +739,7 @@ mod tests {
         let instrument = instrument.finish();
         let mut writer = FieldWriter::new();
         writer.write_str(Tag(11), "ORDER-1").unwrap();
-        writer.write_fields(&instrument);
+        writer.copy_fields(instrument.scope()).unwrap();
         writer.write_int(Tag(38), 100);
 
         let message = writer.finish();
@@ -773,11 +790,11 @@ mod tests {
     }
 
     #[test]
-    fn writes_fields_read_with_another_separator_with_its_own() {
+    fn copies_fields_read_with_another_separator_with_its_own() {
         let read = read(b"55=ACME|48=US0000000001|", b'|');
         let mut writer = FieldWriter::new();
         writer.write_str(Tag(11), "ORDER-1").unwrap();
-        writer.write_fields(&read);
+        writer.copy_fields(read.scope()).unwrap();
 
         let message = writer.finish();
 
@@ -789,13 +806,97 @@ mod tests {
     }
 
     #[test]
-    fn writes_a_tag_without_the_leading_zero_it_was_read_with() {
+    fn copies_a_tag_without_the_leading_zero_it_was_read_with() {
         let read = read(b"55=ACME\x01049=X\x01", SOH);
         let mut writer = FieldWriter::new();
-        writer.write_fields(&read);
+        writer.copy_fields(read.scope()).unwrap();
 
         let message = writer.finish();
 
         assert_eq!(message.bytes().as_ref(), b"55=ACME\x0149=X\x01");
+    }
+
+    const PARTIES: GroupTable<'static> =
+        GroupTable::new(Tag(453), Tag(448), &[Tag(448), Tag(452)], &[]);
+
+    #[test]
+    fn copies_one_instance_of_a_group_that_was_read() {
+        let read = read(
+            b"11=ORDER-1\x01453=2\x01448=AL\x01452=1\x01448=BO\x01452=3\x0154=1\x01",
+            SOH,
+        );
+        let known = KnownTags::new(&[Tag(11), Tag(54), Tag(448), Tag(452), Tag(453)]);
+        let parties = read.scope().walk_group(&PARTIES, &known).unwrap();
+        let mut writer = FieldWriter::new();
+        writer.write_int(Tag(453), 1);
+        writer.copy_fields(parties.instances()[1]).unwrap();
+
+        let message = writer.finish();
+
+        assert_eq!(message.bytes().as_ref(), b"453=1\x01448=BO\x01452=3\x01");
+        assert_eq!(message.get_int(Tag(452)), Ok(Some(3)));
+    }
+
+    #[test]
+    fn copies_one_instance_read_with_another_separator() {
+        let read = read(b"453=2|448=AL|452=1|448=BO|452=3", b'|');
+        let known = KnownTags::new(&[Tag(448), Tag(452), Tag(453)]);
+        let parties = read.scope().walk_group(&PARTIES, &known).unwrap();
+        let mut writer = FieldWriter::new();
+        writer.copy_fields(parties.instances()[1]).unwrap();
+
+        let message = writer.finish();
+
+        assert_eq!(message.bytes().as_ref(), b"448=BO\x01452=3\x01");
+    }
+
+    #[test]
+    fn copies_nothing_for_a_scope_without_fields() {
+        let read = read(b"55=ACME", SOH);
+        let end = read.scope().end();
+        let mut writer = FieldWriter::new();
+        writer
+            .copy_fields(read.scope_between(end, end).unwrap())
+            .unwrap();
+
+        assert!(writer.finish().bytes().is_empty());
+    }
+
+    #[test]
+    fn copies_a_scope_that_starts_at_a_data_field_after_its_length() {
+        let mut signed = FieldWriter::new();
+        signed.write_data(Tag(95), Tag(96), b"a\x01b").unwrap();
+        signed.write_str(Tag(58), "signed").unwrap();
+        let signed = signed.finish();
+        let (start, end) = (signed.scope().start(), signed.scope().end());
+        let mut writer = FieldWriter::new();
+        writer.write_int(Tag(95), 3);
+        writer
+            .copy_fields(signed.scope_between(start.next(), end).unwrap())
+            .unwrap();
+
+        let message = writer.finish();
+
+        assert_eq!(
+            message.bytes().as_ref(),
+            b"95=3\x0196=a\x01b\x0158=signed\x01"
+        );
+        assert_eq!(message.get_str(Tag(58)), Ok(Some("signed")));
+    }
+
+    #[test]
+    fn rejects_a_scope_that_starts_at_a_data_field_without_its_length() {
+        let mut signed = FieldWriter::new();
+        signed.write_data(Tag(95), Tag(96), b"a\x01b").unwrap();
+        signed.write_str(Tag(58), "signed").unwrap();
+        let signed = signed.finish();
+        let (start, end) = (signed.scope().start(), signed.scope().end());
+        let mut writer = FieldWriter::new();
+        writer.write_str(Tag(11), "ORDER-1").unwrap();
+
+        let result = writer.copy_fields(signed.scope_between(start.next(), end).unwrap());
+
+        assert_eq!(result, Err(WriteError::SeparatorInValue { tag: Tag(96) }));
+        assert_eq!(writer.finish().bytes().as_ref(), b"11=ORDER-1\x01");
     }
 }

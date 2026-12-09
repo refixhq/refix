@@ -369,7 +369,7 @@ Timestamps and times are written with a set number of fraction digits. Digits pa
 
 ### Fields written once
 
-`write_fields` writes every field of a raw message again. Use it for fields that go into many messages.
+`copy_fields` copies every field of a raw message. Use it for fields that go into many messages.
 
 <Tabs syncKey="language">
 	<TabItem label="Python">
@@ -382,7 +382,7 @@ Timestamps and times are written with a set number of fraction digits. Digits pa
 
 		body = refix.FieldWriter()
 		body.write_str(11, "ORDER-2")
-		body.write_fields(block)
+		body.copy_fields(block)
 		body.write_int(38, 100)
 		```
 	</TabItem>
@@ -396,7 +396,7 @@ Timestamps and times are written with a set number of fraction digits. Digits pa
 
 		let mut body = FieldWriter::new();
 		body.write_str(Tag(11), "ORDER-2")?;
-		body.write_fields(&block);
+		body.copy_fields(block.scope())?;
 		body.write_int(Tag(38), 100);
 		```
 	</TabItem>
