@@ -121,6 +121,16 @@ The examples read this order:
 		optional field that is absent reads as `None`. A value that cannot be converted raises `InvalidValueError`.
 		Both errors are a `ReadError` from `refix.errors`, which names the tag.
 
+		To require an optional field, check for `None` and raise the same error with the field's tag:
+
+		```python
+		from refix.errors import MissingFieldError
+
+		account = order.account
+		if account is None:
+		    raise MissingFieldError(1)
+		```
+
 		Timestamps and times also have a property ending in `_ns`, such as `transact_time_ns`, that gives nanoseconds
 		as an `int`.
 	</TabItem>
