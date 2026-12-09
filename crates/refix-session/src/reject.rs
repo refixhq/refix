@@ -1,4 +1,4 @@
-use refix_message::{ReadError, Tag};
+use refix_message::{Invalid, ReadError, Tag};
 
 /// Why a message from the counterparty is rejected.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -18,6 +18,12 @@ impl From<ReadError> for RejectReason {
     }
 }
 
+impl<const TAG: u32> From<Invalid<TAG>> for RejectReason {
+    fn from(invalid: Invalid<TAG>) -> Self {
+        ReadError::from(invalid).into()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -27,5 +33,12 @@ mod tests {
         let reason = RejectReason::from(ReadError::Missing { tag: Tag(11) });
 
         assert_eq!(reason, RejectReason::RequiredTagMissing(Tag(11)));
+    }
+
+    #[test]
+    fn an_invalid_optional_field_is_rejected_as_an_incorrect_data_format() {
+        let reason = RejectReason::from(Invalid::<44>);
+
+        assert_eq!(reason, RejectReason::IncorrectDataFormat(Tag(44)));
     }
 }
