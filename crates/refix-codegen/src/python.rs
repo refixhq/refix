@@ -325,9 +325,9 @@ mod tests {
 
 import refix
 
-if tuple(map(int, refix.__version__.split(".")[:2])) < (0, 10):
+if tuple(map(int, refix.__version__.split(".")[:2])) < (0, 14):
     raise ImportError(
-        f"{__name__} needs refix 0.10 or newer, but refix {refix.__version__} is installed"
+        f"{__name__} needs refix 0.14 or newer, but refix {refix.__version__} is installed"
     )
 
 from refix import Codec, Dialect, RawMessage
@@ -620,6 +620,17 @@ class ExecInst(enum.StrEnum):
     }
 
     #[test]
+    fn a_sequence_number_reads_as_an_unsigned_integer() {
+        let generated = generated(
+            vec![message("ResendRequest", "2", vec![field_ref(7)])],
+            vec![field("BeginSeqNo", 7, DataType::SeqNum, &[])],
+            vec![],
+        );
+
+        assert!(listing(&generated).contains("    begin_seq_no = fields.Uint(7)\n"));
+    }
+
+    #[test]
     fn the_root_imports_only_what_it_uses() {
         let with_a_message = generated(vec![message("Logout", "5", vec![])], vec![], vec![]);
         let without_classes = generated(vec![], vec![], vec![]);
@@ -636,9 +647,9 @@ class ExecInst(enum.StrEnum):
 
 import refix
 
-if tuple(map(int, refix.__version__.split(".")[:2])) < (0, 10):
+if tuple(map(int, refix.__version__.split(".")[:2])) < (0, 14):
     raise ImportError(
-        f"{__name__} needs refix 0.10 or newer, but refix {refix.__version__} is installed"
+        f"{__name__} needs refix 0.14 or newer, but refix {refix.__version__} is installed"
     )
 
 from refix import Codec, Dialect, RawMessage
@@ -652,9 +663,9 @@ from .messages import Logout as Logout"#
 
 import refix
 
-if tuple(map(int, refix.__version__.split(".")[:2])) < (0, 10):
+if tuple(map(int, refix.__version__.split(".")[:2])) < (0, 14):
     raise ImportError(
-        f"{__name__} needs refix 0.10 or newer, but refix {refix.__version__} is installed"
+        f"{__name__} needs refix 0.14 or newer, but refix {refix.__version__} is installed"
     )
 
 from refix import Dialect"#
@@ -763,9 +774,9 @@ from refix import Dialect"#
 
 import refix
 
-if tuple(map(int, refix.__version__.split(".")[:2])) < (0, 10):
+if tuple(map(int, refix.__version__.split(".")[:2])) < (0, 14):
     raise ImportError(
-        f"{__name__} needs refix 0.10 or newer, but refix {refix.__version__} is installed"
+        f"{__name__} needs refix 0.14 or newer, but refix {refix.__version__} is installed"
     )
 
 from refix import Codec, Dialect, RawMessage

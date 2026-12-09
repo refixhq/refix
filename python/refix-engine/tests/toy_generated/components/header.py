@@ -14,11 +14,11 @@ class Header(fields.Component):
             def __init__(self) -> None: ...
 
     begin_string = fields.Str(8)
-    body_length = fields.Int(9)
+    body_length = fields.Uint(9)
     msg_type = fields.Str(35)
     sender_comp_id = fields.Str(49)
     target_comp_id = fields.Str(56)
-    msg_seq_num = fields.Int(34)
+    msg_seq_num = fields.Uint(34)
     sending_time = fields.UtcTimestamp(52)
     sending_time_ns = fields.UtcTimestampNs(52)
     hops = fields.Group(627, Hops)

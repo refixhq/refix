@@ -7,7 +7,7 @@ from refix import fields
 
 
 class Trailer(fields.Component):
-    signature_length = fields.Int(93)
+    signature_length = fields.Uint(93)
     signature = fields.Bytes(89)
     check_sum = fields.Str(10)
 
