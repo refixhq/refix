@@ -135,8 +135,27 @@ The examples read this order:
 		```
 
 		A field the dictionary requires reads as its value, and is an `Err` when it is missing. An optional field that
-		is absent reads as `Ok(None)`. A value that cannot be converted is an `Err`. Either error is a `ReadError`,
-		which names the tag.
+		is absent reads as `Ok(None)`. A value that cannot be converted is an `Err`.
+
+		`required()` reads an optional field as its value, and is an `Err` when the field is missing:
+
+		```rust
+		use refix::message::Required;
+
+		let account = order.account().required()?;  // "ACC-7731"
+		```
+
+		A required read fails with a `ReadError`, which names the tag. An optional read fails with `Invalid`, which
+		names the tag in its type and converts into a `ReadError`. An error type of your own that takes a `ReadError`
+		takes both with one more impl:
+
+		```rust
+		impl<const TAG: u32> From<Invalid<TAG>> for AppError {
+		    fn from(invalid: Invalid<TAG>) -> Self {
+		        ReadError::from(invalid).into()
+		    }
+		}
+		```
 	</TabItem>
 </Tabs>
 
@@ -264,8 +283,8 @@ snapshot has two entries:
 		Offer 101.30 300
 		```
 
-		The group also has `len`, `is_empty` and `get`. An optional group that is absent is empty, and a required one
-		that is absent is an `Err`.
+		The group also has `len`, `is_empty` and `get`. An optional group that is absent is empty, or an `Err` with
+		`required()`. A required one that is absent is an `Err`.
 
 		The first group read of each message type builds a list of tags, which takes a few microseconds.
 		`refix_fix44::warm_up()` builds every list, so call it at startup to keep that out of the first messages.
