@@ -9,7 +9,7 @@ import refix
 import toy_generated
 from refix import MonthYear, RawMessage, decode_log
 from refix.enums import Unrecognized
-from refix.errors import InvalidValueError
+from refix.errors import InvalidValueError, MissingFieldError
 from test_tokenizer import construct_valid_frame, tokenize_body
 from toy_generated import (
     CODEC,
@@ -35,7 +35,7 @@ def order(body: str) -> NewOrderSingle:
 
 
 class TestRuntimeVersion:
-    @pytest.mark.parametrize("version", ["0.9.0", "0.1.0"])
+    @pytest.mark.parametrize("version", ["0.13.1", "0.1.0"])
     def test_an_older_runtime_is_refused(
         self, monkeypatch: pytest.MonkeyPatch, version: str
     ):
@@ -43,11 +43,11 @@ class TestRuntimeVersion:
 
         with pytest.raises(
             ImportError,
-            match=f"toy_generated needs refix 0.10 or newer, but refix {version} is installed",
+            match=f"toy_generated needs refix 0.14 or newer, but refix {version} is installed",
         ):
             importlib.reload(toy_generated)
 
-    @pytest.mark.parametrize("version", ["0.10.0", "0.11.2", "1.0.0"])
+    @pytest.mark.parametrize("version", ["0.14.0", "0.15.2", "1.0.0"])
     def test_the_minimum_and_newer_runtimes_are_accepted(
         self, monkeypatch: pytest.MonkeyPatch, version: str
     ):
@@ -96,6 +96,17 @@ class TestReads:
         assert new_order.md_entry_time_ns is None
         assert new_order.ord_type is None
         assert new_order.exec_inst is None
+
+    def test_a_required_field_reads_without_none(self):
+        cl_ord_id: str = order("35=D|11=ORDER-1|").cl_ord_id
+
+        assert cl_ord_id == "ORDER-1"
+
+    def test_a_missing_required_field_raises(self):
+        with pytest.raises(MissingFieldError) as excinfo:
+            _ = order("35=D|").cl_ord_id
+
+        assert excinfo.value.tag == 11
 
     def test_a_malformed_value_raises(self):
         with pytest.raises(InvalidValueError) as excinfo:
@@ -215,6 +226,14 @@ class TestGroups:
 
     def test_an_absent_group_reads_as_empty(self):
         assert order("35=D|11=ORDER-1|").party_ids == ()
+
+    def test_a_missing_required_group_raises(self):
+        quote = MassQuote.from_raw(tokenize_body("35=i|117=Q1|"))
+
+        with pytest.raises(MissingFieldError) as excinfo:
+            _ = quote.quote_sets
+
+        assert excinfo.value.tag == 296
 
     def test_a_malformed_group_raises(self):
         with pytest.raises(InvalidValueError) as excinfo:

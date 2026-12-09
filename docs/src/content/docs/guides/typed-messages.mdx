@@ -117,7 +117,10 @@ The examples read this order:
 		order.text           # None
 		```
 
-		A field that is absent reads as `None`, and a value that cannot be converted raises `InvalidValueError`.
+		A field the dictionary requires reads as its value, and raises `MissingFieldError` when it is missing. An
+		optional field that is absent reads as `None`. A value that cannot be converted raises `InvalidValueError`.
+		Both errors are a `ReadError` from `refix.errors`, which names the tag.
+
 		Timestamps and times also have a property ending in `_ns`, such as `transact_time_ns`, that gives nanoseconds
 		as an `int`.
 	</TabItem>
@@ -242,7 +245,8 @@ snapshot has two entries:
 		OFFER 101.30 300
 		```
 
-		The group is a tuple of instances, and is empty when the group is absent.
+		The group is a tuple of instances. An optional group that is absent is empty, and a required one that is
+		absent raises `MissingFieldError`.
 	</TabItem>
 	<TabItem label="Rust">
 		```rust

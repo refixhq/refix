@@ -10,7 +10,7 @@ from .ptys_sub_grp import PtysSubGrp
 
 
 class Parties(fields.GroupInstance):
-    party_id = fields.Str(448)
+    party_id = fields.Str(448, required=True)
     party_role = fields.Int(452, PartyRole)
     party_sub_ids = fields.Group(802, PtysSubGrp)
 

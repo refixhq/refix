@@ -17,14 +17,14 @@ class MassQuote(fields.Message):
 
     class QuoteSets(fields.GroupInstance):
         class QuoteEntries(fields.GroupInstance):
-            quote_entry_id = fields.Str(299)
+            quote_entry_id = fields.Str(299, required=True)
             instrument = fields.View(Instrument)
             symbol = fields.Str(55)
 
             if TYPE_CHECKING:
                 def __init__(self) -> None: ...
 
-        quote_set_id = fields.Str(302)
+        quote_set_id = fields.Str(302, required=True)
         quote_entries = fields.Group(295, QuoteEntries)
 
         if TYPE_CHECKING:
@@ -32,8 +32,8 @@ class MassQuote(fields.Message):
 
     header = fields.View(Header)
     trailer = fields.View(Trailer)
-    quote_id = fields.Str(117)
-    quote_sets = fields.Group(296, QuoteSets)
+    quote_id = fields.Str(117, required=True)
+    quote_sets = fields.Group(296, QuoteSets, required=True)
 
     if TYPE_CHECKING:
         def __init__(self) -> None: ...

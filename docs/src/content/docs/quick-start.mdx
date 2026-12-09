@@ -56,7 +56,8 @@ Save this as `fix.log`. It holds a NewOrderSingle and a Heartbeat, each after a 
 		ORDER-1 ACME BUY 101.25
 		```
 
-		A field that is absent reads as `None`, and a value that cannot be read raises `InvalidValueError`.
+		A field the dictionary requires reads as its value, and raises `MissingFieldError` when it is missing. An
+		optional field that is absent reads as `None`. A value that cannot be read raises `InvalidValueError`.
 	</TabItem>
 	<TabItem label="Rust">
 		```rust

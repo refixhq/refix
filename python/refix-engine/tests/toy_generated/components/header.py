@@ -8,19 +8,19 @@ from refix import fields
 
 class Header(fields.Component):
     class Hops(fields.GroupInstance):
-        hop_comp_id = fields.Str(628)
+        hop_comp_id = fields.Str(628, required=True)
 
         if TYPE_CHECKING:
             def __init__(self) -> None: ...
 
-    begin_string = fields.Str(8)
-    body_length = fields.Int(9)
-    msg_type = fields.Str(35)
-    sender_comp_id = fields.Str(49)
-    target_comp_id = fields.Str(56)
-    msg_seq_num = fields.Int(34)
-    sending_time = fields.UtcTimestamp(52)
-    sending_time_ns = fields.UtcTimestampNs(52)
+    begin_string = fields.Str(8, required=True)
+    body_length = fields.Uint(9, required=True)
+    msg_type = fields.Str(35, required=True)
+    sender_comp_id = fields.Str(49, required=True)
+    target_comp_id = fields.Str(56, required=True)
+    msg_seq_num = fields.Uint(34, required=True)
+    sending_time = fields.UtcTimestamp(52, required=True)
+    sending_time_ns = fields.UtcTimestampNs(52, required=True)
     hops = fields.Group(627, Hops)
 
     if TYPE_CHECKING:
