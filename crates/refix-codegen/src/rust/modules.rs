@@ -152,7 +152,12 @@ impl Uses {
                     self.field(field, is_required, names);
                 }
                 dictionary::Member::Group(group) => {
-                    self.runtime.extend(["Instances", "ReadError", "Tag"]);
+                    self.runtime.extend(["Instances", "Tag"]);
+                    self.runtime.insert(if group.is_required() {
+                        "ReadError"
+                    } else {
+                        "Invalid"
+                    });
                     self.types.insert(names.group_type(group).to_owned());
                 }
                 dictionary::Member::Component(component) => {
@@ -377,6 +382,7 @@ mod tests {
                 &[
                     "GroupTable",
                     "Instances",
+                    "Invalid",
                     "ReadError",
                     "LazyKnownTags",
                     "RawMessage",
@@ -398,14 +404,7 @@ mod tests {
             Uses::of_component(instrument, &names),
             uses(
                 &["Instrument"],
-                &[
-                    "Instances",
-                    "Invalid",
-                    "ReadError",
-                    "KnownTags",
-                    "LazyKnownTags",
-                    "Tag"
-                ],
+                &["Instances", "Invalid", "KnownTags", "LazyKnownTags", "Tag"],
                 &[],
                 &["Parties"],
             )
@@ -425,6 +424,7 @@ mod tests {
                 &[
                     "GroupTable",
                     "Instances",
+                    "Invalid",
                     "ReadError",
                     "KnownTags",
                     "LazyKnownTags",

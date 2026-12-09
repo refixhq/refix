@@ -107,8 +107,11 @@ impl<'a> MassQuoteQuoteSets<'a> {
 
     /// The instances of the `NoQuoteEntries` (295) group.
     #[doc(alias = "NoQuoteEntries")]
-    pub fn quote_entries(&self) -> Result<Instances<'a, MassQuoteQuoteSetsQuoteEntries<'a>>, ReadError> {
-        self.0.get_group(&MassQuoteQuoteSetsQuoteEntries::TABLE, &Self::known_tags().get()).map(Instances::from)
+    pub fn quote_entries(&self) -> Result<Instances<'a, MassQuoteQuoteSetsQuoteEntries<'a>>, Invalid<295>> {
+        match self.0.get_group(&MassQuoteQuoteSetsQuoteEntries::TABLE, &Self::known_tags().get()) {
+            Ok(group) => Ok(Instances::from(group)),
+            Err(_) => Err(Invalid),
+        }
     }
 }
 

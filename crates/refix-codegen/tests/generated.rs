@@ -280,6 +280,25 @@ fn an_absent_group_reads_as_empty() {
 }
 
 #[test]
+fn an_optional_group_can_be_required() {
+    let absent = Tokenizer::default()
+        .tokenize(frame("35=D|11=ORDER-1|"))
+        .unwrap();
+    let present = Tokenizer::default()
+        .tokenize(frame("35=D|453=1|448=AL|"))
+        .unwrap();
+
+    let absent = NewOrderSingle::from_raw(absent);
+    let present = NewOrderSingle::from_raw(present);
+
+    assert_eq!(
+        absent.party_ids().required().err(),
+        Some(ReadError::Missing { tag: Tag(453) })
+    );
+    assert_eq!(present.party_ids().required().unwrap().len(), 1);
+}
+
+#[test]
 fn an_absent_required_group_reads_as_missing() {
     let raw = Tokenizer::default()
         .tokenize(frame("35=i|117=Q1|"))
@@ -312,10 +331,7 @@ fn a_malformed_group_reads_as_an_error() {
 
     let order = NewOrderSingle::from_raw(raw);
 
-    assert_eq!(
-        order.party_ids().unwrap_err(),
-        ReadError::Invalid { tag: Tag(453) }
-    );
+    assert_eq!(order.party_ids().unwrap_err(), Invalid);
 }
 
 #[test]

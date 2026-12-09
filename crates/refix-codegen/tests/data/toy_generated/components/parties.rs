@@ -56,8 +56,11 @@ impl<'a> Parties<'a> {
 
     /// The instances of the `NoPartySubIDs` (802) group.
     #[doc(alias = "NoPartySubIDs")]
-    pub fn party_sub_ids(&self) -> Result<Instances<'a, PtysSubGrp<'a>>, ReadError> {
-        self.0.get_group(&PtysSubGrp::TABLE, &Self::known_tags().get()).map(Instances::from)
+    pub fn party_sub_ids(&self) -> Result<Instances<'a, PtysSubGrp<'a>>, Invalid<802>> {
+        match self.0.get_group(&PtysSubGrp::TABLE, &Self::known_tags().get()) {
+            Ok(group) => Ok(Instances::from(group)),
+            Err(_) => Err(Invalid),
+        }
     }
 }
 

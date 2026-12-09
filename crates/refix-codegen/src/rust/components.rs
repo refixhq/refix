@@ -115,8 +115,11 @@ impl<'a> Instrument<'a> {
 
     /// The instances of the `NoSecurityAltID` (454) group.
     #[doc(alias = "NoSecurityAltID")]
-    pub fn security_alt_id(&self) -> Result<Instances<'a, SecAltIDGrp<'a>>, ReadError> {
-        self.0.get_group(&SecAltIDGrp::TABLE, &self.1).map(Instances::from)
+    pub fn security_alt_id(&self) -> Result<Instances<'a, SecAltIDGrp<'a>>, Invalid<454>> {
+        match self.0.get_group(&SecAltIDGrp::TABLE, &self.1) {
+            Ok(group) => Ok(Instances::from(group)),
+            Err(_) => Err(Invalid),
+        }
     }
 
     /// The `SecurityXML` component.

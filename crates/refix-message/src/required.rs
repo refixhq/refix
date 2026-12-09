@@ -1,15 +1,17 @@
-use crate::{Invalid, ReadError, Tag};
+use crate::{Instances, Invalid, ReadError, Tag};
 
 /// Requires an optional read where it is made.
 ///
 /// A generated accessor for an optional field reads `Ok(None)` when the field
-/// is absent. `required` makes that [`ReadError::Missing`] with the field's
-/// tag.
+/// is absent, and one for an optional group reads no instances. `required`
+/// makes that [`ReadError::Missing`] with the tag of the field, or of the
+/// group's count field.
 pub trait Required {
-    /// What the read gives when the field is present.
+    /// What the read gives when the field or the group is present.
     type Value;
 
-    /// The value, or [`ReadError::Missing`] when the field is absent.
+    /// The value, or [`ReadError::Missing`] when the field or the group is
+    /// absent.
     fn required(self) -> Result<Self::Value, ReadError>;
 }
 
@@ -20,6 +22,19 @@ impl<T, const TAG: u32> Required for Result<Option<T>, Invalid<TAG>> {
         match self {
             Ok(Some(value)) => Ok(value),
             Ok(None) => Err(ReadError::Missing { tag: Tag(TAG) }),
+            Err(invalid) => Err(invalid.into()),
+        }
+    }
+}
+
+/// A group with a count of zero is present.
+impl<'a, T, const TAG: u32> Required for Result<Instances<'a, T>, Invalid<TAG>> {
+    type Value = Instances<'a, T>;
+
+    fn required(self) -> Result<Instances<'a, T>, ReadError> {
+        match self {
+            Ok(instances) if instances.is_present => Ok(instances),
+            Ok(_) => Err(ReadError::Missing { tag: Tag(TAG) }),
             Err(invalid) => Err(invalid.into()),
         }
     }

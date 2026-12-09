@@ -56,8 +56,11 @@ impl NewOrderSingle {
 
     /// The instances of the `NoPartyIDs` (453) group.
     #[doc(alias = "NoPartyIDs")]
-    pub fn party_ids(&self) -> Result<Instances<'_, Parties<'_>>, ReadError> {
-        self.0.get_group(&Parties::TABLE, &Self::known_tags().get()).map(Instances::from)
+    pub fn party_ids(&self) -> Result<Instances<'_, Parties<'_>>, Invalid<453>> {
+        match self.0.get_group(&Parties::TABLE, &Self::known_tags().get()) {
+            Ok(group) => Ok(Instances::from(group)),
+            Err(_) => Err(Invalid),
+        }
     }
 
     /// The `Instrument` component.

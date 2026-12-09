@@ -292,6 +292,8 @@ impl<'a> Group<'a> {
 /// An absent group has no instances, the same as a count of zero.
 pub struct Instances<'a, T> {
     instances: Vec<Scope<'a>>,
+    /// Whether the group's count field is in the message.
+    pub(crate) is_present: bool,
     instance: PhantomData<fn() -> T>,
 }
 
@@ -325,6 +327,7 @@ impl<'a, T: From<Scope<'a>>> Instances<'a, T> {
 impl<'a, T> From<Option<Group<'a>>> for Instances<'a, T> {
     fn from(group: Option<Group<'a>>) -> Self {
         Self {
+            is_present: group.is_some(),
             instances: group.map(|group| group.instances).unwrap_or_default(),
             instance: PhantomData,
         }
@@ -335,6 +338,7 @@ impl<T> Default for Instances<'_, T> {
     fn default() -> Self {
         Self {
             instances: Vec::new(),
+            is_present: false,
             instance: PhantomData,
         }
     }
@@ -344,6 +348,7 @@ impl<T> Clone for Instances<'_, T> {
     fn clone(&self) -> Self {
         Self {
             instances: self.instances.clone(),
+            is_present: self.is_present,
             instance: PhantomData,
         }
     }
@@ -1025,6 +1030,33 @@ mod tests {
                 .to_string(),
                 "group members must include the nested count tag 802"
             );
+        }
+    }
+
+    mod required {
+        use super::*;
+        use crate::{Invalid, Required};
+
+        fn parties(message: &RawMessage) -> Result<Instances<'_, Scope<'_>>, Invalid<453>> {
+            let group = message.get_group(&NO_PARTY_IDS, &KNOWN).unwrap();
+            Ok(Instances::from(group))
+        }
+
+        #[test]
+        fn an_absent_group_is_missing_with_its_count_tag() {
+            let message = message("35=D|54=1|");
+
+            assert_eq!(
+                parties(&message).required().unwrap_err(),
+                ReadError::Missing { tag: Tag(453) }
+            );
+        }
+
+        #[test]
+        fn a_group_with_a_count_of_zero_is_present() {
+            let message = message("35=D|453=0|54=1|");
+
+            assert!(parties(&message).required().unwrap().is_empty());
         }
     }
 }
