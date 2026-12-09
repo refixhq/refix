@@ -165,10 +165,9 @@ impl Uses {
     fn field(&mut self, field: &Field, is_required: bool, names: &Names) {
         let conversion = Conversion::of(field);
         self.runtime.insert("Tag");
-        // Reading bytes cannot fail, but a required field can be missing.
-        if is_required || !matches!(conversion, Conversion::Bytes | Conversion::Raw) {
-            self.runtime.insert("ReadError");
-        }
+        // An optional read cannot be missing, so its error is its own type.
+        self.runtime
+            .insert(if is_required { "ReadError" } else { "Invalid" });
         self.runtime.extend(match conversion {
             Conversion::Decimal => Some("Decimal"),
             Conversion::Date => Some("Date"),
@@ -401,6 +400,7 @@ mod tests {
                 &["Instrument"],
                 &[
                     "Instances",
+                    "Invalid",
                     "ReadError",
                     "KnownTags",
                     "LazyKnownTags",

@@ -26,6 +26,7 @@ const ROOT: &[&str] = &[
     "GroupTable",
     "Header",
     "Instances",
+    "Invalid",
     "KnownTags",
     "LazyKnownTags",
     "Message",

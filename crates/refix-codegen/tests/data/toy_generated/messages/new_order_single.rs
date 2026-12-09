@@ -2,8 +2,8 @@
 #![cfg_attr(rustfmt, rustfmt::skip)]
 
 use refix_message::{
-    Date, Decimal, Instances, LazyKnownTags, MonthYear, MultipleValues, RawMessage, ReadError, Tag,
-    Time,
+    Date, Decimal, Instances, Invalid, LazyKnownTags, MonthYear, MultipleValues, RawMessage,
+    ReadError, Tag, Time,
 };
 
 use super::super::components::{Header, Instrument, OrderQtyData, Parties, Trailer};
@@ -72,50 +72,74 @@ impl NewOrderSingle {
 
     /// The `Price` (44) field.
     #[doc(alias = "Price")]
-    pub fn price(&self) -> Result<Option<Decimal>, ReadError> {
-        self.0.get_decimal(Tag(44))
+    pub fn price(&self) -> Result<Option<Decimal>, Invalid<44>> {
+        match self.0.get_decimal(Tag(44)) {
+            Ok(value) => Ok(value),
+            Err(_) => Err(Invalid),
+        }
     }
 
     /// The `SettlDate` (64) field.
     #[doc(alias = "SettlDate")]
-    pub fn settl_date(&self) -> Result<Option<Date>, ReadError> {
-        self.0.get_date(Tag(64))
+    pub fn settl_date(&self) -> Result<Option<Date>, Invalid<64>> {
+        match self.0.get_date(Tag(64)) {
+            Ok(value) => Ok(value),
+            Err(_) => Err(Invalid),
+        }
     }
 
     /// The `MaturityMonthYear` (200) field.
     #[doc(alias = "MaturityMonthYear")]
-    pub fn maturity_month_year(&self) -> Result<Option<MonthYear>, ReadError> {
-        self.0.get_month_year(Tag(200))
+    pub fn maturity_month_year(&self) -> Result<Option<MonthYear>, Invalid<200>> {
+        match self.0.get_month_year(Tag(200)) {
+            Ok(value) => Ok(value),
+            Err(_) => Err(Invalid),
+        }
     }
 
     /// The `LocateReqd` (114) field.
     #[doc(alias = "LocateReqd")]
-    pub fn locate_reqd(&self) -> Result<Option<bool>, ReadError> {
-        self.0.get_bool(Tag(114))
+    pub fn locate_reqd(&self) -> Result<Option<bool>, Invalid<114>> {
+        match self.0.get_bool(Tag(114)) {
+            Ok(value) => Ok(value),
+            Err(_) => Err(Invalid),
+        }
     }
 
     /// The `MDEntryTime` (273) field.
     #[doc(alias = "MDEntryTime")]
-    pub fn md_entry_time(&self) -> Result<Option<Time>, ReadError> {
-        self.0.get_time(Tag(273))
+    pub fn md_entry_time(&self) -> Result<Option<Time>, Invalid<273>> {
+        match self.0.get_time(Tag(273)) {
+            Ok(value) => Ok(value),
+            Err(_) => Err(Invalid),
+        }
     }
 
     /// The `OrdType` (40) field.
     #[doc(alias = "OrdType")]
-    pub fn ord_type(&self) -> Result<Option<OrdType<'_>>, ReadError> {
-        Ok(self.0.get_str(Tag(40))?.map(OrdType::from_value))
+    pub fn ord_type(&self) -> Result<Option<OrdType<'_>>, Invalid<40>> {
+        match self.0.get_str(Tag(40)) {
+            Ok(value) => Ok(value.map(OrdType::from_value)),
+            Err(_) => Err(Invalid),
+        }
     }
 
     /// The `ExecInst` (18) field.
     #[doc(alias = "ExecInst")]
-    pub fn exec_inst(&self) -> Result<Option<MultipleValues<'_, ExecInst<'_>>>, ReadError> {
-        self.0.get_multiple_values(Tag(18))
+    pub fn exec_inst(&self) -> Result<Option<MultipleValues<'_, ExecInst<'_>>>, Invalid<18>> {
+        match self.0.get_multiple_values(Tag(18)) {
+            Ok(value) => Ok(value),
+            Err(_) => Err(Invalid),
+        }
     }
 
     /// The `DeskOrderHandlingInst` (1035) field.
     #[doc(alias = "DeskOrderHandlingInst")]
-    pub fn desk_order_handling_inst(&self) -> Result<Option<MultipleValues<'_, &str>>, ReadError> {
-        self.0.get_multiple_values(Tag(1035))
+    pub fn desk_order_handling_inst(&self) -> Result<Option<MultipleValues<'_, &str>>, Invalid<1035>> {
+        match self.0.get_multiple_values(Tag(1035)) {
+            Ok(value) => Ok(value),
+            Err(_) => Err(Invalid),
+        }
     }
 }
 
