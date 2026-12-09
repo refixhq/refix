@@ -9,7 +9,7 @@ import refix
 import toy_generated
 from refix import MonthYear, RawMessage, decode_log
 from refix.enums import Unrecognized
-from refix.errors import InvalidValueError
+from refix.errors import InvalidValueError, MissingFieldError
 from test_tokenizer import construct_valid_frame, tokenize_body
 from toy_generated import (
     CODEC,
@@ -96,6 +96,17 @@ class TestReads:
         assert new_order.md_entry_time_ns is None
         assert new_order.ord_type is None
         assert new_order.exec_inst is None
+
+    def test_a_required_field_reads_without_none(self):
+        cl_ord_id: str = order("35=D|11=ORDER-1|").cl_ord_id
+
+        assert cl_ord_id == "ORDER-1"
+
+    def test_a_missing_required_field_raises(self):
+        with pytest.raises(MissingFieldError) as excinfo:
+            _ = order("35=D|").cl_ord_id
+
+        assert excinfo.value.tag == 11
 
     def test_a_malformed_value_raises(self):
         with pytest.raises(InvalidValueError) as excinfo:

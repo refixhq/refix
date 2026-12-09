@@ -20,7 +20,7 @@ class NewOrderSingle(fields.Message):
 
     header = fields.View(Header)
     trailer = fields.View(Trailer)
-    cl_ord_id = fields.Str(11)
+    cl_ord_id = fields.Str(11, required=True)
     party_ids = fields.Group(453, Parties)
     instrument = fields.View(Instrument)
     order_qty_data = fields.View(OrderQtyData)

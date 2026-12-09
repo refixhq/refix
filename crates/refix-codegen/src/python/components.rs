@@ -30,7 +30,7 @@ mod tests {
         assert_eq!(
             emit_component(instrument, &names),
             r#"class Instrument(fields.Component):
-    symbol = fields.Str(55)
+    symbol = fields.Str(55, required=True)
     security_alt_id = fields.Group(454, SecAltIDGrp)
     security_xml = fields.View(SecurityXML)
 

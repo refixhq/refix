@@ -15,7 +15,7 @@ class Logon(fields.Message):
     MSG_TYPE: ClassVar[bytes] = b"A"
 
     class MsgTypes(fields.GroupInstance):
-        ref_msg_type = fields.Str(372)
+        ref_msg_type = fields.Str(372, required=True)
 
         if TYPE_CHECKING:
             def __init__(self) -> None: ...

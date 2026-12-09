@@ -247,6 +247,13 @@ mod tests {
         })
     }
 
+    fn required_field_ref(tag: u32) -> Member {
+        Member::Field(FieldRef {
+            tag: Tag(tag),
+            is_required: true,
+        })
+    }
+
     fn message(name: &str, msg_type: &str, members: Vec<Member>) -> Message {
         Message {
             name: name.to_owned(),
@@ -631,6 +638,44 @@ class ExecInst(enum.StrEnum):
     }
 
     #[test]
+    fn a_required_field_is_declared_required() {
+        let generated = generated(
+            vec![message("NewOrderSingle", "D", vec![required_field_ref(11)])],
+            vec![field("ClOrdID", 11, DataType::String, &[])],
+            vec![],
+        );
+
+        assert!(listing(&generated).contains("    cl_ord_id = fields.Str(11, required=True)\n"));
+    }
+
+    #[test]
+    fn a_required_coded_field_names_its_enum_before_the_keyword() {
+        let generated = generated(
+            vec![message("NewOrderSingle", "D", vec![required_field_ref(40)])],
+            vec![field("OrdType", 40, DataType::Char, &[("1", "MARKET")])],
+            vec![],
+        );
+
+        assert!(
+            listing(&generated).contains("    ord_type = fields.Str(40, OrdType, required=True)\n")
+        );
+    }
+
+    #[test]
+    fn a_required_timestamp_is_required_in_both_declarations() {
+        let generated = generated(
+            vec![message("NewOrderSingle", "D", vec![required_field_ref(60)])],
+            vec![field("TransactTime", 60, DataType::UtcTimestamp, &[])],
+            vec![],
+        );
+
+        assert!(listing(&generated).contains(
+            "    transact_time = fields.UtcTimestamp(60, required=True)\n    \
+             transact_time_ns = fields.UtcTimestampNs(60, required=True)\n"
+        ));
+    }
+
+    #[test]
     fn the_root_imports_only_what_it_uses() {
         let with_a_message = generated(vec![message("Logout", "5", vec![])], vec![], vec![]);
         let without_classes = generated(vec![], vec![], vec![]);
@@ -819,7 +864,7 @@ from refix import fields
 
 
 class PtysSubGrp(fields.GroupInstance):
-    party_sub_id = fields.Str(523)
+    party_sub_id = fields.Str(523, required=True)
 
     if TYPE_CHECKING:
         def __init__(self) -> None: ...
@@ -835,7 +880,7 @@ from .ptys_sub_grp import PtysSubGrp
 
 
 class Parties(fields.GroupInstance):
-    party_id = fields.Str(448)
+    party_id = fields.Str(448, required=True)
     party_sub_ids = fields.Group(802, PtysSubGrp)
 
     if TYPE_CHECKING:
@@ -909,7 +954,7 @@ class NewOrderSingle(fields.Message):
     MSG_TYPE: ClassVar[bytes] = b"A"
 
     class MsgTypes(fields.GroupInstance):
-        ref_msg_type = fields.Str(372)
+        ref_msg_type = fields.Str(372, required=True)
 
         if TYPE_CHECKING:
             def __init__(self) -> None: ...
@@ -968,12 +1013,12 @@ class NewOrderSingle(fields.Message):
         assert!(listing(&generated).contains(
             r#"class Parties(fields.GroupInstance):
     class PartySubIDs(fields.GroupInstance):
-        party_sub_id = fields.Str(523)
+        party_sub_id = fields.Str(523, required=True)
 
         if TYPE_CHECKING:
             def __init__(self) -> None: ...
 
-    party_id = fields.Str(448)
+    party_id = fields.Str(448, required=True)
     party_sub_ids = fields.Group(802, PartySubIDs)
 
     if TYPE_CHECKING:

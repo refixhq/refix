@@ -7,7 +7,7 @@ from refix import fields
 
 
 class SecAltIDGrp(fields.GroupInstance):
-    security_alt_id = fields.Str(455)
+    security_alt_id = fields.Str(455, required=True)
 
     if TYPE_CHECKING:
         def __init__(self) -> None: ...

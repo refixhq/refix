@@ -15,7 +15,9 @@ pub(super) fn emit_declarations<'a>(
 ) -> String {
     members
         .map(|member| match member {
-            dictionary::Member::Field { field, .. } => emit_field(field, names),
+            dictionary::Member::Field { field, is_required } => {
+                emit_field(field, is_required, names)
+            }
             dictionary::Member::Group(group) => emit_group(group, names),
             dictionary::Member::Component(component) => emit_view(component, names),
         })
@@ -30,32 +32,36 @@ fn emit_view(component: dictionary::Component<'_>, names: &Names) -> String {
 
 /// The declaration reading `field`, followed by the one reading its
 /// nanoseconds where Python holds the value only to the microsecond.
-fn emit_field(field: &Field, names: &Names) -> String {
+fn emit_field(field: &Field, is_required: bool, names: &Names) -> String {
     let name = names.property(field);
     let tag = field.tag;
-    let declaration = match Conversion::of(field) {
-        Conversion::Str => format!("fields.Str({tag})"),
-        Conversion::Int => format!("fields.Int({tag})"),
-        Conversion::Uint => format!("fields.Uint({tag})"),
-        Conversion::Bool => format!("fields.Bool({tag})"),
-        Conversion::Decimal => format!("fields.Decimal({tag})"),
-        Conversion::Date => format!("fields.Date({tag})"),
-        Conversion::MonthYear => format!("fields.MonthYear({tag})"),
-        Conversion::Time => format!("fields.Time({tag})"),
-        Conversion::UtcTimestamp => format!("fields.UtcTimestamp({tag})"),
-        Conversion::StrEnum => format!("fields.Str({tag}, {})", names.enum_class(field)),
-        Conversion::IntEnum => format!("fields.Int({tag}, {})", names.enum_class(field)),
-        Conversion::MultipleValues => {
-            format!("fields.MultipleValues({tag}, {})", names.enum_class(field))
-        }
-        Conversion::MultipleStr => format!("fields.MultipleValues({tag})"),
-        Conversion::Bytes | Conversion::Raw => format!("fields.Bytes({tag})"),
+    let (class, enum_class) = match Conversion::of(field) {
+        Conversion::Str => ("Str", None),
+        Conversion::Int => ("Int", None),
+        Conversion::Uint => ("Uint", None),
+        Conversion::Bool => ("Bool", None),
+        Conversion::Decimal => ("Decimal", None),
+        Conversion::Date => ("Date", None),
+        Conversion::MonthYear => ("MonthYear", None),
+        Conversion::Time => ("Time", None),
+        Conversion::UtcTimestamp => ("UtcTimestamp", None),
+        Conversion::StrEnum => ("Str", Some(names.enum_class(field))),
+        Conversion::IntEnum => ("Int", Some(names.enum_class(field))),
+        Conversion::MultipleValues => ("MultipleValues", Some(names.enum_class(field))),
+        Conversion::MultipleStr => ("MultipleValues", None),
+        Conversion::Bytes | Conversion::Raw => ("Bytes", None),
     };
-    let line = format!("    {name} = {declaration}\n");
+    let required = required_argument(is_required);
+    let line = match enum_class {
+        Some(enum_class) => {
+            format!("    {name} = fields.{class}({tag}, {enum_class}{required})\n")
+        }
+        None => format!("    {name} = fields.{class}({tag}{required})\n"),
+    };
     match nanos_declaration(field) {
         Some(class) => {
             let nanos = names.nanos_property(field);
-            format!("{line}    {nanos} = fields.{class}({tag})\n")
+            format!("{line}    {nanos} = fields.{class}({tag}{required})\n")
         }
         None => line,
     }
@@ -70,4 +76,9 @@ fn emit_group(group: dictionary::Group<'_>, names: &Names) -> String {
     let count_tag = group.count_field().tag;
     let class = names.group_class(group);
     format!("    {name} = fields.Group({count_tag}, {class})\n")
+}
+
+/// The keyword marking a declaration as required, or nothing when optional.
+fn required_argument(is_required: bool) -> &'static str {
+    if is_required { ", required=True" } else { "" }
 }
