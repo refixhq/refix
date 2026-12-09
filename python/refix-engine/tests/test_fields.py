@@ -162,6 +162,49 @@ class TestMessage:
             message.from_raw(raw=order())
 
 
+class TestBuild:
+    def test_a_message_with_no_keywords_has_no_fields(self):
+        message = NewOrderSingle()
+
+        assert message.raw.bytes == b""
+        assert message.symbol is None
+
+    def test_a_component_with_no_keywords_has_no_fields(self):
+        instrument = Instrument()
+
+        assert isinstance(instrument.raw, refix.RawMessage)
+        assert instrument.symbol is None
+
+    def test_a_group_instance_with_no_keywords_has_no_fields(self):
+        party = Parties()
+
+        assert isinstance(party.raw, refix.Scope)
+        assert party.party_id is None
+
+    def test_none_leaves_the_field_out(self):
+        message = NewOrderSingle(symbol=None, party_ids=None)
+
+        assert message.raw.bytes == b""
+
+    @pytest.mark.parametrize("keyword", ["cl_ord_id", "sending_time_ns", "header"])
+    def test_a_keyword_the_class_does_not_take_raises(self, keyword: str):
+        expected = (
+            f"NewOrderSingle\\(\\) got an unexpected keyword argument '{keyword}'"
+        )
+
+        with pytest.raises(TypeError, match=expected):
+            NewOrderSingle(**{keyword: None})
+
+    def test_a_keyword_of_a_base_class_is_taken(self):
+        assert CustomOrder(symbol=None, desk=None).raw.bytes == b""
+
+    def test_a_raw_message_with_keywords_raises(self):
+        expected = "NewOrderSingle\\(\\) takes a raw object or keywords, not both"
+
+        with pytest.raises(TypeError, match=expected):
+            NewOrderSingle(order(), symbol=None)
+
+
 class TestComponent:
     def test_reads_from_a_raw_message(self):
         raw = order()

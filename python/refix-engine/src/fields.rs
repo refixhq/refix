@@ -1,4 +1,5 @@
 mod attribute;
+mod build;
 mod coded;
 mod declared;
 mod field;
@@ -16,7 +17,7 @@ use crate::raw::{RawMessage, Scope};
 use declared::DeclaredTags;
 use pyo3::exceptions::{PyAttributeError, PyTypeError};
 use pyo3::sync::PyOnceLock;
-use pyo3::types::{PyAnyMethods, PyType, PyTypeMethods};
+use pyo3::types::{PyAnyMethods, PyDict, PyType, PyTypeMethods};
 use pyo3::{Bound, Py, PyAny, PyClassInitializer, PyErr, PyResult, Python, pyclass, pymethods};
 use refix_message::Scope as CoreScope;
 
@@ -27,10 +28,18 @@ pub(crate) struct Message;
 #[pymethods]
 impl Message {
     #[new]
-    #[pyo3(signature = (raw, /))]
-    fn new(raw: Bound<'_, RawMessage>) -> PyClassInitializer<Self> {
-        let source = Source::Message(raw.unbind());
-        PyClassInitializer::from(Fields { source }).add_subclass(Self)
+    #[classmethod]
+    #[pyo3(signature = (raw = None, /, **keywords))]
+    fn new(
+        cls: &Bound<'_, PyType>,
+        raw: Option<Bound<'_, RawMessage>>,
+        keywords: Option<&Bound<'_, PyDict>>,
+    ) -> PyResult<PyClassInitializer<Self>> {
+        let source = match raw {
+            Some(raw) => Source::Message(wrapped(cls, raw, keywords)?.unbind()),
+            None => Source::Message(build::build(cls, keywords)?),
+        };
+        Ok(PyClassInitializer::from(Fields { source }).add_subclass(Self))
     }
 }
 
@@ -51,9 +60,17 @@ impl Component {
 #[pymethods]
 impl Component {
     #[new]
-    #[pyo3(signature = (raw, /))]
-    fn new(raw: &Bound<'_, PyAny>) -> PyResult<PyClassInitializer<Self>> {
-        let source = Source::try_from(raw)?;
+    #[classmethod]
+    #[pyo3(signature = (raw = None, /, **keywords))]
+    fn new(
+        cls: &Bound<'_, PyType>,
+        raw: Option<&Bound<'_, PyAny>>,
+        keywords: Option<&Bound<'_, PyDict>>,
+    ) -> PyResult<PyClassInitializer<Self>> {
+        let source = match raw {
+            Some(raw) => Source::try_from(wrapped(cls, raw, keywords)?)?,
+            None => Source::Message(build::build(cls, keywords)?),
+        };
         let component = Self {
             owner_tags: PyOnceLock::new(),
         };
@@ -78,10 +95,19 @@ pub(crate) struct GroupInstance;
 #[pymethods]
 impl GroupInstance {
     #[new]
-    #[pyo3(signature = (raw, /))]
-    fn new(raw: Bound<'_, Scope>) -> PyClassInitializer<Self> {
-        let source = Source::Scope(raw.unbind());
-        PyClassInitializer::from(Fields { source }).add_subclass(Self)
+    #[classmethod]
+    #[pyo3(signature = (raw = None, /, **keywords))]
+    fn new(
+        cls: &Bound<'_, PyType>,
+        raw: Option<Bound<'_, Scope>>,
+        keywords: Option<&Bound<'_, PyDict>>,
+    ) -> PyResult<PyClassInitializer<Self>> {
+        let scope = match raw {
+            Some(raw) => wrapped(cls, raw, keywords)?.unbind(),
+            None => Py::new(cls.py(), Scope::whole(build::build(cls, keywords)?))?,
+        };
+        let source = Source::Scope(scope);
+        Ok(PyClassInitializer::from(Fields { source }).add_subclass(Self))
     }
 }
 
@@ -162,6 +188,18 @@ impl Fields {
         let name = slf.get_type().qualname()?;
         let raw = slf.get().raw(slf.py());
         Ok(format!("{name}({})", raw.bind(slf.py()).str()?))
+    }
+}
+
+// Returns `raw` for an object of `class` to wrap, which takes no keywords.
+fn wrapped<T>(
+    class: &Bound<'_, PyType>,
+    raw: T,
+    keywords: Option<&Bound<'_, PyDict>>,
+) -> PyResult<T> {
+    match keywords {
+        Some(_) => Err(build::raw_and_keywords(class)?),
+        None => Ok(raw),
     }
 }
 
