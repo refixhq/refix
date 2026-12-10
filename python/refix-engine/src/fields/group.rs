@@ -1,5 +1,5 @@
 use super::declared::declared;
-use super::field::Field;
+use super::field::{Field, ValueType};
 use super::{Fields, GroupInstance};
 use crate::raw;
 use pyo3::exceptions::{PyTypeError, PyValueError};
@@ -68,7 +68,10 @@ impl Group {
             instance: instance.unbind(),
             table: PyOnceLock::new(),
         };
-        Ok(PyClassInitializer::from(Field::new(tag, required)).add_subclass(group))
+        Ok(
+            PyClassInitializer::from(Field::new(tag, required, ValueType::Unsupported))
+                .add_subclass(group),
+        )
     }
 
     fn __get__<'py>(

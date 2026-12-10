@@ -1,4 +1,4 @@
-use super::field::{Field, Str, TimeNs, UtcTimestampNs};
+use super::field::{Field, ValueType};
 use super::view::View;
 use crate::raw::RawMessage;
 use crate::writer::Refused;
@@ -23,17 +23,18 @@ struct DeclaredKeywords {
     places: Py<PyDict>,
 }
 
-// One keyword and what it writes.
+// One keyword and what is declared under its name.
 struct Keyword {
     name: Py<PyString>,
-    value_type: ValueType,
+    declaration: Declaration,
 }
 
-// The type of value a keyword takes, with the field it writes.
-enum ValueType {
-    Str(Tag),
-    // A type of value that is not written yet.
-    Unsupported,
+// What a class declares under the name of a keyword.
+#[derive(Clone, Copy)]
+enum Declaration {
+    Field { tag: Tag, value_type: ValueType },
+    // A component, which is not written yet.
+    Component,
 }
 
 impl DeclaredKeywords {
@@ -61,13 +62,13 @@ impl DeclaredKeywords {
         for base in class.mro().iter().rev() {
             let namespace = base.getattr(intern!(py, "__dict__"))?;
             for item in namespace.call_method0(intern!(py, "items"))?.try_iter()? {
-                let (name, value): (Bound<'_, PyAny>, Bound<'_, PyAny>) = item?.extract()?;
+                let (name, declared): (Bound<'_, PyAny>, Bound<'_, PyAny>) = item?.extract()?;
                 let Ok(name) = name.cast_into::<PyString>() else {
                     continue;
                 };
-                if let Some(value_type) = value_type_of(&name, &value)? {
+                if let Some(declaration) = declaration_of(&name, &declared)? {
                     let name = name.unbind();
-                    keywords.push(Keyword { name, value_type });
+                    keywords.push(Keyword { name, declaration });
                 }
             }
         }
@@ -95,30 +96,25 @@ impl DeclaredKeywords {
     }
 }
 
-// Returns the type of value that the declaration `value`, assigned to `name`, takes, or `None`
-// when it is not a keyword of its class.
-fn value_type_of(
+// Returns what `declared`, assigned to `name` in a class, gives the class as a keyword, or `None`
+// when it gives none.
+fn declaration_of(
     name: &Bound<'_, PyString>,
-    value: &Bound<'_, PyAny>,
-) -> PyResult<Option<ValueType>> {
-    if value.cast::<View>().is_ok() {
-        // The header and the trailer of a message are not built with it.
-        let name = name.to_str()?;
-        return Ok((name != "header" && name != "trailer").then_some(ValueType::Unsupported));
+    declared: &Bound<'_, PyAny>,
+) -> PyResult<Option<Declaration>> {
+    if let Ok(field) = declared.cast::<Field>() {
+        let field = field.get();
+        // A declaration that only reads its field has no value type, so we just return None.
+        let Some(value_type) = field.value_type() else {
+            return Ok(None);
+        };
+        let tag = Tag(field.tag());
+        return Ok(Some(Declaration::Field { tag, value_type }));
     }
-    let Ok(field) = value.cast::<Field>() else {
-        return Ok(None);
-    };
-    // A time has one keyword, and its nanosecond declaration reads the same field.
-    if value.cast::<TimeNs>().is_ok() || value.cast::<UtcTimestampNs>().is_ok() {
-        return Ok(None);
-    }
-    let tag = Tag(field.get().tag());
-    let value_type = match value.cast::<Str>() {
-        Ok(text) if !text.get().is_coded() => ValueType::Str(tag),
-        _ => ValueType::Unsupported,
-    };
-    Ok(Some(value_type))
+    // The header and the trailer of a message are not built with it.
+    let component =
+        declared.cast::<View>().is_ok() && !matches!(name.to_str()?, "header" | "trailer");
+    Ok(component.then_some(Declaration::Component))
 }
 
 // Writes the fields that `keywords` give an object of `class`.
@@ -157,6 +153,14 @@ pub(super) fn raw_and_keywords(class: &Bound<'_, PyType>) -> PyResult<PyErr> {
     )))
 }
 
+// The error for a keyword whose type of value is not written yet.
+fn unsupported(class: &Bound<'_, PyType>, name: &Bound<'_, PyString>) -> PyResult<PyErr> {
+    Ok(PyTypeError::new_err(format!(
+        "{}() cannot take '{name}' yet",
+        class.qualname()?
+    )))
+}
+
 impl Keyword {
     // Writes `value` as the field of this keyword.
     fn write(
@@ -166,14 +170,12 @@ impl Keyword {
         value: &Bound<'_, PyAny>,
     ) -> PyResult<()> {
         let name = self.name.bind(class.py());
-        let (tag, written) = match self.value_type {
-            ValueType::Str(tag) => (tag, text(writer, tag, value)),
-            ValueType::Unsupported => {
-                return Err(PyTypeError::new_err(format!(
-                    "{}() cannot take '{name}' yet",
-                    class.qualname()?
-                )));
-            }
+        let Declaration::Field { tag, value_type } = self.declaration else {
+            return Err(unsupported(class, name)?);
+        };
+        let written = match value_type {
+            ValueType::Str => text(writer, tag, value),
+            ValueType::Unsupported => return Err(unsupported(class, name)?),
         };
         written.map_err(|refused| match name.to_str() {
             Ok(name) => refused.by_keyword(name, tag.0),
