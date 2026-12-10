@@ -58,6 +58,7 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
 fn values_module(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
     let name = "refix._core.values";
     let module = PyModule::new(py, name)?;
+    module.add_class::<values::Time>()?;
     module.add_class::<values::UtcTimestamp>()?;
     // Python imports a module by its full name only when `sys.modules` has it.
     py.import("sys")?

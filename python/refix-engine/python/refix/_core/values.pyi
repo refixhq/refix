@@ -1,5 +1,15 @@
-from datetime import datetime
+from datetime import datetime, time
 from typing import final
+
+@final
+class Time:
+    def __init__(self, value: time, precision: int, /) -> None: ...
+    @staticmethod
+    def from_ns(ns: int, precision: int, /) -> Time: ...
+    @property
+    def ns(self) -> int: ...
+    @property
+    def precision(self) -> int: ...
 
 @final
 class UtcTimestamp:

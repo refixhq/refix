@@ -425,7 +425,7 @@ class TestBuild:
             (fields.Bool(43, required=True), "a bool"),
             (fields.Bytes(96, required=True), "bytes"),
             (fields.Date(75, required=True), "a date"),
-            (fields.Time(273, required=True), "a time"),
+            (fields.Time(273, required=True), "a time or a values.Time"),
             (
                 fields.UtcTimestamp(60, required=True),
                 "a datetime or a values.UtcTimestamp",
@@ -572,6 +572,21 @@ class TestBuild:
         assert str(message.raw) == "52=20261209-09:30:36.120450789"
         assert message.sending_time_ns == 1_796_808_636_120_450_789
 
+    def test_a_time_is_written_with_its_precision(self):
+        at = values.Time(time(9, 30, 36, 120450), 6)
+
+        message = NewOrderSingle(md_entry_time=at)
+
+        assert str(message.raw) == "273=09:30:36.120450"
+
+    def test_a_time_is_written_from_nanoseconds(self):
+        at = values.Time.from_ns(34_236_120_450_789, 9)
+
+        message = NewOrderSingle(md_entry_time=at)
+
+        assert str(message.raw) == "273=09:30:36.120450789"
+        assert message.md_entry_time_ns == 34_236_120_450_789
+
     def test_a_time_without_a_time_zone_raises(self):
         naive = datetime(2026, 12, 9, 9, 30)  # noqa: DTZ001
 
@@ -618,7 +633,11 @@ class TestBuild:
                 datetime(2026, 12, 9, tzinfo=UTC),
                 "trade_date takes a date, not datetime",
             ),
-            ("md_entry_time", "09:30", "md_entry_time takes a time, not str"),
+            (
+                "md_entry_time",
+                "09:30",
+                "md_entry_time takes a time or a values.Time, not str",
+            ),
             (
                 "sending_time",
                 date(2026, 12, 9),
