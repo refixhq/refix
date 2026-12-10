@@ -2,12 +2,14 @@ import inspect
 
 import pytest
 from refix import _core
+from refix._core.values import UtcTimestamp
 
 
 def public_items() -> list[tuple[str, object]]:
     """Every public function, class and class member of the extension module."""
     items: list[tuple[str, object]] = []
-    for name, item in vars(_core).items():
+    named = [*vars(_core).items(), ("values.UtcTimestamp", UtcTimestamp)]
+    for name, item in named:
         if name.startswith("_") or not callable(item):
             continue
         items.append((name, item))

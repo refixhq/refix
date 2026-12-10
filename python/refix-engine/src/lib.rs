@@ -5,6 +5,7 @@ mod log;
 mod raw;
 mod stream;
 mod tokenizer;
+mod values;
 mod writer;
 
 use pyo3::prelude::*;
@@ -46,7 +47,21 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<stream::Garble>()?;
     m.add_class::<stream::MessageStream>()?;
     m.add_class::<tokenizer::Tokenizer>()?;
+    m.add_submodule(&values_module(m.py())?)?;
     m.add_class::<writer::FieldWriter>()?;
     m.add("MALFORMED_TAG", refix_message::Tag::MALFORMED.0)?;
     Ok(())
+}
+
+/// The module `refix._core.values`, which keeps the values apart from the declarations of
+/// `refix.fields` that share their names.
+fn values_module(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
+    let name = "refix._core.values";
+    let module = PyModule::new(py, name)?;
+    module.add_class::<values::UtcTimestamp>()?;
+    // Python imports a module by its full name only when `sys.modules` has it.
+    py.import("sys")?
+        .getattr("modules")?
+        .set_item(name, &module)?;
+    Ok(module)
 }
