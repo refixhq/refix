@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.0](https://github.com/refixhq/refix/compare/python-v0.14.0...python-v0.15.0) - 2026-12-10
+
+### Added
+
+- *(python)* carry a precision with a timestamp ([#250](https://github.com/refixhq/refix/pull/250))
+- *(python)* refuse a missing required keyword ([#249](https://github.com/refixhq/refix/pull/249))
+- *(python)* write a data field with its length ([#248](https://github.com/refixhq/refix/pull/248))
+- *(python)* pass components and groups as keywords ([#247](https://github.com/refixhq/refix/pull/247))
+- *(python)* take enum members as keywords ([#246](https://github.com/refixhq/refix/pull/246))
+- *(python)* build objects from keywords ([#245](https://github.com/refixhq/refix/pull/245))
+- [**breaking**] refuse a session field in the body of a frame ([#244](https://github.com/refixhq/refix/pull/244))
+- [**breaking**] copy the fields of a scope ([#243](https://github.com/refixhq/refix/pull/243))
+- [**breaking**] generate required and unsigned reads for Python ([#237](https://github.com/refixhq/refix/pull/237))
+
 ## [0.14.0](https://github.com/refixhq/refix/compare/python-v0.13.1...python-v0.14.0) - 2026-12-08
 
 ### Added
