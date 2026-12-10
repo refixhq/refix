@@ -3,9 +3,9 @@
 FIX message processing for Python, powered by Rust. These are the Python bindings
 of [ReFIX](https://refix.dev). Requires Python 3.12 or later.
 
-> ReFIX is in early development. It reads FIX messages, writes them by tag and
-> types them through generated code. Building typed messages and the session
-> layer are not implemented yet, and APIs change between 0.x releases.
+> ReFIX is in early development. It reads FIX messages, writes them by tag, and
+> reads and builds typed ones through generated code. The session layer is not
+> implemented yet, and APIs change between 0.x releases.
 
 ```python
 import refix
@@ -21,7 +21,8 @@ messages with a wrong BodyLength or CheckSum or cut short, reported in `record.d
 
 Typed messages come from generated code: `refix-fix44` for FIX 4.4, or
 `refix-cli` for your own dictionary. `refix.decode_log` reads a log as typed
-messages through the generated module's `CODEC`.
+messages through the generated module's `CODEC`, and a generated class builds
+its message from keywords.
 
 Reading a message is 7 to 8 times faster than the QuickFIX Python bindings and 50 to 90 times faster than simplefix.
 Writing one is 7 to 9 times faster than simplefix. See the [benchmarks](https://refix.dev/benchmarks/).

@@ -1,6 +1,6 @@
 ---
 title: Typed messages
-description: Read FIX messages through named fields, enums and repeating groups.
+description: Read and build FIX messages through named fields, enums and repeating groups.
 head:
   - tag: title
     content: Typed FIX messages in Rust and Python | ReFIX
@@ -12,14 +12,15 @@ head:
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
-A typed message reads a FIX message through named fields, with no tag numbers. Its code is generated from a FIX
-dictionary.
+A typed message reads and builds a FIX message through named fields, with no tag numbers. Its code is generated
+from a FIX dictionary.
 
 - Each message type in the dictionary has its own type, with an accessor for every field the dictionary gives it.
 - Values are converted to the field's type, and a field with a fixed set of values is an enum.
 - Fields that the dictionary keeps in a component, such as Instrument, are read through that component.
 - A repeating group is read as a sequence of instances.
 - Messages and values that the dictionary does not list are kept, not rejected.
+- In Python, a message is [built](#build-a-message) from the same names.
 
 ## Choose a dictionary
 
@@ -329,5 +330,101 @@ order above.
 
 		Printing a typed message with `{:?}` shows its name and wire form, such as
 		`NewOrderSingle(8=FIX.4.4|9=145|35=D|...)`. With `{}` it shows the wire form alone.
+	</TabItem>
+</Tabs>
+
+## Build a message
+
+<Tabs syncKey="language">
+	<TabItem label="Python">
+		```python
+		from datetime import UTC, datetime
+		from decimal import Decimal
+
+		from refix_fix44 import Instrument, NewOrderSingle, OrderQtyData, OrdType, Side
+
+		order = NewOrderSingle(
+		    cl_ord_id="ORDER-1",
+		    instrument=Instrument(symbol="ACME"),
+		    side=Side.BUY,
+		    transact_time=datetime.now(UTC),
+		    order_qty_data=OrderQtyData(order_qty=100),
+		    ord_type=OrdType.LIMIT,
+		    price=Decimal("101.25"),
+		)
+		```
+
+		Every field, component and group is a keyword named like its accessor. The fields are written in the
+		dictionary's order, whatever the order of the keywords.
+
+		A type checker reports a keyword the dictionary requires and the call leaves out. A required field or group
+		that is left out raises `TypeError`. An optional keyword that is left out or `None` writes nothing.
+
+		| Keyword for                | Takes                                                      |
+		| -------------------------- | ---------------------------------------------------------- |
+		| Text                       | `str`                                                      |
+		| An integer                 | `int`                                                      |
+		| A decimal, such as a price | `Decimal` or `int`                                         |
+		| A boolean                  | `bool`                                                     |
+		| A date                     | `date`                                                     |
+		| A time                     | `time`, or a `Time` from `refix.values`                    |
+		| A timestamp                | `datetime`, or a `UtcTimestamp` from `refix.values`        |
+		| A month and year           | `MonthYear`                                                |
+		| A field with an enum       | A member of the enum, or an `Unrecognized`                 |
+		| Several values of an enum  | A list or tuple of them                                    |
+		| Data                       | `bytes`. Its length is written with it and has no keyword. |
+		| A component                | An object of its class, such as `Instrument`               |
+		| A group                    | A list or tuple of instances                               |
+
+		A value of another type raises `TypeError`, which names the keyword. A value that cannot be written, such as
+		empty text, raises `WriteError` from `refix.errors`, which names the tag.
+
+		A `datetime` or `time` is written with milliseconds. For another precision, give the value from `refix.values`
+		with the number of digits:
+
+		```python
+		from refix import values
+
+		values.UtcTimestamp(datetime.now(UTC), 6)                # 20261103-09:30:36.250000
+		values.UtcTimestamp.from_ns(1793698236250000123, 9)      # 20261103-09:30:36.250000123
+		```
+
+		A group takes its instances, each built like a message. An instance needs the group's first field.
+
+		```python
+		from refix_fix44 import Parties, PartyRole
+
+		party_ids=[
+		    Parties(party_id="DESK-4", party_role=PartyRole.ORDER_ORIGINATION_TRADER),
+		    Parties(party_id="ACC-7731", party_role=PartyRole.CLIENT_ID),
+		]
+		```
+
+		A built message is read like a received one, so `order.price` is `Decimal('101.25')`. It holds the body alone:
+
+		```text
+		11=ORDER-1|55=ACME|54=1|60=20261103-09:30:36.250|38=100|40=2|44=101.25
+		```
+
+		To send it, write a header by tag and frame the two, as in
+		[Write a message](/guides/raw-messages/#write-a-message):
+
+		```python
+		import refix
+
+		header = refix.FieldWriter()
+		header.write_str(49, "BUYSIDE")
+		header.write_str(56, "VENUE")
+		header.write_uint(34, 3)
+		header.write_utc_timestamp(52, datetime.now(UTC))
+
+		message = refix.frame("FIX.4.4", "D", header.finish(), order.raw)
+		```
+
+		`message.bytes` holds the bytes to send.
+	</TabItem>
+	<TabItem label="Rust">
+		Typed messages are not built in Rust yet. Write the fields by tag with the
+		[field writer](/guides/raw-messages/#write-a-message).
 	</TabItem>
 </Tabs>

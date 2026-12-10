@@ -35,6 +35,26 @@ datetime.datetime(2026, 10, 8, 9, 30, tzinfo=datetime.timezone.utc)
 `from_raw` reads each message as the class its MsgType names, and returns any
 other unchanged.
 
+A message is built from keywords named like its accessors.
+
+```pycon
+>>> from datetime import UTC, datetime
+>>> from refix_fix44 import Instrument, NewOrderSingle, OrderQtyData, OrdType, Side
+>>> NewOrderSingle(
+...     cl_ord_id="ORDER-2",
+...     instrument=Instrument(symbol="ACME"),
+...     side=Side.SELL,
+...     transact_time=datetime(2026, 10, 8, 9, 30, 1, tzinfo=UTC),
+...     order_qty_data=OrderQtyData(order_qty=100),
+...     ord_type=OrdType.MARKET,
+... )
+NewOrderSingle(11=ORDER-2|55=ACME|54=2|60=20261008-09:30:01.000|38=100|40=1)
+
+```
+
+A type checker reports a required keyword that is left out and a value of the
+wrong type.
+
 ## License
 
 Licensed under either of
