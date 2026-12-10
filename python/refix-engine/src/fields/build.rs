@@ -25,6 +25,8 @@ struct DeclaredKeywords {
     /// A subclass finds its parent's keywords first and needs its own.
     class: usize,
     keywords: Vec<Keyword>,
+    /// How many of the keywords are required.
+    required: usize,
     /// The place of each keyword in `keywords`.
     places: Py<PyDict>,
 }
@@ -39,6 +41,7 @@ struct Keyword {
 enum Declaration {
     Field {
         tag: Tag,
+        required: bool,
         value_type: ValueType,
     },
     /// A component of this class.
@@ -89,11 +92,46 @@ impl DeclaredKeywords {
         for (place, keyword) in keywords.iter().enumerate() {
             places.set_item(keyword.name.bind(py), place)?;
         }
+        let required = keywords
+            .iter()
+            .filter(|keyword| keyword.is_required())
+            .count();
         Ok(Self {
             class: class.as_ptr() as usize,
             keywords,
+            required,
             places: places.unbind(),
         })
+    }
+
+    /// The error for a call that gave only `given` and left required keywords out, worded as
+    /// Python words it.
+    fn missing(
+        &self,
+        class: &Bound<'_, PyType>,
+        given: &[(usize, Bound<'_, PyAny>)],
+    ) -> PyResult<PyErr> {
+        let py = class.py();
+        let mut names = Vec::new();
+        for (place, keyword) in self.keywords.iter().enumerate() {
+            if keyword.is_required() && !given.iter().any(|(given, _)| *given == place) {
+                names.push(format!("'{}'", keyword.name.bind(py).to_str()?));
+            }
+        }
+        let arguments = if names.len() == 1 {
+            "argument"
+        } else {
+            "arguments"
+        };
+        let listed = match names.as_slice() {
+            [rest @ .., last] if rest.len() > 1 => format!("{}, and {last}", rest.join(", ")),
+            names => names.join(" and "),
+        };
+        Ok(PyTypeError::new_err(format!(
+            "{}() missing {} required keyword-only {arguments}: {listed}",
+            class.qualname()?,
+            names.len()
+        )))
     }
 
     /// Returns the place of the keyword `name` among the declared ones.
@@ -120,8 +158,11 @@ fn declaration_of(
         let Some(value_type) = field.value_type() else {
             return Ok(None);
         };
-        let tag = Tag(field.tag());
-        return Ok(Some(Declaration::Field { tag, value_type }));
+        return Ok(Some(Declaration::Field {
+            tag: Tag(field.tag()),
+            required: field.is_required(),
+            value_type,
+        }));
     }
     let Ok(view) = declared.cast::<View>() else {
         return Ok(None);
@@ -140,24 +181,29 @@ pub(super) fn build(
     keywords: Option<&Bound<'_, PyDict>>,
 ) -> PyResult<Py<RawMessage>> {
     let py = class.py();
-    let mut writer = FieldWriter::new();
-    if let Some(keywords) = keywords {
-        let declared = DeclaredKeywords::of(class)?;
-        let declared = declared.get();
-        let mut given = Vec::with_capacity(keywords.len());
-        for (name, value) in keywords.iter() {
-            let place = declared.place(class, &name)?;
-            // A keyword that is `None` leaves its field out.
-            if !value.is_none() {
-                given.push((place, value));
-            }
+    let declared = DeclaredKeywords::of(class)?;
+    let declared = declared.get();
+    let mut given = Vec::with_capacity(keywords.map_or(0, PyDictMethods::len));
+    let mut required = 0;
+    for (name, value) in keywords.into_iter().flatten() {
+        let place = declared.place(class, &name)?;
+        if declared.keywords[place].is_required() {
+            required += 1;
+        } else if value.is_none() {
+            // A keyword that is `None` leaves its field out, which a required one cannot do.
+            continue;
         }
+        given.push((place, value));
+    }
+    if required < declared.required {
+        return Err(declared.missing(class, &given)?);
+    }
 
-        // The fields are written in the order of the class, not of the call.
-        given.sort_unstable_by_key(|(place, _)| *place);
-        for (place, value) in &given {
-            declared.keywords[*place].write(&mut writer, value)?;
-        }
+    // The fields are written in the order of the class, not of the call.
+    given.sort_unstable_by_key(|(place, _)| *place);
+    let mut writer = FieldWriter::new();
+    for (place, value) in &given {
+        declared.keywords[*place].write(&mut writer, value)?;
     }
     Py::new(py, RawMessage::new(writer.finish()))
 }
@@ -171,6 +217,11 @@ pub(super) fn raw_and_keywords(class: &Bound<'_, PyType>) -> PyResult<PyErr> {
 }
 
 impl Keyword {
+    /// Whether the class declares this keyword as required.
+    fn is_required(&self) -> bool {
+        matches!(self.declaration, Declaration::Field { required: true, .. })
+    }
+
     /// The field this keyword writes, when it writes one.
     fn tag(&self) -> Option<Tag> {
         match &self.declaration {
@@ -194,7 +245,9 @@ impl Keyword {
     fn write(&self, writer: &mut FieldWriter, value: &Bound<'_, PyAny>) -> PyResult<()> {
         let name = self.name.bind(value.py());
         let (tag, written) = match &self.declaration {
-            Declaration::Field { tag, value_type } => {
+            Declaration::Field {
+                tag, value_type, ..
+            } => {
                 let tag = *tag;
                 let written = match value_type {
                     ValueType::Str => text(writer, tag, value),
