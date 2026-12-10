@@ -170,6 +170,17 @@ pub(crate) struct Scope {
 }
 
 impl Scope {
+    // The scope of every field of `message`.
+    pub(crate) fn whole(message: Py<RawMessage>) -> Self {
+        let scope = message.get().scope();
+        let (start, end) = (scope.start(), scope.end());
+        Self {
+            message,
+            start,
+            end,
+        }
+    }
+
     pub(crate) fn message(&self, py: Python<'_>) -> Py<RawMessage> {
         self.message.clone_ref(py)
     }

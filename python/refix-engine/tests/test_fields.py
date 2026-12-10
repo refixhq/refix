@@ -8,7 +8,7 @@ import pytest
 import refix
 from refix import fields
 from refix.enums import Unrecognized
-from refix.errors import InvalidValueError, MissingFieldError
+from refix.errors import InvalidValueError, MissingFieldError, WriteError
 from test_raw_message import tokenize_bytes
 from test_tokenizer import tokenize_body
 
@@ -160,6 +160,155 @@ class TestMessage:
 
         with pytest.raises(TypeError):
             message.from_raw(raw=order())
+
+
+class TestBuild:
+    def test_a_message_with_no_keywords_has_no_fields(self):
+        message = NewOrderSingle()
+
+        assert message.raw.bytes == b""
+        assert message.symbol is None
+
+    def test_a_component_with_no_keywords_has_no_fields(self):
+        instrument = Instrument()
+
+        assert isinstance(instrument.raw, refix.RawMessage)
+        assert instrument.symbol is None
+
+    def test_a_group_instance_with_no_keywords_has_no_fields(self):
+        party = Parties()
+
+        assert isinstance(party.raw, refix.Scope)
+        assert party.party_id is None
+
+    def test_none_leaves_the_field_out(self):
+        message = NewOrderSingle(symbol=None, party_ids=None)
+
+        assert message.raw.bytes == b""
+
+    @pytest.mark.parametrize("keyword", ["cl_ord_id", "sending_time_ns", "header"])
+    def test_a_keyword_the_class_does_not_take_raises(self, keyword: str):
+        expected = (
+            f"NewOrderSingle\\(\\) got an unexpected keyword argument '{keyword}'"
+        )
+
+        with pytest.raises(TypeError, match=expected):
+            NewOrderSingle(**{keyword: None})
+
+    def test_a_keyword_of_a_base_class_is_taken(self):
+        assert str(CustomOrder(desk="D1", symbol="ACME").raw) == "55=ACME|9001=D1"
+
+    def test_the_fields_are_written_in_the_order_of_the_class(self):
+        message = NewOrderSingle(text="hello", symbol="ACME")
+
+        assert message.raw.bytes == b"55=ACME\x0158=hello\x01"
+
+    def test_a_built_object_reads_what_it_was_given(self):
+        assert NewOrderSingle(symbol="ACME").symbol == "ACME"
+        assert Instrument(symbol="ACME").symbol == "ACME"
+        assert Parties(party_id="AL").party_id == "AL"
+
+    def test_numbers_and_booleans_are_written(self):
+        message = NewOrderSingle(
+            order_qty=100, poss_dup_flag=True, price=Decimal("101.50")
+        )
+
+        assert str(message.raw) == "38=100|43=Y|44=101.50"
+        assert str(ExecutionReport(msg_seq_num=7).raw) == "34=7"
+
+    def test_dates_and_times_are_written(self):
+        message = NewOrderSingle(
+            sending_time=datetime(2026, 12, 9, 9, 30, 36, 120450, tzinfo=UTC),
+            trade_date=date(2026, 12, 9),
+            maturity_month_year=refix.MonthYear(2026, 12),
+            md_entry_time=time(9, 30, 36, 120450),
+        )
+
+        expected = "52=20261209-09:30:36.120|75=20261209|200=202612|273=09:30:36.120"
+        assert str(message.raw) == expected
+
+    def test_a_time_without_a_time_zone_raises(self):
+        naive = datetime(2026, 12, 9, 9, 30)  # noqa: DTZ001
+
+        with pytest.raises(WriteError) as excinfo:
+            NewOrderSingle(sending_time=naive)
+
+        assert str(excinfo.value) == f"{naive!r} cannot be written to sending_time (52)"
+        assert excinfo.value.tag == 52
+
+    @pytest.mark.parametrize(
+        ("keyword", "value", "expected"),
+        [
+            ("symbol", 1, "symbol takes a str, not int"),
+            ("order_qty", "1", "order_qty takes an int, not str"),
+            ("order_qty", True, "order_qty takes an int, not bool"),
+            ("price", 1.5, "price takes a Decimal or an int, not float"),
+            ("poss_dup_flag", 1, "poss_dup_flag takes a bool, not int"),
+            (
+                "trade_date",
+                datetime(2026, 12, 9, tzinfo=UTC),
+                "trade_date takes a date, not datetime",
+            ),
+            ("md_entry_time", "09:30", "md_entry_time takes a time, not str"),
+            (
+                "sending_time",
+                date(2026, 12, 9),
+                "sending_time takes a datetime, not date",
+            ),
+            (
+                "maturity_month_year",
+                "202612",
+                "maturity_month_year takes a MonthYear, not str",
+            ),
+        ],
+    )
+    def test_a_value_of_another_type_raises(
+        self, keyword: str, value: object, expected: str
+    ):
+        with pytest.raises(TypeError, match=expected):
+            NewOrderSingle(**{keyword: value})
+
+    @pytest.mark.parametrize(
+        ("keyword", "value", "expected"),
+        [
+            (
+                "order_qty",
+                2**63,
+                "9223372036854775808 cannot be written to order_qty (38)",
+            ),
+            ("msg_seq_num", -1, "-1 cannot be written to msg_seq_num (34)"),
+            ("price", Decimal("NaN"), "NaN cannot be written to price (44)"),
+        ],
+    )
+    def test_a_number_that_cannot_be_written_raises(
+        self, keyword: str, value: object, expected: str
+    ):
+        message = ExecutionReport if keyword == "msg_seq_num" else NewOrderSingle
+
+        with pytest.raises(WriteError) as excinfo:
+            message(**{keyword: value})
+
+        assert str(excinfo.value) == expected
+
+    @pytest.mark.parametrize(
+        ("symbol", "expected"),
+        [
+            ("", "empty value for symbol (55)"),
+            ("a\x01b", "separator in the value for symbol (55)"),
+        ],
+    )
+    def test_text_that_cannot_be_written_raises(self, symbol: str, expected: str):
+        with pytest.raises(WriteError) as excinfo:
+            NewOrderSingle(symbol=symbol)
+
+        assert str(excinfo.value) == expected
+        assert excinfo.value.tag == 55
+
+    def test_a_raw_message_with_keywords_raises(self):
+        expected = "NewOrderSingle\\(\\) takes a raw object or keywords, not both"
+
+        with pytest.raises(TypeError, match=expected):
+            NewOrderSingle(order(), symbol=None)
 
 
 class TestComponent:

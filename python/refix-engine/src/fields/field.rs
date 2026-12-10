@@ -24,7 +24,13 @@ impl Str {
         required: bool,
     ) -> PyResult<PyClassInitializer<Self>> {
         let coded = r#enum.map(Coded::text).transpose()?;
-        Ok(PyClassInitializer::from(Field::new(tag, required)).add_subclass(Self { coded }))
+        // A member of an enum is not written yet.
+        let value_type = match coded {
+            Some(_) => ValueType::Unsupported,
+            None => ValueType::Str,
+        };
+        let field = Field::new(tag, required, value_type);
+        Ok(PyClassInitializer::from(field).add_subclass(Self { coded }))
     }
 
     fn __get__<'py>(
@@ -62,7 +68,13 @@ impl Int {
         required: bool,
     ) -> PyResult<PyClassInitializer<Self>> {
         let coded = r#enum.map(Coded::integer).transpose()?;
-        Ok(PyClassInitializer::from(Field::new(tag, required)).add_subclass(Self { coded }))
+        // A member of an enum is not written yet.
+        let value_type = match coded {
+            Some(_) => ValueType::Unsupported,
+            None => ValueType::Int,
+        };
+        let field = Field::new(tag, required, value_type);
+        Ok(PyClassInitializer::from(field).add_subclass(Self { coded }))
     }
 
     fn __get__<'py>(
@@ -93,7 +105,7 @@ impl Uint {
     #[new]
     #[pyo3(signature = (tag, /, *, required = false))]
     fn new(tag: u32, required: bool) -> PyClassInitializer<Self> {
-        PyClassInitializer::from(Field::new(tag, required)).add_subclass(Self)
+        PyClassInitializer::from(Field::new(tag, required, ValueType::Uint)).add_subclass(Self)
     }
 
     fn __get__<'py>(
@@ -116,7 +128,7 @@ impl Decimal {
     #[new]
     #[pyo3(signature = (tag, /, *, required = false))]
     fn new(tag: u32, required: bool) -> PyClassInitializer<Self> {
-        PyClassInitializer::from(Field::new(tag, required)).add_subclass(Self)
+        PyClassInitializer::from(Field::new(tag, required, ValueType::Decimal)).add_subclass(Self)
     }
 
     fn __get__<'py>(
@@ -139,7 +151,7 @@ impl Bool {
     #[new]
     #[pyo3(signature = (tag, /, *, required = false))]
     fn new(tag: u32, required: bool) -> PyClassInitializer<Self> {
-        PyClassInitializer::from(Field::new(tag, required)).add_subclass(Self)
+        PyClassInitializer::from(Field::new(tag, required, ValueType::Bool)).add_subclass(Self)
     }
 
     fn __get__<'py>(
@@ -162,7 +174,8 @@ impl Bytes {
     #[new]
     #[pyo3(signature = (tag, /, *, required = false))]
     fn new(tag: u32, required: bool) -> PyClassInitializer<Self> {
-        PyClassInitializer::from(Field::new(tag, required)).add_subclass(Self)
+        PyClassInitializer::from(Field::new(tag, required, ValueType::Unsupported))
+            .add_subclass(Self)
     }
 
     fn __get__<'py>(
@@ -185,7 +198,7 @@ impl Date {
     #[new]
     #[pyo3(signature = (tag, /, *, required = false))]
     fn new(tag: u32, required: bool) -> PyClassInitializer<Self> {
-        PyClassInitializer::from(Field::new(tag, required)).add_subclass(Self)
+        PyClassInitializer::from(Field::new(tag, required, ValueType::Date)).add_subclass(Self)
     }
 
     fn __get__<'py>(
@@ -210,7 +223,7 @@ impl Time {
     #[new]
     #[pyo3(signature = (tag, /, *, required = false))]
     fn new(tag: u32, required: bool) -> PyClassInitializer<Self> {
-        PyClassInitializer::from(Field::new(tag, required)).add_subclass(Self)
+        PyClassInitializer::from(Field::new(tag, required, ValueType::Time)).add_subclass(Self)
     }
 
     fn __get__<'py>(
@@ -233,7 +246,7 @@ impl TimeNs {
     #[new]
     #[pyo3(signature = (tag, /, *, required = false))]
     fn new(tag: u32, required: bool) -> PyClassInitializer<Self> {
-        PyClassInitializer::from(Field::new(tag, required)).add_subclass(Self)
+        PyClassInitializer::from(Field::read_only(tag, required)).add_subclass(Self)
     }
 
     fn __get__<'py>(
@@ -258,7 +271,8 @@ impl UtcTimestamp {
     #[new]
     #[pyo3(signature = (tag, /, *, required = false))]
     fn new(tag: u32, required: bool) -> PyClassInitializer<Self> {
-        PyClassInitializer::from(Field::new(tag, required)).add_subclass(Self)
+        PyClassInitializer::from(Field::new(tag, required, ValueType::UtcTimestamp))
+            .add_subclass(Self)
     }
 
     fn __get__<'py>(
@@ -281,7 +295,7 @@ impl UtcTimestampNs {
     #[new]
     #[pyo3(signature = (tag, /, *, required = false))]
     fn new(tag: u32, required: bool) -> PyClassInitializer<Self> {
-        PyClassInitializer::from(Field::new(tag, required)).add_subclass(Self)
+        PyClassInitializer::from(Field::read_only(tag, required)).add_subclass(Self)
     }
 
     fn __get__<'py>(
@@ -304,7 +318,7 @@ impl MonthYear {
     #[new]
     #[pyo3(signature = (tag, /, *, required = false))]
     fn new(tag: u32, required: bool) -> PyClassInitializer<Self> {
-        PyClassInitializer::from(Field::new(tag, required)).add_subclass(Self)
+        PyClassInitializer::from(Field::new(tag, required, ValueType::MonthYear)).add_subclass(Self)
     }
 
     fn __get__<'py>(
@@ -334,7 +348,10 @@ impl MultipleValues {
         required: bool,
     ) -> PyResult<PyClassInitializer<Self>> {
         let coded = r#enum.map(Coded::text).transpose()?;
-        Ok(PyClassInitializer::from(Field::new(tag, required)).add_subclass(Self { coded }))
+        Ok(
+            PyClassInitializer::from(Field::new(tag, required, ValueType::Unsupported))
+                .add_subclass(Self { coded }),
+        )
     }
 
     fn __get__<'py>(
@@ -362,21 +379,54 @@ impl MultipleValues {
     }
 }
 
+// The type of value that the keyword of a declaration takes.
+#[derive(Clone, Copy)]
+pub(super) enum ValueType {
+    Str,
+    Int,
+    Uint,
+    Decimal,
+    Bool,
+    Date,
+    Time,
+    UtcTimestamp,
+    MonthYear,
+    // A type of value that is not written yet.
+    Unsupported,
+}
+
 // The base class for every field type.
 #[pyclass(subclass, frozen, name = "_Field", module = "refix._core")]
 pub(crate) struct Field {
     tag: u32,
     required: bool,
+    // The type of value its keyword takes, or `None` when it has no keyword.
+    value_type: Option<ValueType>,
     attribute: Attribute,
 }
 
 impl Field {
-    pub(super) fn new(tag: u32, required: bool) -> Self {
+    pub(super) fn new(tag: u32, required: bool, value_type: ValueType) -> Self {
         Self {
             tag,
             required,
+            value_type: Some(value_type),
             attribute: Attribute::new(),
         }
+    }
+
+    // A declaration that only reads its field, and so has no keyword.
+    pub(super) fn read_only(tag: u32, required: bool) -> Self {
+        Self {
+            tag,
+            required,
+            value_type: None,
+            attribute: Attribute::new(),
+        }
+    }
+
+    pub(super) fn value_type(&self) -> Option<ValueType> {
+        self.value_type
     }
 
     // Reads the field with `read` and caches the value on the instance.
