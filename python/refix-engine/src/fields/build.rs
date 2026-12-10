@@ -1,13 +1,14 @@
-use super::field::{Field, TimeNs, UtcTimestampNs};
+use super::field::{Field, Str, TimeNs, UtcTimestampNs};
 use super::view::View;
 use crate::raw::RawMessage;
+use crate::writer::Refused;
 use pyo3::exceptions::PyTypeError;
 use pyo3::types::{
     PyAnyMethods, PyDict, PyDictMethods, PyString, PyStringMethods, PyTupleMethods, PyType,
     PyTypeMethods,
 };
 use pyo3::{Bound, Py, PyAny, PyErr, PyResult, intern, pyclass};
-use refix_message::FieldWriter;
+use refix_message::{FieldWriter, Tag};
 
 // The keywords a class takes, in the order their fields are written.
 //
@@ -25,6 +26,14 @@ struct DeclaredKeywords {
 // One keyword and what it writes.
 struct Keyword {
     name: Py<PyString>,
+    value_type: ValueType,
+}
+
+// The type of value a keyword takes, with the field it writes.
+enum ValueType {
+    Str(Tag),
+    // A type of value that is not written yet.
+    Unsupported,
 }
 
 impl DeclaredKeywords {
@@ -56,10 +65,9 @@ impl DeclaredKeywords {
                 let Ok(name) = name.cast_into::<PyString>() else {
                     continue;
                 };
-                if is_keyword(&name, &value)? {
-                    keywords.push(Keyword {
-                        name: name.unbind(),
-                    });
+                if let Some(value_type) = value_type_of(&name, &value)? {
+                    let name = name.unbind();
+                    keywords.push(Keyword { name, value_type });
                 }
             }
         }
@@ -87,16 +95,30 @@ impl DeclaredKeywords {
     }
 }
 
-// Whether the declaration `value`, assigned to `name`, is a keyword of its class.
-fn is_keyword(name: &Bound<'_, PyString>, value: &Bound<'_, PyAny>) -> PyResult<bool> {
+// Returns the type of value that the declaration `value`, assigned to `name`, takes, or `None`
+// when it is not a keyword of its class.
+fn value_type_of(
+    name: &Bound<'_, PyString>,
+    value: &Bound<'_, PyAny>,
+) -> PyResult<Option<ValueType>> {
     if value.cast::<View>().is_ok() {
         // The header and the trailer of a message are not built with it.
         let name = name.to_str()?;
-        return Ok(name != "header" && name != "trailer");
+        return Ok((name != "header" && name != "trailer").then_some(ValueType::Unsupported));
     }
+    let Ok(field) = value.cast::<Field>() else {
+        return Ok(None);
+    };
     // A time has one keyword, and its nanosecond declaration reads the same field.
-    let nanoseconds = value.cast::<TimeNs>().is_ok() || value.cast::<UtcTimestampNs>().is_ok();
-    Ok(value.cast::<Field>().is_ok() && !nanoseconds)
+    if value.cast::<TimeNs>().is_ok() || value.cast::<UtcTimestampNs>().is_ok() {
+        return Ok(None);
+    }
+    let tag = Tag(field.get().tag());
+    let value_type = match value.cast::<Str>() {
+        Ok(text) if !text.get().is_coded() => ValueType::Str(tag),
+        _ => ValueType::Unsupported,
+    };
+    Ok(Some(value_type))
 }
 
 // Writes the fields that `keywords` give an object of `class`.
@@ -136,16 +158,33 @@ pub(super) fn raw_and_keywords(class: &Bound<'_, PyType>) -> PyResult<PyErr> {
 }
 
 impl Keyword {
+    // Writes `value` as the field of this keyword.
     fn write(
         &self,
         class: &Bound<'_, PyType>,
-        _writer: &mut FieldWriter,
-        _value: &Bound<'_, PyAny>,
+        writer: &mut FieldWriter,
+        value: &Bound<'_, PyAny>,
     ) -> PyResult<()> {
         let name = self.name.bind(class.py());
-        Err(PyTypeError::new_err(format!(
-            "{}() cannot take '{name}' yet",
-            class.qualname()?
-        )))
+        let (tag, written) = match self.value_type {
+            ValueType::Str(tag) => (tag, text(writer, tag, value)),
+            ValueType::Unsupported => {
+                return Err(PyTypeError::new_err(format!(
+                    "{}() cannot take '{name}' yet",
+                    class.qualname()?
+                )));
+            }
+        };
+        written.map_err(|refused| match name.to_str() {
+            Ok(name) => refused.by_keyword(name, tag.0),
+            Err(error) => error,
+        })
     }
+}
+
+fn text(writer: &mut FieldWriter, tag: Tag, value: &Bound<'_, PyAny>) -> Result<(), Refused> {
+    let Ok(text) = value.cast::<PyString>() else {
+        return Err(Refused::wrong_type("a str", value));
+    };
+    Ok(writer.write_str(tag, text.to_str()?)?)
 }

@@ -14,6 +14,13 @@ pub(crate) struct Str {
     coded: Option<Coded>,
 }
 
+impl Str {
+    // Whether the field reads as a member of an enum.
+    pub(super) fn is_coded(&self) -> bool {
+        self.coded.is_some()
+    }
+}
+
 #[pymethods]
 impl Str {
     #[new]

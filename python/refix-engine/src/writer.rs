@@ -1,8 +1,9 @@
 mod error;
-mod value;
+pub(crate) mod value;
 
 use crate::raw::RawMessage;
-use error::{Refused, WriteError, to_py_err};
+pub(crate) use error::Refused;
+use error::{WriteError, to_py_err};
 use pyo3::types::{PyAnyMethods, PyBool, PyStringMethods};
 use pyo3::{Bound, PyAny, PyResult, pyclass, pyfunction, pymethods};
 use refix_message::{FieldWriter as CoreFieldWriter, Tag, Time, UtcTimestamp, frame as core_frame};

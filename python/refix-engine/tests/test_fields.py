@@ -8,7 +8,7 @@ import pytest
 import refix
 from refix import fields
 from refix.enums import Unrecognized
-from refix.errors import InvalidValueError, MissingFieldError
+from refix.errors import InvalidValueError, MissingFieldError, WriteError
 from test_raw_message import tokenize_bytes
 from test_tokenizer import tokenize_body
 
@@ -196,7 +196,35 @@ class TestBuild:
             NewOrderSingle(**{keyword: None})
 
     def test_a_keyword_of_a_base_class_is_taken(self):
-        assert CustomOrder(symbol=None, desk=None).raw.bytes == b""
+        assert str(CustomOrder(desk="D1", symbol="ACME").raw) == "55=ACME|9001=D1"
+
+    def test_the_fields_are_written_in_the_order_of_the_class(self):
+        message = NewOrderSingle(text="hello", symbol="ACME")
+
+        assert message.raw.bytes == b"55=ACME\x0158=hello\x01"
+
+    def test_a_built_object_reads_what_it_was_given(self):
+        assert NewOrderSingle(symbol="ACME").symbol == "ACME"
+        assert Instrument(symbol="ACME").symbol == "ACME"
+        assert Parties(party_id="AL").party_id == "AL"
+
+    def test_a_value_of_another_type_raises(self):
+        with pytest.raises(TypeError, match="symbol takes a str, not int"):
+            NewOrderSingle(symbol=1)
+
+    @pytest.mark.parametrize(
+        ("symbol", "expected"),
+        [
+            ("", "empty value for symbol (55)"),
+            ("a\x01b", "separator in the value for symbol (55)"),
+        ],
+    )
+    def test_text_that_cannot_be_written_raises(self, symbol: str, expected: str):
+        with pytest.raises(WriteError) as excinfo:
+            NewOrderSingle(symbol=symbol)
+
+        assert str(excinfo.value) == expected
+        assert excinfo.value.tag == 55
 
     def test_a_raw_message_with_keywords_raises(self):
         expected = "NewOrderSingle\\(\\) takes a raw object or keywords, not both"
