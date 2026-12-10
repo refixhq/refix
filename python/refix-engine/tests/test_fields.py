@@ -100,6 +100,10 @@ class Instrument(fields.Component):
     symbol = fields.Str(55)
 
 
+class SequenceReset(fields.Message):
+    new_seq_no = fields.Uint(36)
+
+
 class News(fields.Message):
     headline = fields.Str(148)
     raw_data_length = fields.Uint(95)
@@ -439,6 +443,50 @@ class TestBuild:
 
         assert str(excinfo.value) == f"value takes {expected}, not NoneType"
 
+    @pytest.mark.parametrize(
+        ("given", "missing"),
+        [
+            (
+                {},
+                "3 required keyword-only arguments: 'order_id', 'side', and 'party_ids'",
+            ),
+            (
+                {"side": Side.BUY, "msg_seq_num": 7},
+                "2 required keyword-only arguments: 'order_id' and 'party_ids'",
+            ),
+            (
+                {"order_id": "VENUE-1", "side": Side.BUY},
+                "1 required keyword-only argument: 'party_ids'",
+            ),
+        ],
+    )
+    def test_a_missing_required_keyword_raises(
+        self, given: dict[str, Any], missing: str
+    ):
+        with pytest.raises(TypeError) as excinfo:
+            ExecutionReport(**given)
+
+        assert str(excinfo.value) == f"ExecutionReport() missing {missing}"
+
+    def test_every_required_keyword_builds(self):
+        report = ExecutionReport(
+            party_ids=[Parties(party_id="AL")], side=Side.BUY, order_id="VENUE-1"
+        )
+
+        assert str(report.raw) == "37=VENUE-1|54=1|453=1|448=AL"
+
+    def test_a_required_group_takes_no_instances(self):
+        report = ExecutionReport(order_id="VENUE-1", side=Side.BUY, party_ids=())
+
+        assert str(report.raw) == "37=VENUE-1|54=1"
+
+    def test_the_required_length_of_data_is_not_missed(self):
+        class Signed(fields.Message):
+            signature_length = fields.Uint(93, required=True)
+            signature = fields.Bytes(89, length=93)
+
+        assert str(Signed(signature=b"abc").raw) == "93=3|89=abc"
+
     def test_bytes_are_written(self):
         message = NewOrderSingle(raw_data=b"\xff\xfe")
 
@@ -483,7 +531,7 @@ class TestBuild:
         )
 
         assert str(message.raw) == "38=100|43=Y|44=101.50"
-        assert str(ExecutionReport(msg_seq_num=7).raw) == "34=7"
+        assert str(SequenceReset(new_seq_no=7).raw) == "36=7"
 
     def test_dates_and_times_are_written(self):
         message = NewOrderSingle(
@@ -569,14 +617,14 @@ class TestBuild:
                 2**63,
                 "9223372036854775808 cannot be written to order_qty (38)",
             ),
-            ("msg_seq_num", -1, "-1 cannot be written to msg_seq_num (34)"),
+            ("new_seq_no", -1, "-1 cannot be written to new_seq_no (36)"),
             ("price", Decimal("NaN"), "NaN cannot be written to price (44)"),
         ],
     )
     def test_a_number_that_cannot_be_written_raises(
         self, keyword: str, value: object, expected: str
     ):
-        message = ExecutionReport if keyword == "msg_seq_num" else NewOrderSingle
+        message = SequenceReset if keyword == "new_seq_no" else NewOrderSingle
 
         with pytest.raises(WriteError) as excinfo:
             message(**{keyword: value})
