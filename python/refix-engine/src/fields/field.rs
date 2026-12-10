@@ -6,7 +6,7 @@ use pyo3::types::{PyAnyMethods, PyString, PyTuple, PyTupleMethods, PyType, PyTyp
 use pyo3::{
     Bound, IntoPyObjectExt, Py, PyAny, PyClassInitializer, PyResult, Python, pyclass, pymethods,
 };
-use refix_message::Scope as CoreScope;
+use refix_message::{Scope as CoreScope, Tag};
 use std::sync::Arc;
 
 /// A field read as text, or as a member of an enum.
@@ -165,15 +165,34 @@ impl Bool {
 }
 
 /// A field read as bytes.
+///
+/// `length` is the tag of the field that counts the bytes of a data field.
 #[pyclass(extends = Field, frozen, module = "refix.fields")]
-pub(crate) struct Bytes;
+pub(crate) struct Bytes {
+    length: Option<u32>,
+}
 
 #[pymethods]
 impl Bytes {
     #[new]
-    #[pyo3(signature = (tag, /, *, required = false))]
-    fn new(tag: u32, required: bool) -> PyClassInitializer<Self> {
-        PyClassInitializer::from(Field::new(tag, required, ValueType::Bytes)).add_subclass(Self)
+    #[pyo3(signature = (tag, /, *, length = None, required = false))]
+    fn new(tag: u32, length: Option<u32>, required: bool) -> PyClassInitializer<Self> {
+        let value_type = ValueType::Bytes {
+            length: length.map(Tag),
+        };
+        PyClassInitializer::from(Field::new(tag, required, value_type))
+            .add_subclass(Self { length })
+    }
+
+    fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
+        let name = slf.get_type().qualname()?;
+        let field = slf.as_super().get();
+        let length = match slf.get().length {
+            Some(length) => format!(", length={length}"),
+            None => String::new(),
+        };
+        let required = field.required_argument();
+        Ok(format!("{name}({}{length}{required})", field.tag()))
     }
 
     fn __get__<'py>(
@@ -387,7 +406,10 @@ pub(super) enum ValueType {
     Uint,
     Decimal,
     Bool,
-    Bytes,
+    /// Bytes, written after the field `length` that counts them when the declaration names it.
+    Bytes {
+        length: Option<Tag>,
+    },
     Date,
     Time,
     UtcTimestamp,

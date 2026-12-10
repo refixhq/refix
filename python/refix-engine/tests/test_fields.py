@@ -100,6 +100,12 @@ class Instrument(fields.Component):
     symbol = fields.Str(55)
 
 
+class News(fields.Message):
+    headline = fields.Str(148)
+    raw_data_length = fields.Uint(95)
+    raw_data = fields.Bytes(96, length=95)
+
+
 class SecurityDefinition(fields.Message):
     security_req_id = fields.Str(320)
     instrument = fields.View(Instrument)
@@ -415,6 +421,25 @@ class TestBuild:
             NewOrderSingle(raw_data=value)
 
         assert str(excinfo.value) == expected
+
+    def test_data_is_written_after_its_length(self):
+        message = News(raw_data=b"a\x01b", headline="late")
+
+        assert message.raw.bytes == b"148=late\x0195=3\x0196=a\x01b\x01"
+        assert message.raw_data_length == 3
+        assert message.raw_data == b"a\x01b"
+
+    def test_the_length_of_data_has_no_keyword(self):
+        expected = "News\\(\\) got an unexpected keyword argument 'raw_data_length'"
+
+        with pytest.raises(TypeError, match=expected):
+            News(raw_data_length=3)
+
+    def test_empty_data_raises(self):
+        with pytest.raises(WriteError) as excinfo:
+            News(raw_data=b"")
+
+        assert str(excinfo.value) == "empty value for raw_data (96)"
 
     def test_numbers_and_booleans_are_written(self):
         message = NewOrderSingle(
@@ -866,6 +891,12 @@ class TestBytes:
 
     def test_the_repr_shows_the_tag(self):
         assert repr(NewOrderSingle.raw_data) == "Bytes(96)"
+
+    def test_the_repr_shows_the_length(self):
+        assert repr(News.raw_data) == "Bytes(96, length=95)"
+
+        required = fields.Bytes(96, length=95, required=True)
+        assert repr(required) == "Bytes(96, length=95, required=True)"
 
     def test_tag_by_keyword_raises(self):
         declaration: Any = fields.Bytes

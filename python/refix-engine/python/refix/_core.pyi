@@ -208,11 +208,17 @@ class Bytes[T](_Field[T]):
         tag: int,
         /,
         *,
+        length: int | None = None,
         required: Literal[False] = False,
     ) -> None: ...
     @overload
     def __init__(
-        self: Bytes[bytes], tag: int, /, *, required: Literal[True]
+        self: Bytes[bytes],
+        tag: int,
+        /,
+        *,
+        length: int | None = None,
+        required: Literal[True],
     ) -> None: ...
 
 class Date[T](_Field[T]):
