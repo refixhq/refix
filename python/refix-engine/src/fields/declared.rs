@@ -37,10 +37,10 @@ impl DeclaredTags {
 
     fn build(class: &Bound<'_, PyType>) -> PyResult<Self> {
         let fields = declared(class)?;
-        let first = fields.first().map(|field| Tag(field.get().tag()));
+        let first = fields.first().and_then(|field| field.get().tags().next());
         let mut tags = Vec::new();
         for field in fields {
-            tags.push(Tag(field.get().tag()));
+            tags.extend(field.get().tags());
 
             // A group brings the tags of its instances.
             if let Ok(group) = field.cast::<Group>() {

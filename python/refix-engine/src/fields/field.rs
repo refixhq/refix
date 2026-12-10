@@ -454,6 +454,17 @@ impl Field {
         self.value_type.clone()
     }
 
+    /// The fields the declaration stands for, in the order they are written.
+    ///
+    /// Data that names its length stands for two, the length and then the data.
+    pub(super) fn tags(&self) -> impl Iterator<Item = Tag> + use<> {
+        let length = match self.value_type {
+            Some(ValueType::Bytes { length }) => length,
+            _ => None,
+        };
+        length.into_iter().chain([Tag(self.tag)])
+    }
+
     /// Reads the field with `read` and caches the value on the instance.
     fn get<'py>(
         slf: &Bound<'py, Self>,
