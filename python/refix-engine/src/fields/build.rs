@@ -1,11 +1,11 @@
 use super::field::{Field, ValueType};
 use super::view::View;
 use crate::raw::RawMessage;
-use crate::writer::Refused;
+use crate::writer::{Refused, value};
 use pyo3::exceptions::PyTypeError;
 use pyo3::types::{
-    PyAnyMethods, PyDict, PyDictMethods, PyString, PyStringMethods, PyTupleMethods, PyType,
-    PyTypeMethods,
+    PyAnyMethods, PyBool, PyBoolMethods, PyDict, PyDictMethods, PyInt, PyString, PyStringMethods,
+    PyTupleMethods, PyType, PyTypeMethods,
 };
 use pyo3::{Bound, Py, PyAny, PyErr, PyResult, intern, pyclass};
 use refix_message::{FieldWriter, Tag};
@@ -175,6 +175,10 @@ impl Keyword {
         };
         let written = match value_type {
             ValueType::Str => text(writer, tag, value),
+            ValueType::Int => int(writer, tag, value),
+            ValueType::Uint => uint(writer, tag, value),
+            ValueType::Decimal => decimal(writer, tag, value),
+            ValueType::Bool => boolean(writer, tag, value),
             ValueType::Unsupported => return Err(unsupported(class, name)?),
         };
         written.map_err(|refused| match name.to_str() {
@@ -189,4 +193,37 @@ fn text(writer: &mut FieldWriter, tag: Tag, value: &Bound<'_, PyAny>) -> Result<
         return Err(Refused::wrong_type("a str", value));
     };
     Ok(writer.write_str(tag, text.to_str()?)?)
+}
+
+fn int(writer: &mut FieldWriter, tag: Tag, value: &Bound<'_, PyAny>) -> Result<(), Refused> {
+    let number = whole(value)?.extract();
+    writer.write_int(tag, number.map_err(|_| Refused::unwritable(value))?);
+    Ok(())
+}
+
+fn uint(writer: &mut FieldWriter, tag: Tag, value: &Bound<'_, PyAny>) -> Result<(), Refused> {
+    let number = whole(value)?.extract();
+    writer.write_uint(tag, number.map_err(|_| Refused::unwritable(value))?);
+    Ok(())
+}
+
+// Returns `value` when it is an `int` and not a `bool`.
+fn whole<'a, 'py>(value: &'a Bound<'py, PyAny>) -> Result<&'a Bound<'py, PyAny>, Refused> {
+    if !value.is_instance_of::<PyInt>() || value.is_instance_of::<PyBool>() {
+        return Err(Refused::wrong_type("an int", value));
+    }
+    Ok(value)
+}
+
+fn decimal(writer: &mut FieldWriter, tag: Tag, value: &Bound<'_, PyAny>) -> Result<(), Refused> {
+    let text = value::decimal(value)?;
+    Ok(writer.write_str(tag, text.to_str()?)?)
+}
+
+fn boolean(writer: &mut FieldWriter, tag: Tag, value: &Bound<'_, PyAny>) -> Result<(), Refused> {
+    let Ok(flag) = value.cast::<PyBool>() else {
+        return Err(Refused::wrong_type("a bool", value));
+    };
+    writer.write_bool(tag, flag.is_true());
+    Ok(())
 }

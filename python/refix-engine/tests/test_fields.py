@@ -208,9 +208,51 @@ class TestBuild:
         assert Instrument(symbol="ACME").symbol == "ACME"
         assert Parties(party_id="AL").party_id == "AL"
 
-    def test_a_value_of_another_type_raises(self):
-        with pytest.raises(TypeError, match="symbol takes a str, not int"):
-            NewOrderSingle(symbol=1)
+    def test_numbers_and_booleans_are_written(self):
+        message = NewOrderSingle(
+            order_qty=100, poss_dup_flag=True, price=Decimal("101.50")
+        )
+
+        assert str(message.raw) == "38=100|43=Y|44=101.50"
+        assert str(ExecutionReport(msg_seq_num=7).raw) == "34=7"
+
+    @pytest.mark.parametrize(
+        ("keyword", "value", "expected"),
+        [
+            ("symbol", 1, "symbol takes a str, not int"),
+            ("order_qty", "1", "order_qty takes an int, not str"),
+            ("order_qty", True, "order_qty takes an int, not bool"),
+            ("price", 1.5, "price takes a Decimal or an int, not float"),
+            ("poss_dup_flag", 1, "poss_dup_flag takes a bool, not int"),
+        ],
+    )
+    def test_a_value_of_another_type_raises(
+        self, keyword: str, value: object, expected: str
+    ):
+        with pytest.raises(TypeError, match=expected):
+            NewOrderSingle(**{keyword: value})
+
+    @pytest.mark.parametrize(
+        ("keyword", "value", "expected"),
+        [
+            (
+                "order_qty",
+                2**63,
+                "9223372036854775808 cannot be written to order_qty (38)",
+            ),
+            ("msg_seq_num", -1, "-1 cannot be written to msg_seq_num (34)"),
+            ("price", Decimal("NaN"), "NaN cannot be written to price (44)"),
+        ],
+    )
+    def test_a_number_that_cannot_be_written_raises(
+        self, keyword: str, value: object, expected: str
+    ):
+        message = ExecutionReport if keyword == "msg_seq_num" else NewOrderSingle
+
+        with pytest.raises(WriteError) as excinfo:
+            message(**{keyword: value})
+
+        assert str(excinfo.value) == expected
 
     @pytest.mark.parametrize(
         ("symbol", "expected"),

@@ -68,7 +68,12 @@ impl Int {
         required: bool,
     ) -> PyResult<PyClassInitializer<Self>> {
         let coded = r#enum.map(Coded::integer).transpose()?;
-        let field = Field::new(tag, required, ValueType::Unsupported);
+        // A member of an enum is not written yet.
+        let value_type = match coded {
+            Some(_) => ValueType::Unsupported,
+            None => ValueType::Int,
+        };
+        let field = Field::new(tag, required, value_type);
         Ok(PyClassInitializer::from(field).add_subclass(Self { coded }))
     }
 
@@ -100,8 +105,7 @@ impl Uint {
     #[new]
     #[pyo3(signature = (tag, /, *, required = false))]
     fn new(tag: u32, required: bool) -> PyClassInitializer<Self> {
-        PyClassInitializer::from(Field::new(tag, required, ValueType::Unsupported))
-            .add_subclass(Self)
+        PyClassInitializer::from(Field::new(tag, required, ValueType::Uint)).add_subclass(Self)
     }
 
     fn __get__<'py>(
@@ -124,8 +128,7 @@ impl Decimal {
     #[new]
     #[pyo3(signature = (tag, /, *, required = false))]
     fn new(tag: u32, required: bool) -> PyClassInitializer<Self> {
-        PyClassInitializer::from(Field::new(tag, required, ValueType::Unsupported))
-            .add_subclass(Self)
+        PyClassInitializer::from(Field::new(tag, required, ValueType::Decimal)).add_subclass(Self)
     }
 
     fn __get__<'py>(
@@ -148,8 +151,7 @@ impl Bool {
     #[new]
     #[pyo3(signature = (tag, /, *, required = false))]
     fn new(tag: u32, required: bool) -> PyClassInitializer<Self> {
-        PyClassInitializer::from(Field::new(tag, required, ValueType::Unsupported))
-            .add_subclass(Self)
+        PyClassInitializer::from(Field::new(tag, required, ValueType::Bool)).add_subclass(Self)
     }
 
     fn __get__<'py>(
@@ -384,6 +386,10 @@ impl MultipleValues {
 #[derive(Clone, Copy)]
 pub(super) enum ValueType {
     Str,
+    Int,
+    Uint,
+    Decimal,
+    Bool,
     // A type of value that is not written yet.
     Unsupported,
 }
