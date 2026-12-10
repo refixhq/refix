@@ -7,8 +7,8 @@ use crate::raw::RawMessage;
 use crate::writer::{Refused, value};
 use pyo3::exceptions::PyTypeError;
 use pyo3::types::{
-    PyAnyMethods, PyBool, PyBoolMethods, PyDict, PyDictMethods, PyInt, PyList, PyString,
-    PyStringMethods, PyTuple, PyTupleMethods, PyType, PyTypeMethods,
+    PyAnyMethods, PyBool, PyBoolMethods, PyBytes, PyBytesMethods, PyDict, PyDictMethods, PyInt,
+    PyList, PyString, PyStringMethods, PyTuple, PyTupleMethods, PyType, PyTypeMethods,
 };
 use pyo3::{Bound, Py, PyAny, PyErr, PyResult, intern, pyclass};
 use refix_message::{FieldWriter, Tag};
@@ -81,6 +81,10 @@ impl DeclaredKeywords {
             }
         }
 
+        // The length of a data field is written with the data, so it has no keyword of its own.
+        let lengths: Vec<Tag> = keywords.iter().filter_map(Keyword::length).collect();
+        keywords.retain(|keyword| keyword.tag().is_none_or(|tag| !lengths.contains(&tag)));
+
         let places = PyDict::new(py);
         for (place, keyword) in keywords.iter().enumerate() {
             places.set_item(keyword.name.bind(py), place)?;
@@ -152,7 +156,7 @@ pub(super) fn build(
         // The fields are written in the order of the class, not of the call.
         given.sort_unstable_by_key(|(place, _)| *place);
         for (place, value) in &given {
-            declared.keywords[*place].write(class, &mut writer, value)?;
+            declared.keywords[*place].write(&mut writer, value)?;
         }
     }
     Py::new(py, RawMessage::new(writer.finish()))
@@ -166,23 +170,29 @@ pub(super) fn raw_and_keywords(class: &Bound<'_, PyType>) -> PyResult<PyErr> {
     )))
 }
 
-/// The error for a keyword whose type of value is not written yet.
-fn unsupported(class: &Bound<'_, PyType>, name: &Bound<'_, PyString>) -> PyResult<PyErr> {
-    Ok(PyTypeError::new_err(format!(
-        "{}() cannot take '{name}' yet",
-        class.qualname()?
-    )))
-}
-
 impl Keyword {
+    /// The field this keyword writes, when it writes one.
+    fn tag(&self) -> Option<Tag> {
+        match &self.declaration {
+            Declaration::Field { tag, .. } => Some(*tag),
+            Declaration::Component(_) => None,
+        }
+    }
+
+    /// The field that counts the bytes of the data this keyword writes, when it writes data.
+    fn length(&self) -> Option<Tag> {
+        match &self.declaration {
+            Declaration::Field {
+                value_type: ValueType::Bytes { length },
+                ..
+            } => *length,
+            _ => None,
+        }
+    }
+
     /// Writes `value` as what this keyword declares.
-    fn write(
-        &self,
-        class: &Bound<'_, PyType>,
-        writer: &mut FieldWriter,
-        value: &Bound<'_, PyAny>,
-    ) -> PyResult<()> {
-        let name = self.name.bind(class.py());
+    fn write(&self, writer: &mut FieldWriter, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        let name = self.name.bind(value.py());
         let (tag, written) = match &self.declaration {
             Declaration::Field { tag, value_type } => {
                 let tag = *tag;
@@ -194,6 +204,7 @@ impl Keyword {
                     ValueType::Uint => uint(writer, tag, value),
                     ValueType::Decimal => decimal(writer, tag, value),
                     ValueType::Bool => boolean(writer, tag, value),
+                    ValueType::Bytes { length } => bytes(writer, tag, *length, value),
                     ValueType::Date => date(writer, tag, value),
                     ValueType::Time => time(writer, tag, value),
                     ValueType::UtcTimestamp => utc_timestamp(writer, tag, value),
@@ -202,7 +213,6 @@ impl Keyword {
                         multiple_values(writer, tag, coded.as_deref(), value)
                     }
                     ValueType::Group(instance) => group(writer, tag, instance, value),
-                    ValueType::Unsupported => return Err(unsupported(class, name)?),
                 };
                 (Some(tag.0), written)
             }
@@ -283,6 +293,22 @@ fn boolean(writer: &mut FieldWriter, tag: Tag, value: &Bound<'_, PyAny>) -> Resu
         return Err(Refused::wrong_type("a bool", value));
     };
     writer.write_bool(tag, flag.is_true());
+    Ok(())
+}
+
+fn bytes(
+    writer: &mut FieldWriter,
+    tag: Tag,
+    length: Option<Tag>,
+    value: &Bound<'_, PyAny>,
+) -> Result<(), Refused> {
+    let Ok(bytes) = value.cast::<PyBytes>() else {
+        return Err(Refused::wrong_type("bytes", value));
+    };
+    match length {
+        Some(length) => writer.write_data(length, tag, bytes.as_bytes())?,
+        None => writer.write(tag, bytes.as_bytes())?,
+    }
     Ok(())
 }
 
