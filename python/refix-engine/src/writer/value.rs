@@ -7,34 +7,71 @@ use pyo3::types::{
     PyAnyMethods, PyBool, PyDate, PyDateTime, PyInt, PyString, PyStringMethods, PyTime,
 };
 use pyo3::{Bound, Py, PyAny, PyErr, PyResult, intern};
-use refix_message::{Date, MonthYear, Time, TimePrecision, UtcTimestamp};
+use refix_message::{Date, FieldWriter, MonthYear, Tag, Time, TimePrecision, UtcTimestamp};
 
 const NANOS_PER_SECOND: i64 = 1_000_000_000;
 
 /// 1970-01-01 00:00:00 UTC as a `datetime`, made on first use.
 static EPOCH: PyOnceLock<Py<PyAny>> = PyOnceLock::new();
 
+/// Writes `value`, a `Decimal` or an `int`, with its scale kept.
+pub(crate) fn write_decimal(
+    writer: &mut FieldWriter,
+    tag: Tag,
+    value: &Bound<'_, PyAny>,
+) -> Result<(), Refused> {
+    // A plain int that fits is written without its text being made first.
+    if value.is_exact_instance_of::<PyInt>()
+        && let Ok(number) = value.extract::<i64>()
+    {
+        writer.write_int(tag, number);
+        return Ok(());
+    }
+    let text = decimal(value)?;
+    Ok(writer.write_str(tag, text.to_str()?)?)
+}
+
 /// The text of `value`, a `Decimal` or an `int`, with its scale kept.
-pub(crate) fn decimal<'py>(value: &Bound<'py, PyAny>) -> Result<Bound<'py, PyString>, Refused> {
+fn decimal<'py>(value: &Bound<'py, PyAny>) -> Result<Bound<'py, PyString>, Refused> {
     let py = value.py();
     let is_int = value.is_instance_of::<PyInt>() && !value.is_instance_of::<PyBool>();
     if !is_int && !value.is_instance(DECIMAL_TYPE.import(py, "decimal", "Decimal")?)? {
         return Err(Refused::wrong_type("a Decimal or an int", value));
     }
-    // Neither form has an exponent.
-    let form = if is_int {
-        intern!(py, "d")
-    } else {
-        intern!(py, "f")
+    let text = match plain_text(value)? {
+        Some(text) => text,
+        None => {
+            // Neither form has an exponent.
+            let form = if is_int {
+                intern!(py, "d")
+            } else {
+                intern!(py, "f")
+            };
+            let text = value.call_method1(intern!(py, "__format__"), (form,))?;
+            text.cast_into::<PyString>().map_err(PyErr::from)?
+        }
     };
-    let text = value.call_method1(intern!(py, "__format__"), (form,))?;
-    let text = text.cast_into::<PyString>().map_err(PyErr::from)?;
     let digits = text.to_str()?.trim_start_matches('-');
     if !digits.starts_with(|first: char| first.is_ascii_digit()) {
         let shown = text.to_string();
         return Err(Refused::Unwritable { shown });
     }
     Ok(text)
+}
+
+/// What `str` gives for `value`, an `int` or a `Decimal`, when that is what is written.
+///
+/// It is quicker than `__format__`. A subclass can give anything, and a `Decimal` far from one
+/// has an exponent, so neither is taken.
+fn plain_text<'py>(value: &Bound<'py, PyAny>) -> PyResult<Option<Bound<'py, PyString>>> {
+    let py = value.py();
+    let decimal = DECIMAL_TYPE.import(py, "decimal", "Decimal")?;
+    if !value.is_exact_instance_of::<PyInt>() && !value.is_exact_instance(decimal) {
+        return Ok(None);
+    }
+    let text = value.str()?;
+    let has_exponent = text.to_str()?.contains(['E', 'e']);
+    Ok((!has_exponent).then_some(text))
 }
 
 /// `value`, a `date` that is not a `datetime`.

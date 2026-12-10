@@ -1,3 +1,4 @@
+import decimal
 import enum
 import io
 import pickle
@@ -152,6 +153,24 @@ class TestWriteDecimal:
     @pytest.mark.parametrize("value", [100, -5, 2**70])
     def test_writes_an_int(self, value: int):
         assert written("write_decimal", 38, value).get_str(38) == str(value)
+
+    def test_writes_no_exponent_whatever_case_the_context_gives_it(self):
+        with decimal.localcontext() as context:
+            context.capitals = 0
+
+            assert written("write_decimal", 44, Decimal("1.5E+3")).get_str(44) == "1500"
+
+    def test_writes_the_number_of_a_subclass_that_prints_as_something_else(self):
+        class LoudInt(int):
+            def __str__(self) -> str:
+                return "LOUD"
+
+        class LoudDecimal(Decimal):
+            def __str__(self) -> str:
+                return "LOUD"
+
+        assert written("write_decimal", 44, LoudInt(7)).get_str(44) == "7"
+        assert written("write_decimal", 44, LoudDecimal(7)).get_str(44) == "7"
 
     @pytest.mark.parametrize("value", [1.5, "1.5", True])
     def test_other_types_raise(self, value: object):

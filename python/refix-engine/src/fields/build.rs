@@ -257,7 +257,7 @@ impl Keyword {
                     ValueType::Int => int(writer, tag, value),
                     ValueType::CodedInt(coded) => coded_int(writer, tag, coded, value),
                     ValueType::Uint => uint(writer, tag, value),
-                    ValueType::Decimal => decimal(writer, tag, value),
+                    ValueType::Decimal => value::write_decimal(writer, tag, value),
                     ValueType::Bool => boolean(writer, tag, value),
                     ValueType::Bytes { length } => bytes(writer, tag, *length, value),
                     ValueType::Date => date(writer, tag, value),
@@ -336,11 +336,6 @@ fn whole<'a, 'py>(value: &'a Bound<'py, PyAny>) -> Result<&'a Bound<'py, PyAny>,
         return Err(Refused::wrong_type("an int", value));
     }
     Ok(value)
-}
-
-fn decimal(writer: &mut FieldWriter, tag: Tag, value: &Bound<'_, PyAny>) -> Result<(), Refused> {
-    let text = value::decimal(value)?;
-    Ok(writer.write_str(tag, text.to_str()?)?)
 }
 
 fn boolean(writer: &mut FieldWriter, tag: Tag, value: &Bound<'_, PyAny>) -> Result<(), Refused> {
