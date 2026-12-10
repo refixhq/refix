@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0](https://github.com/refixhq/refix/compare/refix-message-v0.5.0...refix-message-v0.6.0) - 2026-12-10
+
+### Added
+
+- [**breaking**] refuse a session field in the body of a frame ([#244](https://github.com/refixhq/refix/pull/244))
+- [**breaking**] copy the fields of a scope ([#243](https://github.com/refixhq/refix/pull/243))
+- copy a message field by field ([#242](https://github.com/refixhq/refix/pull/242))
+- [**breaking**] require an optional field where it is read ([#240](https://github.com/refixhq/refix/pull/240))
+
 ## [0.5.0](https://github.com/refixhq/refix/compare/refix-message-v0.4.9...refix-message-v0.5.0) - 2026-12-08
 
 ### Added
