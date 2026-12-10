@@ -10,7 +10,7 @@ pub(super) fn emit_component(component: dictionary::Component<'_>, names: &Names
         "class {}(fields.Component):\n{}\n{}",
         component.name(),
         emit_declarations(component.members(), names),
-        emit_constructor()
+        emit_constructor(component.members(), names)
     )
 }
 
@@ -35,7 +35,13 @@ mod tests {
     security_xml = fields.View(SecurityXML)
 
     if TYPE_CHECKING:
-        def __init__(self) -> None: ...
+        def __init__(
+            self,
+            *,
+            symbol: str,
+            security_alt_id: Sequence[SecAltIDGrp] | None = None,
+            security_xml: SecurityXML | None = None,
+        ) -> None: ...
 "#
         );
     }

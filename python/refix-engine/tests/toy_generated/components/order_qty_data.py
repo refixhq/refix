@@ -10,4 +10,8 @@ class OrderQtyData(fields.Component):
     order_qty = fields.Int(38)
 
     if TYPE_CHECKING:
-        def __init__(self) -> None: ...
+        def __init__(
+            self,
+            *,
+            order_qty: int | None = None,
+        ) -> None: ...

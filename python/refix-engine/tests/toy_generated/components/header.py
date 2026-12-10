@@ -11,7 +11,11 @@ class Header(fields.Component):
         hop_comp_id = fields.Str(628, required=True)
 
         if TYPE_CHECKING:
-            def __init__(self) -> None: ...
+            def __init__(
+                self,
+                *,
+                hop_comp_id: str,
+            ) -> None: ...
 
     begin_string = fields.Str(8, required=True)
     body_length = fields.Uint(9, required=True)

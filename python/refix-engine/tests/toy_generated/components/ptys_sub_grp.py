@@ -10,4 +10,8 @@ class PtysSubGrp(fields.GroupInstance):
     party_sub_id = fields.Str(523, required=True)
 
     if TYPE_CHECKING:
-        def __init__(self) -> None: ...
+        def __init__(
+            self,
+            *,
+            party_sub_id: str,
+        ) -> None: ...

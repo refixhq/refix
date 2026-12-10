@@ -10,4 +10,8 @@ class SecurityXML(fields.Component):
     security_xml_schema = fields.Str(1186)
 
     if TYPE_CHECKING:
-        def __init__(self) -> None: ...
+        def __init__(
+            self,
+            *,
+            security_xml_schema: str | None = None,
+        ) -> None: ...

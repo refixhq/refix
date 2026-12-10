@@ -8,6 +8,11 @@ from refix import fields
 from ..enums import PartyRole
 from .ptys_sub_grp import PtysSubGrp
 
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from refix.enums import Unrecognized
+
 
 class Parties(fields.GroupInstance):
     party_id = fields.Str(448, required=True)
@@ -15,4 +20,10 @@ class Parties(fields.GroupInstance):
     party_sub_ids = fields.Group(802, PtysSubGrp)
 
     if TYPE_CHECKING:
-        def __init__(self) -> None: ...
+        def __init__(
+            self,
+            *,
+            party_id: str,
+            party_role: PartyRole | Unrecognized[int] | None = None,
+            party_sub_ids: Sequence[PtysSubGrp] | None = None,
+        ) -> None: ...

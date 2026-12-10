@@ -3,6 +3,7 @@ use std::collections::{BTreeSet, HashMap};
 use refix_dictionary::{MemberContext, dictionary};
 
 use super::Error;
+use super::constructors::{Annotation, field_annotation};
 use super::names::Names;
 use super::naming::module_name;
 use crate::namespace::{Namespace, Owner};
@@ -37,17 +38,29 @@ pub(super) struct Class {
 pub(super) struct Uses {
     pub(super) enums: BTreeSet<String>,
     pub(super) classes: BTreeSet<String>,
+    /// What only the annotations of the constructors name.
+    pub(super) annotations: BTreeSet<Annotation>,
 }
 
 impl Uses {
-    /// What the declarations of `members` name, and those of the groups
-    /// declared among them, whose classes are in the same body.
+    /// What the declarations and the constructor of a class with `members` name, and those of
+    /// the groups declared among them, whose classes are in the same body.
     pub(super) fn of<'a>(
         members: impl Iterator<Item = dictionary::Member<'a>>,
         names: &Names,
     ) -> Self {
         let mut uses = Self::default();
-        uses.collect(members, names);
+        uses.collect(members, names, true);
+        uses
+    }
+
+    /// As [`of`](Self::of), for a class that is only read and so has no keywords of its own.
+    pub(super) fn of_read_only<'a>(
+        members: impl Iterator<Item = dictionary::Member<'a>>,
+        names: &Names,
+    ) -> Self {
+        let mut uses = Self::default();
+        uses.collect(members, names, false);
         uses
     }
 
@@ -55,6 +68,7 @@ impl Uses {
         &mut self,
         members: impl Iterator<Item = dictionary::Member<'a>>,
         names: &Names,
+        has_keywords: bool,
     ) {
         for member in members {
             match member {
@@ -62,12 +76,19 @@ impl Uses {
                     if let Some(class) = names.enum_class_of(field) {
                         self.enums.insert(class.to_owned());
                     }
+                    if has_keywords {
+                        self.annotations.extend(field_annotation(field, names).1);
+                    }
                 }
                 dictionary::Member::Group(group) => {
+                    if has_keywords {
+                        self.annotations.insert(Annotation::Sequence);
+                    }
                     if matches!(group.declared_in(), MemberContext::Component(_)) {
                         self.classes.insert(names.group_class(group).to_owned());
                     } else {
-                        self.collect(group.members(), names);
+                        // The class of the instances is in the same body, with its constructor.
+                        self.collect(group.members(), names, true);
                     }
                 }
                 dictionary::Member::Component(component) => {
@@ -136,7 +157,37 @@ pub(super) fn emit_imports(class: &Class, subpackage: Subpackage, components: &M
     if !relative.is_empty() {
         blocks.push(relative.concat());
     }
+    blocks.extend(emit_annotation_imports(&class.uses.annotations));
     blocks.join("\n")
+}
+
+/// The imports that only a type checker follows, for the annotations of the constructors.
+fn emit_annotation_imports(annotations: &BTreeSet<Annotation>) -> Option<String> {
+    let lines = |imports: &[(Annotation, &str)]| -> String {
+        imports
+            .iter()
+            .filter(|(annotation, _)| annotations.contains(annotation))
+            .map(|(_, line)| format!("    {line}\n"))
+            .collect()
+    };
+    // The standard library comes first, as isort has it, and there a plain import comes first.
+    let standard = lines(&[
+        (Annotation::Datetime, "import datetime"),
+        (Annotation::Sequence, "from collections.abc import Sequence"),
+        (Annotation::Decimal, "from decimal import Decimal"),
+    ]);
+    let runtime = lines(&[
+        (Annotation::Values, "from refix import values"),
+        (
+            Annotation::Unrecognized,
+            "from refix.enums import Unrecognized",
+        ),
+    ]);
+    let groups: Vec<String> = [standard, runtime]
+        .into_iter()
+        .filter(|group| !group.is_empty())
+        .collect();
+    (!groups.is_empty()).then(|| format!("if TYPE_CHECKING:\n{}", groups.join("\n")))
 }
 
 /// Class `names` in the order isort gives the names imported from one
@@ -169,6 +220,8 @@ pub(super) fn emit_from(module: &str, names: &[&str]) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use refix_dictionary::quickfix;
 
     use super::{Class, Modules, Subpackage, Uses, emit_from, emit_imports, sorted_names};
@@ -184,6 +237,7 @@ mod tests {
             uses: Uses {
                 enums: enums.iter().map(|name| (*name).to_owned()).collect(),
                 classes: classes.iter().map(|name| (*name).to_owned()).collect(),
+                annotations: BTreeSet::new(),
             },
         }
     }

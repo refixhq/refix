@@ -12,6 +12,14 @@ from ..components.parties import Parties
 from ..components.trailer import Trailer
 from ..enums import ExecInst, OrdType
 
+if TYPE_CHECKING:
+    import datetime
+    from collections.abc import Sequence
+    from decimal import Decimal
+
+    from refix import values
+    from refix.enums import Unrecognized
+
 
 class NewOrderSingle(fields.Message):
     """The NewOrderSingle (35=D) message."""
@@ -35,4 +43,19 @@ class NewOrderSingle(fields.Message):
     desk_order_handling_inst = fields.MultipleValues(1035)
 
     if TYPE_CHECKING:
-        def __init__(self) -> None: ...
+        def __init__(
+            self,
+            *,
+            cl_ord_id: str,
+            party_ids: Sequence[Parties] | None = None,
+            instrument: Instrument | None = None,
+            order_qty_data: OrderQtyData | None = None,
+            price: Decimal | int | None = None,
+            settl_date: datetime.date | None = None,
+            maturity_month_year: values.MonthYear | None = None,
+            locate_reqd: bool | None = None,
+            md_entry_time: datetime.time | values.Time | None = None,
+            ord_type: OrdType | Unrecognized[str] | None = None,
+            exec_inst: Sequence[ExecInst | Unrecognized[str]] | None = None,
+            desk_order_handling_inst: list[str] | tuple[str, ...] | None = None,
+        ) -> None: ...

@@ -9,6 +9,9 @@ from ..components.header import Header
 from ..components.instrument import Instrument
 from ..components.trailer import Trailer
 
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
 
 class MassQuote(fields.Message):
     """The MassQuote (35=i) message."""
@@ -22,13 +25,24 @@ class MassQuote(fields.Message):
             symbol = fields.Str(55)
 
             if TYPE_CHECKING:
-                def __init__(self) -> None: ...
+                def __init__(
+                    self,
+                    *,
+                    quote_entry_id: str,
+                    instrument: Instrument | None = None,
+                    symbol: str | None = None,
+                ) -> None: ...
 
         quote_set_id = fields.Str(302, required=True)
         quote_entries = fields.Group(295, QuoteEntries)
 
         if TYPE_CHECKING:
-            def __init__(self) -> None: ...
+            def __init__(
+                self,
+                *,
+                quote_set_id: str,
+                quote_entries: Sequence[QuoteEntries] | None = None,
+            ) -> None: ...
 
     header = fields.View(Header)
     trailer = fields.View(Trailer)
@@ -36,4 +50,9 @@ class MassQuote(fields.Message):
     quote_sets = fields.Group(296, QuoteSets, required=True)
 
     if TYPE_CHECKING:
-        def __init__(self) -> None: ...
+        def __init__(
+            self,
+            *,
+            quote_id: str,
+            quote_sets: Sequence[QuoteSets],
+        ) -> None: ...
