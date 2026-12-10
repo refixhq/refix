@@ -216,6 +216,26 @@ class TestBuild:
         assert str(message.raw) == "38=100|43=Y|44=101.50"
         assert str(ExecutionReport(msg_seq_num=7).raw) == "34=7"
 
+    def test_dates_and_times_are_written(self):
+        message = NewOrderSingle(
+            sending_time=datetime(2026, 12, 9, 9, 30, 36, 120450, tzinfo=UTC),
+            trade_date=date(2026, 12, 9),
+            maturity_month_year=refix.MonthYear(2026, 12),
+            md_entry_time=time(9, 30, 36, 120450),
+        )
+
+        expected = "52=20261209-09:30:36.120|75=20261209|200=202612|273=09:30:36.120"
+        assert str(message.raw) == expected
+
+    def test_a_time_without_a_time_zone_raises(self):
+        naive = datetime(2026, 12, 9, 9, 30)  # noqa: DTZ001
+
+        with pytest.raises(WriteError) as excinfo:
+            NewOrderSingle(sending_time=naive)
+
+        assert str(excinfo.value) == f"{naive!r} cannot be written to sending_time (52)"
+        assert excinfo.value.tag == 52
+
     @pytest.mark.parametrize(
         ("keyword", "value", "expected"),
         [
@@ -224,6 +244,22 @@ class TestBuild:
             ("order_qty", True, "order_qty takes an int, not bool"),
             ("price", 1.5, "price takes a Decimal or an int, not float"),
             ("poss_dup_flag", 1, "poss_dup_flag takes a bool, not int"),
+            (
+                "trade_date",
+                datetime(2026, 12, 9, tzinfo=UTC),
+                "trade_date takes a date, not datetime",
+            ),
+            ("md_entry_time", "09:30", "md_entry_time takes a time, not str"),
+            (
+                "sending_time",
+                date(2026, 12, 9),
+                "sending_time takes a datetime, not date",
+            ),
+            (
+                "maturity_month_year",
+                "202612",
+                "maturity_month_year takes a MonthYear, not str",
+            ),
         ],
     )
     def test_a_value_of_another_type_raises(

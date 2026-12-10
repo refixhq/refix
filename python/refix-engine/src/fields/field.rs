@@ -198,8 +198,7 @@ impl Date {
     #[new]
     #[pyo3(signature = (tag, /, *, required = false))]
     fn new(tag: u32, required: bool) -> PyClassInitializer<Self> {
-        PyClassInitializer::from(Field::new(tag, required, ValueType::Unsupported))
-            .add_subclass(Self)
+        PyClassInitializer::from(Field::new(tag, required, ValueType::Date)).add_subclass(Self)
     }
 
     fn __get__<'py>(
@@ -224,8 +223,7 @@ impl Time {
     #[new]
     #[pyo3(signature = (tag, /, *, required = false))]
     fn new(tag: u32, required: bool) -> PyClassInitializer<Self> {
-        PyClassInitializer::from(Field::new(tag, required, ValueType::Unsupported))
-            .add_subclass(Self)
+        PyClassInitializer::from(Field::new(tag, required, ValueType::Time)).add_subclass(Self)
     }
 
     fn __get__<'py>(
@@ -273,7 +271,7 @@ impl UtcTimestamp {
     #[new]
     #[pyo3(signature = (tag, /, *, required = false))]
     fn new(tag: u32, required: bool) -> PyClassInitializer<Self> {
-        PyClassInitializer::from(Field::new(tag, required, ValueType::Unsupported))
+        PyClassInitializer::from(Field::new(tag, required, ValueType::UtcTimestamp))
             .add_subclass(Self)
     }
 
@@ -320,8 +318,7 @@ impl MonthYear {
     #[new]
     #[pyo3(signature = (tag, /, *, required = false))]
     fn new(tag: u32, required: bool) -> PyClassInitializer<Self> {
-        PyClassInitializer::from(Field::new(tag, required, ValueType::Unsupported))
-            .add_subclass(Self)
+        PyClassInitializer::from(Field::new(tag, required, ValueType::MonthYear)).add_subclass(Self)
     }
 
     fn __get__<'py>(
@@ -390,6 +387,10 @@ pub(super) enum ValueType {
     Uint,
     Decimal,
     Bool,
+    Date,
+    Time,
+    UtcTimestamp,
+    MonthYear,
     // A type of value that is not written yet.
     Unsupported,
 }

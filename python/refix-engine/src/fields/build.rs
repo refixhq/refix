@@ -10,6 +10,9 @@ use pyo3::types::{
 use pyo3::{Bound, Py, PyAny, PyErr, PyResult, intern, pyclass};
 use refix_message::{FieldWriter, Tag};
 
+// The digits in the fraction of a time or a timestamp given as a keyword.
+const MILLISECONDS: u8 = 3;
+
 // The keywords a class takes, in the order their fields are written.
 //
 // Built on first use and kept on the class.
@@ -179,6 +182,10 @@ impl Keyword {
             ValueType::Uint => uint(writer, tag, value),
             ValueType::Decimal => decimal(writer, tag, value),
             ValueType::Bool => boolean(writer, tag, value),
+            ValueType::Date => date(writer, tag, value),
+            ValueType::Time => time(writer, tag, value),
+            ValueType::UtcTimestamp => utc_timestamp(writer, tag, value),
+            ValueType::MonthYear => month_year(writer, tag, value),
             ValueType::Unsupported => return Err(unsupported(class, name)?),
         };
         written.map_err(|refused| match name.to_str() {
@@ -225,5 +232,29 @@ fn boolean(writer: &mut FieldWriter, tag: Tag, value: &Bound<'_, PyAny>) -> Resu
         return Err(Refused::wrong_type("a bool", value));
     };
     writer.write_bool(tag, flag.is_true());
+    Ok(())
+}
+
+fn date(writer: &mut FieldWriter, tag: Tag, value: &Bound<'_, PyAny>) -> Result<(), Refused> {
+    writer.write_date(tag, value::date(value)?);
+    Ok(())
+}
+
+fn time(writer: &mut FieldWriter, tag: Tag, value: &Bound<'_, PyAny>) -> Result<(), Refused> {
+    writer.write_time(tag, value::time(value, MILLISECONDS)?);
+    Ok(())
+}
+
+fn utc_timestamp(
+    writer: &mut FieldWriter,
+    tag: Tag,
+    value: &Bound<'_, PyAny>,
+) -> Result<(), Refused> {
+    writer.write_utc_timestamp(tag, value::utc_timestamp(value, MILLISECONDS)?);
+    Ok(())
+}
+
+fn month_year(writer: &mut FieldWriter, tag: Tag, value: &Bound<'_, PyAny>) -> Result<(), Refused> {
+    writer.write_month_year(tag, value::month_year(value)?);
     Ok(())
 }
