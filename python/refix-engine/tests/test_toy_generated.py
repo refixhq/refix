@@ -7,7 +7,7 @@ from typing import assert_never
 import pytest
 import refix
 import toy_generated
-from refix import MonthYear, RawMessage, decode_log
+from refix import MonthYear, RawMessage, decode_log, values
 from refix.enums import Unrecognized
 from refix.errors import InvalidValueError, MissingFieldError
 from test_tokenizer import construct_valid_frame, tokenize_body
@@ -20,9 +20,11 @@ from toy_generated import (
     MassQuote,
     Message,
     NewOrderSingle,
+    OrderQtyData,
     OrdType,
     Parties,
     PartyRole,
+    PtysSubGrp,
     components,
     enums,
     from_raw,
@@ -118,6 +120,53 @@ class TestReads:
         new_order = order("35=D|11=ORDER-1|")
 
         assert new_order.cl_ord_id is new_order.cl_ord_id
+
+
+class TestBuild:
+    def test_builds_a_message_from_keywords(self):
+        new_order = NewOrderSingle(
+            cl_ord_id="ORDER-1",
+            party_ids=[
+                Parties(
+                    party_id="AL",
+                    party_role=PartyRole.CLIENT_ID,
+                    party_sub_ids=[PtysSubGrp(party_sub_id="DESK")],
+                )
+            ],
+            instrument=Instrument(symbol="ACME"),
+            order_qty_data=OrderQtyData(order_qty=200),
+            price=Decimal("101.25"),
+            settl_date=date(2026, 12, 11),
+            maturity_month_year=MonthYear(2027, 3),
+            locate_reqd=True,
+            md_entry_time=values.Time(time(9, 30), 6),
+            ord_type=OrdType.LIMIT,
+            exec_inst=[ExecInst.NOT_HELD, Unrecognized("Z")],
+            desk_order_handling_inst=("A", "B"),
+        )
+
+        assert new_order.raw.bytes.replace(b"\x01", b"|") == (
+            b"11=ORDER-1|453=1|448=AL|452=3|802=1|523=DESK|55=ACME|38=200|44=101.25|"
+            b"64=20261211|200=202703|114=Y|273=09:30:00.000000|40=2|18=1 Z|1035=A B|"
+        )
+
+    def test_builds_the_groups_a_message_declares(self):
+        quote = MassQuote(
+            quote_id="Q1",
+            quote_sets=[
+                MassQuote.QuoteSets(
+                    quote_set_id="SET-1",
+                    quote_entries=[
+                        MassQuote.QuoteSets.QuoteEntries(quote_entry_id="E1"),
+                        MassQuote.QuoteSets.QuoteEntries(quote_entry_id="E2"),
+                    ],
+                )
+            ],
+        )
+
+        assert quote.raw.bytes.replace(b"\x01", b"|") == (
+            b"117=Q1|296=1|302=SET-1|295=2|299=E1|299=E2|"
+        )
 
 
 class TestDispatch:

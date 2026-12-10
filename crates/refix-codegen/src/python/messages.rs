@@ -45,6 +45,6 @@ pub(super) fn emit_message(
     if !declarations.is_empty() {
         items.push(declarations);
     }
-    items.push(emit_constructor());
+    items.push(emit_constructor(message.members(), names));
     format!("class {name}(fields.Message):\n{}", items.join("\n"))
 }

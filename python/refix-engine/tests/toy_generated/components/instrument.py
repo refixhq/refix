@@ -8,6 +8,9 @@ from refix import fields
 from .sec_alt_id_grp import SecAltIDGrp
 from .security_xml import SecurityXML
 
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
 
 class Instrument(fields.Component):
     symbol = fields.Str(55)
@@ -15,4 +18,10 @@ class Instrument(fields.Component):
     security_xml = fields.View(SecurityXML)
 
     if TYPE_CHECKING:
-        def __init__(self) -> None: ...
+        def __init__(
+            self,
+            *,
+            symbol: str | None = None,
+            security_alt_id: Sequence[SecAltIDGrp] | None = None,
+            security_xml: SecurityXML | None = None,
+        ) -> None: ...

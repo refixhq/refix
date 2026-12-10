@@ -15,7 +15,7 @@ pub(super) fn emit_group_class(group: dictionary::Group<'_>, names: &Names) -> S
         .map(|nested| indent(&emit_group_class(nested, names), 1))
         .collect();
     items.push(emit_declarations(group.members(), names));
-    items.push(emit_constructor());
+    items.push(emit_constructor(group.members(), names));
     format!(
         "class {}(fields.GroupInstance):\n{}",
         names.group_class(group),

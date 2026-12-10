@@ -8,6 +8,9 @@ from refix import fields
 from ..components.header import Header
 from ..components.trailer import Trailer
 
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
 
 class Logon(fields.Message):
     """The Logon (35=A) message."""
@@ -18,11 +21,19 @@ class Logon(fields.Message):
         ref_msg_type = fields.Str(372, required=True)
 
         if TYPE_CHECKING:
-            def __init__(self) -> None: ...
+            def __init__(
+                self,
+                *,
+                ref_msg_type: str,
+            ) -> None: ...
 
     header = fields.View(Header)
     trailer = fields.View(Trailer)
     msg_types = fields.Group(384, MsgTypes)
 
     if TYPE_CHECKING:
-        def __init__(self) -> None: ...
+        def __init__(
+            self,
+            *,
+            msg_types: Sequence[MsgTypes] | None = None,
+        ) -> None: ...
