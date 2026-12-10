@@ -51,6 +51,20 @@ impl Refused {
         }
     }
 
+    /// The error that the constructor of the value `class` raises.
+    pub(crate) fn by_constructor(self, class: &str) -> PyErr {
+        match self {
+            Self::WrongType { expected, given } => {
+                PyTypeError::new_err(format!("{class}() takes {expected}, not {given}"))
+            }
+            Self::Unwritable { shown } => {
+                PyValueError::new_err(format!("{class}() cannot take {shown}"))
+            }
+            Self::Write(error) => to_py_err(error),
+            Self::Raised(error) => error,
+        }
+    }
+
     /// The error that a constructor raises for the keyword `name`.
     ///
     /// `tag` is the field of the keyword. A component has none, and then the writer's own error

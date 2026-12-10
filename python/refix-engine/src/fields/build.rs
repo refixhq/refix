@@ -4,11 +4,13 @@ use super::declared::DeclaredTags;
 use super::field::{Field, ValueType};
 use super::view::View;
 use crate::raw::RawMessage;
+use crate::values;
 use crate::writer::{Refused, value};
 use pyo3::exceptions::PyTypeError;
 use pyo3::types::{
-    PyAnyMethods, PyBool, PyBoolMethods, PyBytes, PyBytesMethods, PyDict, PyDictMethods, PyInt,
-    PyList, PyString, PyStringMethods, PyTuple, PyTupleMethods, PyType, PyTypeMethods,
+    PyAnyMethods, PyBool, PyBoolMethods, PyBytes, PyBytesMethods, PyDateTime, PyDict,
+    PyDictMethods, PyInt, PyList, PyString, PyStringMethods, PyTime, PyTuple, PyTupleMethods,
+    PyType, PyTypeMethods,
 };
 use pyo3::{Bound, Py, PyAny, PyErr, PyResult, intern, pyclass};
 use refix_message::{FieldWriter, Tag};
@@ -371,7 +373,14 @@ fn date(writer: &mut FieldWriter, tag: Tag, value: &Bound<'_, PyAny>) -> Result<
 }
 
 fn time(writer: &mut FieldWriter, tag: Tag, value: &Bound<'_, PyAny>) -> Result<(), Refused> {
-    writer.write_time(tag, value::time(value, MILLISECONDS)?);
+    let time = if let Ok(time) = value.cast::<values::Time>() {
+        time.get().core()
+    } else if value.is_instance_of::<PyTime>() {
+        value::time(value, MILLISECONDS)?
+    } else {
+        return Err(Refused::wrong_type("a time or a values.Time", value));
+    };
+    writer.write_time(tag, time);
     Ok(())
 }
 
@@ -380,7 +389,17 @@ fn utc_timestamp(
     tag: Tag,
     value: &Bound<'_, PyAny>,
 ) -> Result<(), Refused> {
-    writer.write_utc_timestamp(tag, value::utc_timestamp(value, MILLISECONDS)?);
+    let stamp = if let Ok(stamp) = value.cast::<values::UtcTimestamp>() {
+        stamp.get().core()
+    } else if value.is_instance_of::<PyDateTime>() {
+        value::utc_timestamp(value, MILLISECONDS)?
+    } else {
+        return Err(Refused::wrong_type(
+            "a datetime or a values.UtcTimestamp",
+            value,
+        ));
+    };
+    writer.write_utc_timestamp(tag, stamp);
     Ok(())
 }
 
