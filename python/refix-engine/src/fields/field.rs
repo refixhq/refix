@@ -334,7 +334,7 @@ impl MonthYear {
 /// A field read as a tuple of text values, or of members of an enum.
 #[pyclass(extends = Field, frozen, module = "refix.fields")]
 pub(crate) struct MultipleValues {
-    coded: Option<Coded>,
+    coded: Option<Arc<Coded>>,
 }
 
 #[pymethods]
@@ -346,11 +346,9 @@ impl MultipleValues {
         r#enum: Option<Bound<'_, PyType>>,
         required: bool,
     ) -> PyResult<PyClassInitializer<Self>> {
-        let coded = r#enum.map(Coded::text).transpose()?;
-        Ok(
-            PyClassInitializer::from(Field::new(tag, required, ValueType::Unsupported))
-                .add_subclass(Self { coded }),
-        )
+        let coded = r#enum.map(Coded::text).transpose()?.map(Arc::new);
+        let field = Field::new(tag, required, ValueType::MultipleValues(coded.clone()));
+        Ok(PyClassInitializer::from(field).add_subclass(Self { coded }))
     }
 
     fn __get__<'py>(
@@ -358,7 +356,7 @@ impl MultipleValues {
         obj: Option<&Bound<'py, PyAny>>,
         _owner: &Bound<'_, PyAny>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let coded = slf.get().coded.as_ref();
+        let coded = slf.get().coded.as_deref();
         Field::get(slf.as_super(), obj, |py, scope, tag| {
             match (raw::get_multiple_values(py, scope, tag)?, coded) {
                 (Some(values), Some(coded)) => {
@@ -374,7 +372,7 @@ impl MultipleValues {
     }
 
     fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
-        Field::repr(slf.as_super(), slf.get().coded.as_ref())
+        Field::repr(slf.as_super(), slf.get().coded.as_deref())
     }
 }
 
@@ -394,6 +392,8 @@ pub(super) enum ValueType {
     Time,
     UtcTimestamp,
     MonthYear,
+    /// A sequence of text values, or of members of the enum when the declaration has one.
+    MultipleValues(Option<Arc<Coded>>),
     /// A type of value that is not written yet.
     Unsupported,
 }

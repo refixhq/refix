@@ -5,8 +5,8 @@ use crate::raw::RawMessage;
 use crate::writer::{Refused, value};
 use pyo3::exceptions::PyTypeError;
 use pyo3::types::{
-    PyAnyMethods, PyBool, PyBoolMethods, PyDict, PyDictMethods, PyInt, PyString, PyStringMethods,
-    PyTupleMethods, PyType, PyTypeMethods,
+    PyAnyMethods, PyBool, PyBoolMethods, PyDict, PyDictMethods, PyInt, PyList, PyString,
+    PyStringMethods, PyTuple, PyTupleMethods, PyType, PyTypeMethods,
 };
 use pyo3::{Bound, Py, PyAny, PyErr, PyResult, intern, pyclass};
 use refix_message::{FieldWriter, Tag};
@@ -192,6 +192,9 @@ impl Keyword {
             ValueType::Time => time(writer, tag, value),
             ValueType::UtcTimestamp => utc_timestamp(writer, tag, value),
             ValueType::MonthYear => month_year(writer, tag, value),
+            ValueType::MultipleValues(coded) => {
+                multiple_values(writer, tag, coded.as_deref(), value)
+            }
             ValueType::Unsupported => return Err(unsupported(class, name)?),
         };
         written.map_err(|refused| match name.to_str() {
@@ -294,4 +297,51 @@ fn utc_timestamp(
 fn month_year(writer: &mut FieldWriter, tag: Tag, value: &Bound<'_, PyAny>) -> Result<(), Refused> {
     writer.write_month_year(tag, value::month_year(value)?);
     Ok(())
+}
+
+fn multiple_values(
+    writer: &mut FieldWriter,
+    tag: Tag,
+    coded: Option<&Coded>,
+    value: &Bound<'_, PyAny>,
+) -> Result<(), Refused> {
+    // A `str` is a sequence too, and would be written one character at a time.
+    if !value.is_instance_of::<PyTuple>() && !value.is_instance_of::<PyList>() {
+        return Err(Refused::wrong_type("a tuple or a list", value));
+    }
+    let mut joined = String::new();
+    for item in value.try_iter()? {
+        let item = item?;
+        let code = one_of_multiple_values(coded, &item)?;
+        let code = code.to_str()?;
+        // A space parts two values, so a value cannot hold one.
+        if code.is_empty() || code.contains(' ') {
+            return Err(Refused::unwritable(&item));
+        }
+        if !joined.is_empty() {
+            joined.push(' ');
+        }
+        joined.push_str(code);
+    }
+    Ok(writer.write_str(tag, &joined)?)
+}
+
+/// Returns the text that `item`, one of the values of a field, is written as.
+fn one_of_multiple_values<'py>(
+    coded: Option<&Coded>,
+    item: &Bound<'py, PyAny>,
+) -> Result<Bound<'py, PyString>, Refused> {
+    let Some(coded) = coded else {
+        return match item.cast::<PyString>() {
+            Ok(text) => Ok(text.clone()),
+            Err(_) => Err(Refused::wrong_type("str values", item)),
+        };
+    };
+    let Some(code) = coded.code(item)? else {
+        let expected = format!("members of {} or Unrecognized", coded.name(item.py())?);
+        return Err(Refused::wrong_type(expected, item));
+    };
+    // An `Unrecognized` can hold a value of any type.
+    code.cast_into::<PyString>()
+        .map_err(|_| Refused::unwritable(item))
 }

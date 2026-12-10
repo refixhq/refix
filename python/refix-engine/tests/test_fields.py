@@ -256,6 +256,33 @@ class TestBuild:
 
         assert str(excinfo.value) == expected
 
+    def test_multiple_values_are_written(self):
+        message = NewOrderSingle(
+            exec_inst=("1", "6"),
+            quote_condition=[QuoteCondition.OPEN, Unrecognized("Z")],
+        )
+
+        assert str(message.raw) == "18=1 6|276=A Z"
+        assert message.exec_inst == ("1", "6")
+        assert message.quote_condition == (QuoteCondition.OPEN, Unrecognized("Z"))
+
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [
+            ((), "empty value for exec_inst (18)"),
+            (("A B",), "'A B' cannot be written to exec_inst (18)"),
+            (("",), "'' cannot be written to exec_inst (18)"),
+            (("A\x01",), "separator in the value for exec_inst (18)"),
+        ],
+    )
+    def test_multiple_values_that_cannot_be_written_raise(
+        self, value: tuple[str, ...], expected: str
+    ):
+        with pytest.raises(WriteError) as excinfo:
+            NewOrderSingle(exec_inst=value)
+
+        assert str(excinfo.value) == expected
+
     def test_numbers_and_booleans_are_written(self):
         message = NewOrderSingle(
             order_qty=100, poss_dup_flag=True, price=Decimal("101.50")
@@ -288,6 +315,13 @@ class TestBuild:
         ("keyword", "value", "expected"),
         [
             ("symbol", 1, "symbol takes a str, not int"),
+            ("exec_inst", "16", "exec_inst takes a tuple or a list, not str"),
+            ("exec_inst", (1,), "exec_inst takes str values, not int"),
+            (
+                "quote_condition",
+                ("A",),
+                "quote_condition takes members of QuoteCondition or Unrecognized, not str",
+            ),
             ("side", "1", "side takes a member of Side or an Unrecognized, not str"),
             (
                 "party_role",
