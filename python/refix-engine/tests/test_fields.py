@@ -116,6 +116,28 @@ class SecurityDefinition(fields.Message):
     text = fields.Str(58)
 
 
+class Seal(fields.Component):
+    signature = fields.Bytes(89, length=93)
+
+
+class Signed(fields.Message):
+    seal = fields.View(Seal)
+
+
+class Attachment(fields.GroupInstance):
+    name = fields.Str(58)
+    content = fields.Bytes(96, length=95)
+
+
+class Sealed(fields.GroupInstance):
+    signature = fields.Bytes(89, length=93)
+
+
+class Email(fields.Message):
+    attachments = fields.Group(700, Attachment)
+    seals = fields.Group(701, Sealed)
+
+
 class Empty(fields.GroupInstance):
     pass
 
@@ -521,6 +543,34 @@ class TestBuild:
 
         with pytest.raises(TypeError, match=expected):
             News(raw_data_length=3)
+
+    def test_a_built_component_keeps_a_length_it_does_not_declare(self):
+        message = Signed(seal=Seal(signature=b"a\x01b"))
+
+        assert message.raw.bytes == b"93=3\x0189=a\x01b\x01"
+
+    def test_a_read_component_keeps_a_length_it_does_not_declare(self):
+        received = Signed.from_raw(Signed(seal=Seal(signature=b"ab")).raw)
+
+        assert Signed(seal=received.seal).raw.bytes == b"93=2\x0189=ab\x01"
+
+    def test_a_group_instance_reads_data_whose_length_it_does_not_declare(self):
+        attachments = [
+            Attachment(name="first", content=b"a\x01b"),
+            Attachment(name="second", content=b"c"),
+        ]
+
+        email = Email(attachments=attachments)
+
+        assert [attachment.content for attachment in email.attachments] == [
+            b"a\x01b",
+            b"c",
+        ]
+
+    def test_a_group_instance_that_starts_with_data_is_written(self):
+        email = Email(seals=[Sealed(signature=b"ab")])
+
+        assert email.raw.bytes == b"701=1\x0193=2\x0189=ab\x01"
 
     def test_empty_data_raises(self):
         with pytest.raises(WriteError) as excinfo:

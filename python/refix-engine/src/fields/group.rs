@@ -33,8 +33,12 @@ impl Group {
             };
 
             let count_tag = Tag(slf.as_super().get().tag());
-            let delimiter = Tag(first.get().tag());
-            let mut members: Vec<_> = fields.iter().map(|field| Tag(field.get().tag())).collect();
+            let delimiter = first
+                .get()
+                .tags()
+                .next()
+                .expect("a declaration has a field");
+            let mut members: Vec<_> = fields.iter().flat_map(|field| field.get().tags()).collect();
             members.sort_unstable();
             members.dedup();
             let mut nested = Vec::new();
