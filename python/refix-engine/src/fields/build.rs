@@ -184,6 +184,7 @@ impl Keyword {
             ValueType::Str => text(writer, tag, value),
             ValueType::CodedStr(coded) => coded_text(writer, tag, coded, value),
             ValueType::Int => int(writer, tag, value),
+            ValueType::CodedInt(coded) => coded_int(writer, tag, coded, value),
             ValueType::Uint => uint(writer, tag, value),
             ValueType::Decimal => decimal(writer, tag, value),
             ValueType::Bool => boolean(writer, tag, value),
@@ -226,6 +227,21 @@ fn coded_text(
 fn int(writer: &mut FieldWriter, tag: Tag, value: &Bound<'_, PyAny>) -> Result<(), Refused> {
     let number = whole(value)?.extract();
     writer.write_int(tag, number.map_err(|_| Refused::unwritable(value))?);
+    Ok(())
+}
+
+fn coded_int(
+    writer: &mut FieldWriter,
+    tag: Tag,
+    coded: &Coded,
+    value: &Bound<'_, PyAny>,
+) -> Result<(), Refused> {
+    let Some(code) = coded.code(value)? else {
+        return Err(Refused::wrong_type(coded.expected(value.py())?, value));
+    };
+    // An `Unrecognized` can hold a value of any type.
+    let number = whole(&code).ok().and_then(|code| code.extract().ok());
+    writer.write_int(tag, number.ok_or_else(|| Refused::unwritable(value))?);
     Ok(())
 }
 

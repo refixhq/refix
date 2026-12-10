@@ -55,7 +55,7 @@ impl Str {
 /// A field read as an integer, or as a member of an enum.
 #[pyclass(extends = Field, frozen, module = "refix.fields")]
 pub(crate) struct Int {
-    coded: Option<Coded>,
+    coded: Option<Arc<Coded>>,
 }
 
 #[pymethods]
@@ -67,10 +67,9 @@ impl Int {
         r#enum: Option<Bound<'_, PyType>>,
         required: bool,
     ) -> PyResult<PyClassInitializer<Self>> {
-        let coded = r#enum.map(Coded::integer).transpose()?;
-        // A member of an enum is not written yet.
-        let value_type = match coded {
-            Some(_) => ValueType::Unsupported,
+        let coded = r#enum.map(Coded::integer).transpose()?.map(Arc::new);
+        let value_type = match &coded {
+            Some(coded) => ValueType::CodedInt(Arc::clone(coded)),
             None => ValueType::Int,
         };
         let field = Field::new(tag, required, value_type);
@@ -82,7 +81,7 @@ impl Int {
         obj: Option<&Bound<'py, PyAny>>,
         _owner: &Bound<'_, PyAny>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let coded = slf.get().coded.as_ref();
+        let coded = slf.get().coded.as_deref();
         Field::get(slf.as_super(), obj, |py, scope, tag| {
             match (raw::get_int(scope, tag)?, coded) {
                 (Some(value), Some(coded)) => coded.member(value.into_bound_py_any(py)?),
@@ -92,7 +91,7 @@ impl Int {
     }
 
     fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
-        Field::repr(slf.as_super(), slf.get().coded.as_ref())
+        Field::repr(slf.as_super(), slf.get().coded.as_deref())
     }
 }
 
@@ -386,6 +385,8 @@ pub(super) enum ValueType {
     /// A member of the enum of the declaration, written as text.
     CodedStr(Arc<Coded>),
     Int,
+    /// A member of the enum of the declaration, written as an integer.
+    CodedInt(Arc<Coded>),
     Uint,
     Decimal,
     Bool,
