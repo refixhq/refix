@@ -332,9 +332,9 @@ mod tests {
 
 import refix
 
-if tuple(map(int, refix.__version__.split(".")[:2])) < (0, 14):
+if tuple(map(int, refix.__version__.split(".")[:2])) < (0, 15):
     raise ImportError(
-        f"{__name__} needs refix 0.14 or newer, but refix {refix.__version__} is installed"
+        f"{__name__} needs refix 0.15 or newer, but refix {refix.__version__} is installed"
     )
 
 from refix import Codec, Dialect, RawMessage
@@ -599,7 +599,7 @@ class ExecInst(enum.StrEnum):
     }
 
     #[test]
-    fn a_data_field_reads_as_bytes() {
+    fn a_data_field_names_its_length() {
         let generated = generated(
             vec![message("Logon", "A", vec![field_ref(96)])],
             vec![
@@ -612,7 +612,25 @@ class ExecInst(enum.StrEnum):
             vec![],
         );
 
-        assert!(listing(&generated).contains("    raw_data = fields.Bytes(96)\n"));
+        assert!(listing(&generated).contains("    raw_data = fields.Bytes(96, length=95)\n"));
+    }
+
+    #[test]
+    fn a_required_data_field_names_its_length_before_the_keyword() {
+        let generated = generated(
+            vec![message("Logon", "A", vec![required_field_ref(96)])],
+            vec![
+                field("RawDataLength", 95, DataType::Length, &[]),
+                Field {
+                    length_tag: Some(Tag(95)),
+                    ..field("RawData", 96, DataType::Data, &[])
+                },
+            ],
+            vec![],
+        );
+
+        let expected = "    raw_data = fields.Bytes(96, length=95, required=True)\n";
+        assert!(listing(&generated).contains(expected));
     }
 
     #[test]
@@ -692,9 +710,9 @@ class ExecInst(enum.StrEnum):
 
 import refix
 
-if tuple(map(int, refix.__version__.split(".")[:2])) < (0, 14):
+if tuple(map(int, refix.__version__.split(".")[:2])) < (0, 15):
     raise ImportError(
-        f"{__name__} needs refix 0.14 or newer, but refix {refix.__version__} is installed"
+        f"{__name__} needs refix 0.15 or newer, but refix {refix.__version__} is installed"
     )
 
 from refix import Codec, Dialect, RawMessage
@@ -708,9 +726,9 @@ from .messages import Logout as Logout"#
 
 import refix
 
-if tuple(map(int, refix.__version__.split(".")[:2])) < (0, 14):
+if tuple(map(int, refix.__version__.split(".")[:2])) < (0, 15):
     raise ImportError(
-        f"{__name__} needs refix 0.14 or newer, but refix {refix.__version__} is installed"
+        f"{__name__} needs refix 0.15 or newer, but refix {refix.__version__} is installed"
     )
 
 from refix import Dialect"#
@@ -819,9 +837,9 @@ from refix import Dialect"#
 
 import refix
 
-if tuple(map(int, refix.__version__.split(".")[:2])) < (0, 14):
+if tuple(map(int, refix.__version__.split(".")[:2])) < (0, 15):
     raise ImportError(
-        f"{__name__} needs refix 0.14 or newer, but refix {refix.__version__} is installed"
+        f"{__name__} needs refix 0.15 or newer, but refix {refix.__version__} is installed"
     )
 
 from refix import Codec, Dialect, RawMessage

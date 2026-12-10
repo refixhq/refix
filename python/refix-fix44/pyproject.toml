@@ -15,7 +15,7 @@ classifiers = [
     "Topic :: Office/Business :: Financial",
     "Typing :: Typed",
 ]
-dependencies = ["refix>=0.14"]
+dependencies = ["refix>=0.15"]
 
 [project.urls]
 Homepage = "https://refix.dev"
