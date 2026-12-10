@@ -4,7 +4,7 @@ pub(crate) mod value;
 use crate::raw::RawMessage;
 pub(crate) use error::Refused;
 use error::{WriteError, to_py_err};
-use pyo3::types::{PyAnyMethods, PyBool, PyStringMethods};
+use pyo3::types::{PyAnyMethods, PyBool};
 use pyo3::{Bound, PyAny, PyResult, pyclass, pyfunction, pymethods};
 use refix_message::{FieldWriter as CoreFieldWriter, Tag, Time, UtcTimestamp, frame as core_frame};
 use value::time_precision;
@@ -69,11 +69,8 @@ impl FieldWriter {
     ///
     /// Takes a `Decimal` or an `int`. NaN and infinity raise `WriteError`.
     fn write_decimal(&mut self, tag: u32, value: &Bound<'_, PyAny>) -> PyResult<()> {
-        let text =
-            value::decimal(value).map_err(|refused| refused.by_method("write_decimal", tag))?;
-        self.0
-            .write_str(Tag(tag), text.to_str()?)
-            .map_err(to_py_err)
+        value::write_decimal(&mut self.0, Tag(tag), value)
+            .map_err(|refused| refused.by_method("write_decimal", tag))
     }
 
     /// Write a field with `value` as a date, such as `20261103`.
