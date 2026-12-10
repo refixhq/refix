@@ -56,6 +56,11 @@ impl DeclaredTags {
     pub(super) fn known(&self) -> KnownTags<'_> {
         KnownTags::new(&self.tags)
     }
+
+    /// Whether an object of the class can contain the field `tag`.
+    pub(super) fn contains(&self, tag: Tag) -> bool {
+        self.tags.binary_search(&tag).is_ok()
+    }
 }
 
 /// Returns the fields `class` declares, maintaining the declaration order.

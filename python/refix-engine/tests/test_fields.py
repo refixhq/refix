@@ -100,6 +100,12 @@ class Instrument(fields.Component):
     symbol = fields.Str(55)
 
 
+class SecurityDefinition(fields.Message):
+    security_req_id = fields.Str(320)
+    instrument = fields.View(Instrument)
+    text = fields.Str(58)
+
+
 class Empty(fields.GroupInstance):
     pass
 
@@ -255,6 +261,53 @@ class TestBuild:
             NewOrderSingle(**{keyword: value})
 
         assert str(excinfo.value) == expected
+
+    def test_a_component_is_written_in_its_place(self):
+        message = SecurityDefinition(
+            text="new", instrument=Instrument(symbol="ACME"), security_req_id="R1"
+        )
+
+        assert str(message.raw) == "320=R1|55=ACME|58=new"
+        assert message.instrument.symbol == "ACME"
+
+    def test_a_component_read_from_a_message_is_passed_on(self):
+        received = SecurityDefinition(tokenize_body("35=d|320=R0|55=ACME|58=old|"))
+
+        message = SecurityDefinition(
+            security_req_id="R1", instrument=received.instrument
+        )
+
+        assert str(message.raw) == "320=R1|55=ACME"
+
+    def test_a_component_can_be_used_in_two_messages(self):
+        instrument = Instrument(symbol="ACME")
+
+        first = SecurityDefinition(security_req_id="R1", instrument=instrument)
+        second = SecurityDefinition(security_req_id="R2", instrument=instrument)
+
+        assert str(first.raw) == "320=R1|55=ACME"
+        assert str(second.raw) == "320=R2|55=ACME"
+
+    def test_a_component_with_no_fields_writes_nothing(self):
+        assert SecurityDefinition(instrument=Instrument()).raw.bytes == b""
+
+    def test_a_group_instance_takes_a_component(self):
+        underlying = UnderlyingInstrument(underlying_symbol="ACME")
+
+        instance = UndInstrmtGrp(underlying_instrument=underlying)
+
+        assert str(instance.raw) == "311=ACME"
+        assert instance.underlying_instrument.underlying_symbol == "ACME"
+
+    @pytest.mark.parametrize(
+        ("value", "given"),
+        [(Trailer(), "Trailer"), ("ACME", "str")],
+    )
+    def test_an_object_of_another_class_raises(self, value: object, given: str):
+        expected = f"instrument takes an object of Instrument, not {given}"
+
+        with pytest.raises(TypeError, match=expected):
+            SecurityDefinition(instrument=value)
 
     def test_multiple_values_are_written(self):
         message = NewOrderSingle(
