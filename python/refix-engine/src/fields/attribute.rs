@@ -4,7 +4,7 @@ use pyo3::sync::PyOnceLock;
 use pyo3::types::{PyAnyMethods, PyDict, PyDictMethods, PyString, PyTypeMethods};
 use pyo3::{Bound, Py, PyAny, PyResult, intern};
 
-// The attribute a declaration is assigned to, which is where it caches.
+/// The attribute a declaration is assigned to, which is where it caches.
 pub(super) struct Attribute {
     name: PyOnceLock<Py<PyString>>,
 }
@@ -16,13 +16,13 @@ impl Attribute {
         }
     }
 
-    // Keeps the name Python passes to `__set_name__`.
+    /// Keeps the name Python passes to `__set_name__`.
     pub(super) fn set_name(&self, name: Bound<'_, PyString>) {
         let _ = self.name.set(name.py(), name.unbind());
     }
 
-    // Reads from the object with `read` and caches the value on it. Access
-    // on the class returns `declaration`.
+    /// Reads from the object with `read` and caches the value on it. Access
+    /// on the class returns `declaration`.
     pub(super) fn get<'py>(
         &self,
         declaration: &Bound<'py, PyAny>,

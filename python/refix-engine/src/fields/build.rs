@@ -11,7 +11,7 @@ use pyo3::types::{
 use pyo3::{Bound, Py, PyAny, PyErr, PyResult, intern, pyclass};
 use refix_message::{FieldWriter, Tag};
 
-// The digits in the fraction of a time or a timestamp given as a keyword.
+/// The digits in the fraction of a time or a timestamp given as a keyword.
 const MILLISECONDS: u8 = 3;
 
 // The keywords a class takes, in the order their fields are written.
@@ -19,29 +19,32 @@ const MILLISECONDS: u8 = 3;
 // Built on first use and kept on the class.
 #[pyclass(frozen, name = "_DeclaredKeywords", module = "refix._core")]
 struct DeclaredKeywords {
-    // The address of the class the keywords were built for.
-    // A subclass finds its parent's keywords first and needs its own.
+    /// The address of the class the keywords were built for.
+    /// A subclass finds its parent's keywords first and needs its own.
     class: usize,
     keywords: Vec<Keyword>,
-    // The place of each keyword in `keywords`.
+    /// The place of each keyword in `keywords`.
     places: Py<PyDict>,
 }
 
-// One keyword and what is declared under its name.
+/// One keyword and what is declared under its name.
 struct Keyword {
     name: Py<PyString>,
     declaration: Declaration,
 }
 
-// What a class declares under the name of a keyword.
+/// What a class declares under the name of a keyword.
 enum Declaration {
-    Field { tag: Tag, value_type: ValueType },
-    // A component, which is not written yet.
+    Field {
+        tag: Tag,
+        value_type: ValueType,
+    },
+    /// A component, which is not written yet.
     Component,
 }
 
 impl DeclaredKeywords {
-    // Returns the keywords of `class`, building them on first use.
+    /// Returns the keywords of `class`, building them on first use.
     fn of<'py>(class: &Bound<'py, PyType>) -> PyResult<Bound<'py, Self>> {
         let py = class.py();
         let name = intern!(py, "_refix_keywords");
@@ -87,7 +90,7 @@ impl DeclaredKeywords {
         })
     }
 
-    // Returns the place of the keyword `name` among the declared ones.
+    /// Returns the place of the keyword `name` among the declared ones.
     fn place(&self, class: &Bound<'_, PyType>, name: &Bound<'_, PyAny>) -> PyResult<usize> {
         match self.places.bind(class.py()).get_item(name)? {
             Some(place) => place.extract(),
@@ -99,8 +102,8 @@ impl DeclaredKeywords {
     }
 }
 
-// Returns what `declared`, assigned to `name` in a class, gives the class as a keyword, or `None`
-// when it gives none.
+/// Returns what `declared`, assigned to `name` in a class, gives the class as a keyword, or `None`
+/// when it gives none.
 fn declaration_of(
     name: &Bound<'_, PyString>,
     declared: &Bound<'_, PyAny>,
@@ -120,7 +123,7 @@ fn declaration_of(
     Ok(component.then_some(Declaration::Component))
 }
 
-// Writes the fields that `keywords` give an object of `class`.
+/// Writes the fields that `keywords` give an object of `class`.
 pub(super) fn build(
     class: &Bound<'_, PyType>,
     keywords: Option<&Bound<'_, PyDict>>,
@@ -148,7 +151,7 @@ pub(super) fn build(
     Py::new(py, RawMessage::new(writer.finish()))
 }
 
-// The error for keywords given with a raw object to wrap.
+/// The error for keywords given with a raw object to wrap.
 pub(super) fn raw_and_keywords(class: &Bound<'_, PyType>) -> PyResult<PyErr> {
     Ok(PyTypeError::new_err(format!(
         "{}() takes a raw object or keywords, not both",
@@ -156,7 +159,7 @@ pub(super) fn raw_and_keywords(class: &Bound<'_, PyType>) -> PyResult<PyErr> {
     )))
 }
 
-// The error for a keyword whose type of value is not written yet.
+/// The error for a keyword whose type of value is not written yet.
 fn unsupported(class: &Bound<'_, PyType>, name: &Bound<'_, PyString>) -> PyResult<PyErr> {
     Ok(PyTypeError::new_err(format!(
         "{}() cannot take '{name}' yet",
@@ -165,7 +168,7 @@ fn unsupported(class: &Bound<'_, PyType>, name: &Bound<'_, PyString>) -> PyResul
 }
 
 impl Keyword {
-    // Writes `value` as the field of this keyword.
+    /// Writes `value` as the field of this keyword.
     fn write(
         &self,
         class: &Bound<'_, PyType>,
@@ -232,7 +235,7 @@ fn uint(writer: &mut FieldWriter, tag: Tag, value: &Bound<'_, PyAny>) -> Result<
     Ok(())
 }
 
-// Returns `value` when it is an `int` and not a `bool`.
+/// Returns `value` when it is an `int` and not a `bool`.
 fn whole<'a, 'py>(value: &'a Bound<'py, PyAny>) -> Result<&'a Bound<'py, PyAny>, Refused> {
     if !value.is_instance_of::<PyInt>() || value.is_instance_of::<PyBool>() {
         return Err(Refused::wrong_type("an int", value));

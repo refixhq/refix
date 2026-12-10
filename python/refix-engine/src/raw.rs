@@ -170,7 +170,7 @@ pub(crate) struct Scope {
 }
 
 impl Scope {
-    // The scope of every field of `message`.
+    /// The scope of every field of `message`.
     pub(crate) fn whole(message: Py<RawMessage>) -> Self {
         let scope = message.get().scope();
         let (start, end) = (scope.start(), scope.end());

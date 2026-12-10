@@ -12,21 +12,21 @@ static INT_ENUM: PyOnceLock<Py<PyType>> = PyOnceLock::new();
 /// `refix.enums.Unrecognized`, imported on first use.
 static UNRECOGNIZED: PyOnceLock<Py<PyType>> = PyOnceLock::new();
 
-// The enum of a coded field, with its members by value.
+/// The enum of a coded field, with its members by value.
 pub(super) struct Coded {
     class: Py<PyType>,
-    // Built on the first read, so defining a message class does not walk the enum.
+    /// Built on the first read, so defining a message class does not walk the enum.
     members: PyOnceLock<Py<PyDict>>,
 }
 
 impl Coded {
-    // Takes the enum of a field read as text.
+    /// Takes the enum of a field read as text.
     pub(super) fn text(class: Bound<'_, PyType>) -> PyResult<Self> {
         let base = STR_ENUM.import(class.py(), "enum", "StrEnum")?;
         Self::new(class, base)
     }
 
-    // Takes the enum of a field read as an integer.
+    /// Takes the enum of a field read as an integer.
     pub(super) fn integer(class: Bound<'_, PyType>) -> PyResult<Self> {
         let base = INT_ENUM.import(class.py(), "enum", "IntEnum")?;
         Self::new(class, base)
@@ -47,7 +47,7 @@ impl Coded {
         })
     }
 
-    // Returns the member with `value`, or `Unrecognized(value)` when there is none.
+    /// Returns the member with `value`, or `Unrecognized(value)` when there is none.
     pub(super) fn member<'py>(&self, value: Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
         let py = value.py();
         let members = self.members.get_or_try_init(py, || self.members(py))?;
@@ -59,7 +59,7 @@ impl Coded {
         }
     }
 
-    // Returns the code of `value` when it is a member of the enum or an `Unrecognized`.
+    /// Returns the code of `value` when it is a member of the enum or an `Unrecognized`.
     pub(super) fn code<'py>(
         &self,
         value: &Bound<'py, PyAny>,
@@ -72,7 +72,7 @@ impl Coded {
         Ok(None)
     }
 
-    // Says what a keyword of the field takes, for an error.
+    /// Says what a keyword of the field takes, for an error.
     pub(super) fn expected(&self, py: Python<'_>) -> PyResult<String> {
         Ok(format!("a member of {} or an Unrecognized", self.name(py)?))
     }

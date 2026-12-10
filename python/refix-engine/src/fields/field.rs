@@ -379,11 +379,11 @@ impl MultipleValues {
     }
 }
 
-// The type of value that the keyword of a declaration takes.
+/// The type of value that the keyword of a declaration takes.
 #[derive(Clone)]
 pub(super) enum ValueType {
     Str,
-    // A member of the enum of the declaration, written as text.
+    /// A member of the enum of the declaration, written as text.
     CodedStr(Arc<Coded>),
     Int,
     Uint,
@@ -393,7 +393,7 @@ pub(super) enum ValueType {
     Time,
     UtcTimestamp,
     MonthYear,
-    // A type of value that is not written yet.
+    /// A type of value that is not written yet.
     Unsupported,
 }
 
@@ -402,7 +402,7 @@ pub(super) enum ValueType {
 pub(crate) struct Field {
     tag: u32,
     required: bool,
-    // The type of value its keyword takes, or `None` when it has no keyword.
+    /// The type of value its keyword takes, or `None` when it has no keyword.
     value_type: Option<ValueType>,
     attribute: Attribute,
 }
@@ -417,7 +417,7 @@ impl Field {
         }
     }
 
-    // A declaration that only reads its field, and so has no keyword.
+    /// A declaration that only reads its field, and so has no keyword.
     pub(super) fn read_only(tag: u32, required: bool) -> Self {
         Self {
             tag,
@@ -431,7 +431,7 @@ impl Field {
         self.value_type.clone()
     }
 
-    // Reads the field with `read` and caches the value on the instance.
+    /// Reads the field with `read` and caches the value on the instance.
     fn get<'py>(
         slf: &Bound<'py, Self>,
         obj: Option<&Bound<'py, PyAny>>,
@@ -450,13 +450,13 @@ impl Field {
         self.required
     }
 
-    // The keyword as a declaration writes it, or nothing when optional.
+    /// The keyword as a declaration writes it, or nothing when optional.
     pub(super) fn required_argument(&self) -> &'static str {
         if self.required { ", required=True" } else { "" }
     }
 
-    // Reads from the object with `read` and caches the value on it. A
-    // required field that reads as `None` is missing.
+    /// Reads from the object with `read` and caches the value on it. A
+    /// required field that reads as `None` is missing.
     pub(super) fn get_from<'py>(
         slf: &Bound<'py, Self>,
         obj: Option<&Bound<'py, PyAny>>,
@@ -472,7 +472,7 @@ impl Field {
         })
     }
 
-    // Writes the declaration as it is constructed, such as `Str(54, Side)`.
+    /// Writes the declaration as it is constructed, such as `Str(54, Side)`.
     fn repr(slf: &Bound<'_, Self>, coded: Option<&Coded>) -> PyResult<String> {
         let name = slf.get_type().qualname()?;
         let tag = slf.get().tag;
