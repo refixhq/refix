@@ -403,6 +403,42 @@ class TestBuild:
 
         assert str(excinfo.value) == expected
 
+    @pytest.mark.parametrize(
+        ("declaration", "expected"),
+        [
+            (fields.Str(70, required=True), "a str"),
+            (
+                fields.Str(54, Side, required=True),
+                "a member of Side or an Unrecognized",
+            ),
+            (
+                fields.Int(452, PartyRole, required=True),
+                "a member of PartyRole or an Unrecognized",
+            ),
+            (fields.Int(38, required=True), "an int"),
+            (fields.Uint(34, required=True), "an int"),
+            (fields.Decimal(44, required=True), "a Decimal or an int"),
+            (fields.Bool(43, required=True), "a bool"),
+            (fields.Bytes(96, required=True), "bytes"),
+            (fields.Date(75, required=True), "a date"),
+            (fields.Time(273, required=True), "a time"),
+            (fields.UtcTimestamp(60, required=True), "a datetime"),
+            (fields.MonthYear(200, required=True), "a MonthYear"),
+            (fields.MultipleValues(18, required=True), "a tuple or a list"),
+            (fields.Group(453, Parties, required=True), "a tuple or a list"),
+        ],
+    )
+    def test_none_for_a_required_keyword_raises(
+        self, declaration: object, expected: str
+    ):
+        class Holder(fields.Message):
+            value = declaration
+
+        with pytest.raises(TypeError) as excinfo:
+            Holder(value=None)
+
+        assert str(excinfo.value) == f"value takes {expected}, not NoneType"
+
     def test_bytes_are_written(self):
         message = NewOrderSingle(raw_data=b"\xff\xfe")
 

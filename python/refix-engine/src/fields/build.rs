@@ -39,6 +39,7 @@ struct Keyword {
 enum Declaration {
     Field {
         tag: Tag,
+        required: bool,
         value_type: ValueType,
     },
     /// A component of this class.
@@ -120,8 +121,11 @@ fn declaration_of(
         let Some(value_type) = field.value_type() else {
             return Ok(None);
         };
-        let tag = Tag(field.tag());
-        return Ok(Some(Declaration::Field { tag, value_type }));
+        return Ok(Some(Declaration::Field {
+            tag: Tag(field.tag()),
+            required: field.is_required(),
+            value_type,
+        }));
     }
     let Ok(view) = declared.cast::<View>() else {
         return Ok(None);
@@ -147,10 +151,11 @@ pub(super) fn build(
         let mut given = Vec::with_capacity(keywords.len());
         for (name, value) in keywords.iter() {
             let place = declared.place(class, &name)?;
-            // A keyword that is `None` leaves its field out.
-            if !value.is_none() {
-                given.push((place, value));
+            // A keyword that is `None` leaves its field out, which a required one cannot do.
+            if value.is_none() && !declared.keywords[place].is_required() {
+                continue;
             }
+            given.push((place, value));
         }
 
         // The fields are written in the order of the class, not of the call.
@@ -171,6 +176,11 @@ pub(super) fn raw_and_keywords(class: &Bound<'_, PyType>) -> PyResult<PyErr> {
 }
 
 impl Keyword {
+    /// Whether the class declares this keyword as required.
+    fn is_required(&self) -> bool {
+        matches!(self.declaration, Declaration::Field { required: true, .. })
+    }
+
     /// The field this keyword writes, when it writes one.
     fn tag(&self) -> Option<Tag> {
         match &self.declaration {
@@ -194,7 +204,9 @@ impl Keyword {
     fn write(&self, writer: &mut FieldWriter, value: &Bound<'_, PyAny>) -> PyResult<()> {
         let name = self.name.bind(value.py());
         let (tag, written) = match &self.declaration {
-            Declaration::Field { tag, value_type } => {
+            Declaration::Field {
+                tag, value_type, ..
+            } => {
                 let tag = *tag;
                 let written = match value_type {
                     ValueType::Str => text(writer, tag, value),
