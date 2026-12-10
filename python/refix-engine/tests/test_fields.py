@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 import refix
-from refix import fields
+from refix import fields, values
 from refix.enums import Unrecognized
 from refix.errors import InvalidValueError, MissingFieldError, WriteError
 from test_raw_message import tokenize_bytes
@@ -426,7 +426,10 @@ class TestBuild:
             (fields.Bytes(96, required=True), "bytes"),
             (fields.Date(75, required=True), "a date"),
             (fields.Time(273, required=True), "a time"),
-            (fields.UtcTimestamp(60, required=True), "a datetime"),
+            (
+                fields.UtcTimestamp(60, required=True),
+                "a datetime or a values.UtcTimestamp",
+            ),
             (fields.MonthYear(200, required=True), "a MonthYear"),
             (fields.MultipleValues(18, required=True), "a tuple or a list"),
             (fields.Group(453, Parties, required=True), "a tuple or a list"),
@@ -544,6 +547,31 @@ class TestBuild:
         expected = "52=20261209-09:30:36.120|75=20261209|200=202612|273=09:30:36.120"
         assert str(message.raw) == expected
 
+    @pytest.mark.parametrize(
+        ("precision", "expected"),
+        [
+            (0, "52=20261209-09:30:36"),
+            (6, "52=20261209-09:30:36.120450"),
+            (9, "52=20261209-09:30:36.120450000"),
+        ],
+    )
+    def test_a_timestamp_is_written_with_its_precision(
+        self, precision: int, expected: str
+    ):
+        now = datetime(2026, 12, 9, 9, 30, 36, 120450, tzinfo=UTC)
+
+        message = NewOrderSingle(sending_time=values.UtcTimestamp(now, precision))
+
+        assert str(message.raw) == expected
+
+    def test_a_timestamp_is_written_from_nanoseconds(self):
+        stamp = values.UtcTimestamp.from_ns(1_796_808_636_120_450_789, 9)
+
+        message = NewOrderSingle(sending_time=stamp)
+
+        assert str(message.raw) == "52=20261209-09:30:36.120450789"
+        assert message.sending_time_ns == 1_796_808_636_120_450_789
+
     def test_a_time_without_a_time_zone_raises(self):
         naive = datetime(2026, 12, 9, 9, 30)  # noqa: DTZ001
 
@@ -594,7 +622,7 @@ class TestBuild:
             (
                 "sending_time",
                 date(2026, 12, 9),
-                "sending_time takes a datetime, not date",
+                "sending_time takes a datetime or a values.UtcTimestamp, not date",
             ),
             (
                 "maturity_month_year",

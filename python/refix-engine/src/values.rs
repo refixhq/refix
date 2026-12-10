@@ -12,6 +12,12 @@ use refix_message::UtcTimestamp as CoreUtcTimestamp;
 #[derive(PartialEq, Eq, Hash)]
 pub(crate) struct UtcTimestamp(CoreUtcTimestamp);
 
+impl UtcTimestamp {
+    pub(crate) fn core(&self) -> CoreUtcTimestamp {
+        self.0
+    }
+}
+
 #[pymethods]
 impl UtcTimestamp {
     #[new]
