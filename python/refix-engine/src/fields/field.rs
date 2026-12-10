@@ -173,8 +173,7 @@ impl Bytes {
     #[new]
     #[pyo3(signature = (tag, /, *, required = false))]
     fn new(tag: u32, required: bool) -> PyClassInitializer<Self> {
-        PyClassInitializer::from(Field::new(tag, required, ValueType::Unsupported))
-            .add_subclass(Self)
+        PyClassInitializer::from(Field::new(tag, required, ValueType::Bytes)).add_subclass(Self)
     }
 
     fn __get__<'py>(
@@ -388,6 +387,7 @@ pub(super) enum ValueType {
     Uint,
     Decimal,
     Bool,
+    Bytes,
     Date,
     Time,
     UtcTimestamp,
@@ -396,8 +396,6 @@ pub(super) enum ValueType {
     MultipleValues(Option<Arc<Coded>>),
     /// A sequence of objects of this class, the instances of a group.
     Group(Arc<Py<PyType>>),
-    /// A type of value that is not written yet.
-    Unsupported,
 }
 
 // The base class for every field type.

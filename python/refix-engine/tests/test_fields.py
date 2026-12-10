@@ -397,6 +397,25 @@ class TestBuild:
 
         assert str(excinfo.value) == expected
 
+    def test_bytes_are_written(self):
+        message = NewOrderSingle(raw_data=b"\xff\xfe")
+
+        assert message.raw.bytes == b"96=\xff\xfe\x01"
+        assert message.raw_data == b"\xff\xfe"
+
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [
+            (b"", "empty value for raw_data (96)"),
+            (b"a\x01b", "separator in the value for raw_data (96)"),
+        ],
+    )
+    def test_bytes_that_cannot_be_written_raise(self, value: bytes, expected: str):
+        with pytest.raises(WriteError) as excinfo:
+            NewOrderSingle(raw_data=value)
+
+        assert str(excinfo.value) == expected
+
     def test_numbers_and_booleans_are_written(self):
         message = NewOrderSingle(
             order_qty=100, poss_dup_flag=True, price=Decimal("101.50")
@@ -429,6 +448,7 @@ class TestBuild:
         ("keyword", "value", "expected"),
         [
             ("symbol", 1, "symbol takes a str, not int"),
+            ("raw_data", "abc", "raw_data takes bytes, not str"),
             (
                 "party_ids",
                 Parties(party_id="AL"),
