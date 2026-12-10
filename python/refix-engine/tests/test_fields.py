@@ -208,6 +208,37 @@ class TestBuild:
         assert Instrument(symbol="ACME").symbol == "ACME"
         assert Parties(party_id="AL").party_id == "AL"
 
+    def test_a_member_of_an_enum_is_written(self):
+        message = NewOrderSingle(side=Side.BUY)
+
+        assert str(message.raw) == "54=1"
+        assert message.side is Side.BUY
+
+    def test_an_unrecognized_code_is_written(self):
+        message = NewOrderSingle(side=Unrecognized("Z"))
+
+        assert str(message.raw) == "54=Z"
+        assert message.side == Unrecognized("Z")
+
+    @pytest.mark.parametrize(
+        ("keyword", "value", "expected"),
+        [
+            (
+                "side",
+                Unrecognized(5),
+                "Unrecognized(value=5) cannot be written to side (54)",
+            ),
+            ("side", Unrecognized(""), "empty value for side (54)"),
+        ],
+    )
+    def test_an_unrecognized_code_that_cannot_be_written_raises(
+        self, keyword: str, value: object, expected: str
+    ):
+        with pytest.raises(WriteError) as excinfo:
+            NewOrderSingle(**{keyword: value})
+
+        assert str(excinfo.value) == expected
+
     def test_numbers_and_booleans_are_written(self):
         message = NewOrderSingle(
             order_qty=100, poss_dup_flag=True, price=Decimal("101.50")
@@ -240,6 +271,7 @@ class TestBuild:
         ("keyword", "value", "expected"),
         [
             ("symbol", 1, "symbol takes a str, not int"),
+            ("side", "1", "side takes a member of Side or an Unrecognized, not str"),
             ("order_qty", "1", "order_qty takes an int, not str"),
             ("order_qty", True, "order_qty takes an int, not bool"),
             ("price", 1.5, "price takes a Decimal or an int, not float"),

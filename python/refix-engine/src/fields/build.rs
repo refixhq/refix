@@ -1,3 +1,4 @@
+use super::coded::Coded;
 use super::field::{Field, ValueType};
 use super::view::View;
 use crate::raw::RawMessage;
@@ -33,7 +34,6 @@ struct Keyword {
 }
 
 // What a class declares under the name of a keyword.
-#[derive(Clone, Copy)]
 enum Declaration {
     Field { tag: Tag, value_type: ValueType },
     // A component, which is not written yet.
@@ -173,11 +173,13 @@ impl Keyword {
         value: &Bound<'_, PyAny>,
     ) -> PyResult<()> {
         let name = self.name.bind(class.py());
-        let Declaration::Field { tag, value_type } = self.declaration else {
+        let Declaration::Field { tag, value_type } = &self.declaration else {
             return Err(unsupported(class, name)?);
         };
+        let tag = *tag;
         let written = match value_type {
             ValueType::Str => text(writer, tag, value),
+            ValueType::CodedStr(coded) => coded_text(writer, tag, coded, value),
             ValueType::Int => int(writer, tag, value),
             ValueType::Uint => uint(writer, tag, value),
             ValueType::Decimal => decimal(writer, tag, value),
@@ -200,6 +202,22 @@ fn text(writer: &mut FieldWriter, tag: Tag, value: &Bound<'_, PyAny>) -> Result<
         return Err(Refused::wrong_type("a str", value));
     };
     Ok(writer.write_str(tag, text.to_str()?)?)
+}
+
+fn coded_text(
+    writer: &mut FieldWriter,
+    tag: Tag,
+    coded: &Coded,
+    value: &Bound<'_, PyAny>,
+) -> Result<(), Refused> {
+    let Some(code) = coded.code(value)? else {
+        return Err(Refused::wrong_type(coded.expected(value.py())?, value));
+    };
+    // An `Unrecognized` can hold a value of any type.
+    let Ok(code) = code.cast::<PyString>() else {
+        return Err(Refused::unwritable(value));
+    };
+    Ok(writer.write_str(tag, code.to_str()?)?)
 }
 
 fn int(writer: &mut FieldWriter, tag: Tag, value: &Bound<'_, PyAny>) -> Result<(), Refused> {

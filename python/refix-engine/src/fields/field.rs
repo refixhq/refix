@@ -7,11 +7,12 @@ use pyo3::{
     Bound, IntoPyObjectExt, PyAny, PyClassInitializer, PyResult, Python, pyclass, pymethods,
 };
 use refix_message::Scope as CoreScope;
+use std::sync::Arc;
 
 /// A field read as text, or as a member of an enum.
 #[pyclass(extends = Field, frozen, module = "refix.fields")]
 pub(crate) struct Str {
-    coded: Option<Coded>,
+    coded: Option<Arc<Coded>>,
 }
 
 #[pymethods]
@@ -23,10 +24,9 @@ impl Str {
         r#enum: Option<Bound<'_, PyType>>,
         required: bool,
     ) -> PyResult<PyClassInitializer<Self>> {
-        let coded = r#enum.map(Coded::text).transpose()?;
-        // A member of an enum is not written yet.
-        let value_type = match coded {
-            Some(_) => ValueType::Unsupported,
+        let coded = r#enum.map(Coded::text).transpose()?.map(Arc::new);
+        let value_type = match &coded {
+            Some(coded) => ValueType::CodedStr(Arc::clone(coded)),
             None => ValueType::Str,
         };
         let field = Field::new(tag, required, value_type);
@@ -38,7 +38,7 @@ impl Str {
         obj: Option<&Bound<'py, PyAny>>,
         _owner: &Bound<'_, PyAny>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let coded = slf.get().coded.as_ref();
+        let coded = slf.get().coded.as_deref();
         Field::get(slf.as_super(), obj, |py, scope, tag| {
             match (raw::get_str(py, scope, tag)?, coded) {
                 (Some(value), Some(coded)) => coded.member(value.into_any()),
@@ -48,7 +48,7 @@ impl Str {
     }
 
     fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
-        Field::repr(slf.as_super(), slf.get().coded.as_ref())
+        Field::repr(slf.as_super(), slf.get().coded.as_deref())
     }
 }
 
@@ -380,9 +380,11 @@ impl MultipleValues {
 }
 
 // The type of value that the keyword of a declaration takes.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(super) enum ValueType {
     Str,
+    // A member of the enum of the declaration, written as text.
+    CodedStr(Arc<Coded>),
     Int,
     Uint,
     Decimal,
@@ -426,7 +428,7 @@ impl Field {
     }
 
     pub(super) fn value_type(&self) -> Option<ValueType> {
-        self.value_type
+        self.value_type.clone()
     }
 
     // Reads the field with `read` and caches the value on the instance.

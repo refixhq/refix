@@ -59,6 +59,24 @@ impl Coded {
         }
     }
 
+    // Returns the code of `value` when it is a member of the enum or an `Unrecognized`.
+    pub(super) fn code<'py>(
+        &self,
+        value: &Bound<'py, PyAny>,
+    ) -> PyResult<Option<Bound<'py, PyAny>>> {
+        let py = value.py();
+        let unrecognized = UNRECOGNIZED.import(py, "refix.enums", "Unrecognized")?;
+        if value.is_instance(self.class.bind(py))? || value.is_instance(unrecognized)? {
+            return value.getattr(intern!(py, "value")).map(Some);
+        }
+        Ok(None)
+    }
+
+    // Says what a keyword of the field takes, for an error.
+    pub(super) fn expected(&self, py: Python<'_>) -> PyResult<String> {
+        Ok(format!("a member of {} or an Unrecognized", self.name(py)?))
+    }
+
     pub(super) fn name<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyString>> {
         self.class.bind(py).qualname()
     }
