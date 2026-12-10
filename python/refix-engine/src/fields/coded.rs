@@ -65,8 +65,13 @@ impl Coded {
         value: &Bound<'py, PyAny>,
     ) -> PyResult<Option<Bound<'py, PyAny>>> {
         let py = value.py();
+        if value.is_instance(self.class.bind(py))? {
+            // A member keeps its value under this name.
+            // Its `value` is a property that calls into Python.
+            return value.getattr(intern!(py, "_value_")).map(Some);
+        }
         let unrecognized = UNRECOGNIZED.import(py, "refix.enums", "Unrecognized")?;
-        if value.is_instance(self.class.bind(py))? || value.is_instance(unrecognized)? {
+        if value.is_instance(unrecognized)? {
             return value.getattr(intern!(py, "value")).map(Some);
         }
         Ok(None)
