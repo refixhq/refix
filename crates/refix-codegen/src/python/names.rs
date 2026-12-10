@@ -23,36 +23,53 @@ const MODULE: &[&str] = &[
     "ClassVar",
     "Codec",
     "DIALECT",
+    "Decimal",
     "Dialect",
     "Header",
     "Message",
     "RawMessage",
+    "Sequence",
     "TYPE_CHECKING",
     "Trailer",
+    "Unrecognized",
     "_MESSAGES",
+    "bool",
     "bytes",
+    "datetime",
     "dict",
     "enum",
     "fields",
     "from_raw",
+    "int",
+    "list",
     "refix",
+    "str",
+    "tuple",
     "type",
+    "values",
 ];
 
-/// The members every message class defines or inherits, and `fields`, which
-/// its body looks up.
+/// The members every message class defines or inherits.
+const MESSAGE: &[&str] = &["MSG_TYPE", "from_raw", "header", "raw", "trailer"];
+
+/// The members every header, trailer or component class inherits.
+const VIEW: &[&str] = &["from_raw", "raw"];
+
+/// The members every group instance class inherits.
+const INSTANCE: &[&str] = &["from_raw", "raw"];
+
+/// The names the body of a class looks up.
 ///
-/// An accessor named `fields` would replace the module for the declarations
-/// after it.
-const MESSAGE: &[&str] = &["MSG_TYPE", "fields", "from_raw", "header", "raw", "trailer"];
+/// An accessor named `fields` would replace the module for the declarations after it, and one
+/// named like a type would replace the type in the annotations of the constructor.
+const LOOKED_UP: &[&str] = &[
+    "bool", "bytes", "datetime", "fields", "int", "list", "str", "tuple", "values",
+];
 
-/// The members every header, trailer or component class inherits, and
-/// `fields`, which its body looks up.
-const VIEW: &[&str] = &["fields", "from_raw", "raw"];
-
-/// The members every group instance class inherits, and `fields`, which its
-/// body looks up.
-const INSTANCE: &[&str] = &["fields", "from_raw", "raw"];
+/// The namespace of a class whose base gives it the `inherited` members.
+fn members_of_class(inherited: &[&str]) -> Namespace {
+    Namespace::with_generated(&[inherited, LOOKED_UP].concat())
+}
 
 /// Every name the generated Python uses, settled before anything is emitted.
 pub(super) struct Names {
@@ -112,7 +129,7 @@ impl Names {
             }
         }
         for message in dictionary.messages() {
-            let mut members = Namespace::with_generated(MESSAGE);
+            let mut members = members_of_class(MESSAGE);
             let used = names.classes_used(message.members());
             for member in flat::members(message.members()) {
                 if let flat::Member::Group(group) = member
@@ -130,7 +147,7 @@ impl Names {
             names.name_section(section, dictionary, &module)?;
         }
         for group in declared_groups(dictionary) {
-            let mut members = Namespace::with_generated(INSTANCE);
+            let mut members = members_of_class(INSTANCE);
             let used = names.classes_used(group.members());
             for nested in nested_groups(group) {
                 let class = names.group_class(nested);
@@ -141,7 +158,7 @@ impl Names {
             names.name_properties(group.members(), members)?;
         }
         for component in components(dictionary) {
-            let members = Namespace::with_generated(VIEW);
+            let members = members_of_class(VIEW);
             names.name_properties(component.members(), members)?;
         }
         Ok(names)
@@ -156,7 +173,7 @@ impl Names {
         module: &Namespace,
     ) -> Result<(), Error> {
         let members = section.members(dictionary);
-        let mut namespace = Namespace::with_generated(VIEW);
+        let mut namespace = members_of_class(VIEW);
         let used = self.classes_used(section.listed(dictionary).into_iter());
         for member in &members {
             if let flat::Member::Group(group) = member
@@ -898,6 +915,18 @@ mod tests {
                 name: "fields".to_owned(),
                 first: Owner::Generated,
                 second: Owner::Field("Fields".to_owned()),
+            }
+        );
+    }
+
+    #[test]
+    fn a_property_named_like_a_type_in_the_annotations_clashes() {
+        assert_eq!(
+            clash(vec![field("Values", 9000, DataType::String)]),
+            NameClash {
+                name: "values".to_owned(),
+                first: Owner::Generated,
+                second: Owner::Field("Values".to_owned()),
             }
         );
     }
