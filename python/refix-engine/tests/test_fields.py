@@ -309,6 +309,67 @@ class TestBuild:
         with pytest.raises(TypeError, match=expected):
             SecurityDefinition(instrument=value)
 
+    def test_a_group_is_written_after_its_count(self):
+        parties = [
+            Parties(party_id="AL", party_role=PartyRole.EXECUTING_FIRM),
+            Parties(party_id="BOB"),
+        ]
+
+        message = NewOrderSingle(party_ids=parties, symbol="ACME")
+
+        assert str(message.raw) == "55=ACME|453=2|448=AL|452=1|448=BOB"
+        assert [party.party_id for party in message.party_ids] == ["AL", "BOB"]
+
+    def test_a_group_inside_an_instance_is_written(self):
+        subs = (PtysSubGrp(party_sub_id="X"), PtysSubGrp(party_sub_id="Y"))
+
+        message = NewOrderSingle(party_ids=[Parties(party_id="AL", party_sub_ids=subs)])
+
+        assert str(message.raw) == "453=1|448=AL|802=2|523=X|523=Y"
+        (party,) = message.party_ids
+        assert [sub.party_sub_id for sub in party.party_sub_ids] == ["X", "Y"]
+
+    def test_instances_read_from_a_message_are_passed_on(self):
+        received = NewOrderSingle(order())
+
+        message = NewOrderSingle(
+            party_ids=(*received.party_ids, Parties(party_id="CY"))
+        )
+
+        assert str(message.raw) == "453=3|448=AL|452=1|448=BOB|448=CY"
+
+    def test_an_instance_that_starts_with_a_component_is_written(self):
+        underlying = UnderlyingInstrument(underlying_symbol="ACME")
+
+        message = NewOrderSingle(
+            underlyings=[UndInstrmtGrp(underlying_instrument=underlying)]
+        )
+
+        assert str(message.raw) == "711=1|311=ACME"
+
+    @pytest.mark.parametrize("empty", [(), []])
+    def test_a_group_with_no_instances_is_left_out(self, empty: object):
+        assert NewOrderSingle(party_ids=empty).raw.bytes == b""
+
+    @pytest.mark.parametrize(
+        "instance",
+        [Parties(party_role=PartyRole.CLIENT_ID), Parties()],
+    )
+    def test_an_instance_without_its_first_field_raises(self, instance: Parties):
+        with pytest.raises(WriteError) as excinfo:
+            NewOrderSingle(party_ids=[instance])
+
+        expected = (
+            "an instance that does not start with field 448 "
+            "cannot be written to party_ids (453)"
+        )
+        assert str(excinfo.value) == expected
+        assert excinfo.value.tag == 453
+
+    def test_an_instance_class_with_no_fields_raises(self):
+        with pytest.raises(TypeError, match="'Empty' declares no fields"):
+            EmptyHolder(empties=[Empty()])
+
     def test_multiple_values_are_written(self):
         message = NewOrderSingle(
             exec_inst=("1", "6"),
@@ -368,6 +429,16 @@ class TestBuild:
         ("keyword", "value", "expected"),
         [
             ("symbol", 1, "symbol takes a str, not int"),
+            (
+                "party_ids",
+                Parties(party_id="AL"),
+                "party_ids takes a tuple or a list, not Parties",
+            ),
+            (
+                "party_ids",
+                [PtysSubGrp(party_sub_id="X")],
+                "party_ids takes objects of Parties, not PtysSubGrp",
+            ),
             ("exec_inst", "16", "exec_inst takes a tuple or a list, not str"),
             ("exec_inst", (1,), "exec_inst takes str values, not int"),
             (

@@ -7,11 +7,12 @@ use pyo3::sync::PyOnceLock;
 use pyo3::types::{PyAnyMethods, PyTuple, PyType, PyTypeMethods};
 use pyo3::{Bound, Py, PyAny, PyClassInitializer, PyResult, pyclass, pymethods};
 use refix_message::{OwnedGroupTable, Tag};
+use std::sync::Arc;
 
 /// A repeating group read as a tuple of its instances.
 #[pyclass(extends = Field, frozen, module = "refix.fields")]
 pub(crate) struct Group {
-    instance: Py<PyType>,
+    instance: Arc<Py<PyType>>,
     table: PyOnceLock<OwnedGroupTable>,
 }
 
@@ -64,14 +65,13 @@ impl Group {
                 "'{name}' is not a subclass of GroupInstance"
             )));
         }
+        let instance = Arc::new(instance.unbind());
+        let field = Field::new(tag, required, ValueType::Group(Arc::clone(&instance)));
         let group = Self {
-            instance: instance.unbind(),
+            instance,
             table: PyOnceLock::new(),
         };
-        Ok(
-            PyClassInitializer::from(Field::new(tag, required, ValueType::Unsupported))
-                .add_subclass(group),
-        )
+        Ok(PyClassInitializer::from(field).add_subclass(group))
     }
 
     fn __get__<'py>(

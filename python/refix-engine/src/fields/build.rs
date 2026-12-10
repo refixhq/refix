@@ -201,6 +201,7 @@ impl Keyword {
                     ValueType::MultipleValues(coded) => {
                         multiple_values(writer, tag, coded.as_deref(), value)
                     }
+                    ValueType::Group(instance) => group(writer, tag, instance, value),
                     ValueType::Unsupported => return Err(unsupported(class, name)?),
                 };
                 (Some(tag.0), written)
@@ -370,6 +371,40 @@ fn copy_component(
         if declared.get().contains(field.tag()) {
             writer.copy_field(field)?;
         }
+    }
+    Ok(())
+}
+
+/// Writes the count of `value`, a sequence of objects of the class `instance`, then their fields.
+fn group(
+    writer: &mut FieldWriter,
+    tag: Tag,
+    instance: &Py<PyType>,
+    value: &Bound<'_, PyAny>,
+) -> Result<(), Refused> {
+    if !value.is_instance_of::<PyTuple>() && !value.is_instance_of::<PyList>() {
+        return Err(Refused::wrong_type("a tuple or a list", value));
+    }
+    let count = value.len()?;
+    // A group with no instances is left out, which is how a message without it reads.
+    if count == 0 {
+        return Ok(());
+    }
+    let class = instance.bind(value.py());
+    let Some(first) = DeclaredTags::of(class)?.get().first() else {
+        let name = class.qualname()?;
+        return Err(PyTypeError::new_err(format!("'{name}' declares no fields")).into());
+    };
+    writer.write_uint(tag, u64::try_from(count).expect("a length fits in 64 bits"));
+    for item in value.try_iter()? {
+        let item = item?;
+        let scope = object_of(class, &item, "objects of")?.get().scope();
+        // The first field of an instance is what parts it from the one before.
+        if scope.fields().next().map(|field| field.tag()) != Some(first) {
+            let shown = format!("an instance that does not start with field {}", first.0);
+            return Err(Refused::Unwritable { shown });
+        }
+        writer.copy_fields(scope)?;
     }
     Ok(())
 }
