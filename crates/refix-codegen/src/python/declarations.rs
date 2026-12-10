@@ -52,11 +52,18 @@ fn emit_field(field: &Field, is_required: bool, names: &Names) -> String {
         Conversion::Bytes | Conversion::Raw => ("Bytes", None),
     };
     let required = required_argument(is_required);
-    let line = match enum_class {
-        Some(enum_class) => {
+    let line = match (enum_class, field.length_tag) {
+        (Some(enum_class), _) => {
             format!("    {name} = fields.{class}({tag}, {enum_class}{required})\n")
         }
-        None => format!("    {name} = fields.{class}({tag}{required})\n"),
+        // A data field names the field that counts its bytes, which is written with it.
+        (None, Some(length)) => {
+            format!(
+                "    {name} = fields.{class}({tag}, length={}{required})\n",
+                length.0
+            )
+        }
+        (None, None) => format!("    {name} = fields.{class}({tag}{required})\n"),
     };
     match nanos_declaration(field) {
         Some(class) => {

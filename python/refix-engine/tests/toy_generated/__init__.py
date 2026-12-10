@@ -3,9 +3,9 @@
 
 import refix
 
-if tuple(map(int, refix.__version__.split(".")[:2])) < (0, 14):
+if tuple(map(int, refix.__version__.split(".")[:2])) < (0, 15):
     raise ImportError(
-        f"{__name__} needs refix 0.14 or newer, but refix {refix.__version__} is installed"
+        f"{__name__} needs refix 0.15 or newer, but refix {refix.__version__} is installed"
     )
 
 from refix import Codec, Dialect, RawMessage

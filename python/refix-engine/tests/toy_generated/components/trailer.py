@@ -8,7 +8,7 @@ from refix import fields
 
 class Trailer(fields.Component):
     signature_length = fields.Uint(93)
-    signature = fields.Bytes(89)
+    signature = fields.Bytes(89, length=93)
     check_sum = fields.Str(10, required=True)
 
     if TYPE_CHECKING:
