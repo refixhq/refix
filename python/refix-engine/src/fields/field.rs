@@ -4,7 +4,7 @@ use super::coded::Coded;
 use crate::raw;
 use pyo3::types::{PyAnyMethods, PyString, PyTuple, PyTupleMethods, PyType, PyTypeMethods};
 use pyo3::{
-    Bound, IntoPyObjectExt, PyAny, PyClassInitializer, PyResult, Python, pyclass, pymethods,
+    Bound, IntoPyObjectExt, Py, PyAny, PyClassInitializer, PyResult, Python, pyclass, pymethods,
 };
 use refix_message::Scope as CoreScope;
 use std::sync::Arc;
@@ -394,6 +394,8 @@ pub(super) enum ValueType {
     MonthYear,
     /// A sequence of text values, or of members of the enum when the declaration has one.
     MultipleValues(Option<Arc<Coded>>),
+    /// A sequence of objects of this class, the instances of a group.
+    Group(Arc<Py<PyType>>),
     /// A type of value that is not written yet.
     Unsupported,
 }

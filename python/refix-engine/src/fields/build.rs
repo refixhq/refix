@@ -1,4 +1,6 @@
+use super::Fields;
 use super::coded::Coded;
+use super::declared::DeclaredTags;
 use super::field::{Field, ValueType};
 use super::view::View;
 use crate::raw::RawMessage;
@@ -39,8 +41,8 @@ enum Declaration {
         tag: Tag,
         value_type: ValueType,
     },
-    /// A component, which is not written yet.
-    Component,
+    /// A component of this class.
+    Component(Py<PyType>),
 }
 
 impl DeclaredKeywords {
@@ -117,10 +119,15 @@ fn declaration_of(
         let tag = Tag(field.tag());
         return Ok(Some(Declaration::Field { tag, value_type }));
     }
+    let Ok(view) = declared.cast::<View>() else {
+        return Ok(None);
+    };
     // The header and the trailer of a message are not built with it.
-    let component =
-        declared.cast::<View>().is_ok() && !matches!(name.to_str()?, "header" | "trailer");
-    Ok(component.then_some(Declaration::Component))
+    if matches!(name.to_str()?, "header" | "trailer") {
+        return Ok(None);
+    }
+    let component = view.get().component().clone_ref(declared.py());
+    Ok(Some(Declaration::Component(component)))
 }
 
 /// Writes the fields that `keywords` give an object of `class`.
@@ -168,7 +175,7 @@ fn unsupported(class: &Bound<'_, PyType>, name: &Bound<'_, PyString>) -> PyResul
 }
 
 impl Keyword {
-    /// Writes `value` as the field of this keyword.
+    /// Writes `value` as what this keyword declares.
     fn write(
         &self,
         class: &Bound<'_, PyType>,
@@ -176,29 +183,33 @@ impl Keyword {
         value: &Bound<'_, PyAny>,
     ) -> PyResult<()> {
         let name = self.name.bind(class.py());
-        let Declaration::Field { tag, value_type } = &self.declaration else {
-            return Err(unsupported(class, name)?);
-        };
-        let tag = *tag;
-        let written = match value_type {
-            ValueType::Str => text(writer, tag, value),
-            ValueType::CodedStr(coded) => coded_text(writer, tag, coded, value),
-            ValueType::Int => int(writer, tag, value),
-            ValueType::CodedInt(coded) => coded_int(writer, tag, coded, value),
-            ValueType::Uint => uint(writer, tag, value),
-            ValueType::Decimal => decimal(writer, tag, value),
-            ValueType::Bool => boolean(writer, tag, value),
-            ValueType::Date => date(writer, tag, value),
-            ValueType::Time => time(writer, tag, value),
-            ValueType::UtcTimestamp => utc_timestamp(writer, tag, value),
-            ValueType::MonthYear => month_year(writer, tag, value),
-            ValueType::MultipleValues(coded) => {
-                multiple_values(writer, tag, coded.as_deref(), value)
+        let (tag, written) = match &self.declaration {
+            Declaration::Field { tag, value_type } => {
+                let tag = *tag;
+                let written = match value_type {
+                    ValueType::Str => text(writer, tag, value),
+                    ValueType::CodedStr(coded) => coded_text(writer, tag, coded, value),
+                    ValueType::Int => int(writer, tag, value),
+                    ValueType::CodedInt(coded) => coded_int(writer, tag, coded, value),
+                    ValueType::Uint => uint(writer, tag, value),
+                    ValueType::Decimal => decimal(writer, tag, value),
+                    ValueType::Bool => boolean(writer, tag, value),
+                    ValueType::Date => date(writer, tag, value),
+                    ValueType::Time => time(writer, tag, value),
+                    ValueType::UtcTimestamp => utc_timestamp(writer, tag, value),
+                    ValueType::MonthYear => month_year(writer, tag, value),
+                    ValueType::MultipleValues(coded) => {
+                        multiple_values(writer, tag, coded.as_deref(), value)
+                    }
+                    ValueType::Group(instance) => group(writer, tag, instance, value),
+                    ValueType::Unsupported => return Err(unsupported(class, name)?),
+                };
+                (Some(tag.0), written)
             }
-            ValueType::Unsupported => return Err(unsupported(class, name)?),
+            Declaration::Component(component) => (None, copy_component(writer, component, value)),
         };
         written.map_err(|refused| match name.to_str() {
-            Ok(name) => refused.by_keyword(name, tag.0),
+            Ok(name) => refused.by_keyword(name, tag),
             Err(error) => error,
         })
     }
@@ -344,4 +355,71 @@ fn one_of_multiple_values<'py>(
     // An `Unrecognized` can hold a value of any type.
     code.cast_into::<PyString>()
         .map_err(|_| Refused::unwritable(item))
+}
+
+/// Copies the fields of `value`, an object of the class `component`.
+fn copy_component(
+    writer: &mut FieldWriter,
+    component: &Py<PyType>,
+    value: &Bound<'_, PyAny>,
+) -> Result<(), Refused> {
+    let fields = object_of(component.bind(value.py()), value, "an object of")?;
+    // A component read from a message sees every field of its owner, so only the fields its
+    // class declares are copied.
+    let declared = DeclaredTags::of(&value.get_type())?;
+    for field in fields.get().scope().fields() {
+        if declared.get().contains(field.tag()) {
+            writer.copy_field(field)?;
+        }
+    }
+    Ok(())
+}
+
+/// Writes the count of `value`, a sequence of objects of the class `instance`, then their fields.
+fn group(
+    writer: &mut FieldWriter,
+    tag: Tag,
+    instance: &Py<PyType>,
+    value: &Bound<'_, PyAny>,
+) -> Result<(), Refused> {
+    if !value.is_instance_of::<PyTuple>() && !value.is_instance_of::<PyList>() {
+        return Err(Refused::wrong_type("a tuple or a list", value));
+    }
+    let count = value.len()?;
+    // A group with no instances is left out, which is how a message without it reads.
+    if count == 0 {
+        return Ok(());
+    }
+    let class = instance.bind(value.py());
+    let Some(first) = DeclaredTags::of(class)?.get().first() else {
+        let name = class.qualname()?;
+        return Err(PyTypeError::new_err(format!("'{name}' declares no fields")).into());
+    };
+    writer.write_uint(tag, u64::try_from(count).expect("a length fits in 64 bits"));
+    for item in value.try_iter()? {
+        let item = item?;
+        let scope = object_of(class, &item, "objects of")?.get().scope();
+        // The first field of an instance is what parts it from the one before.
+        if scope.fields().next().map(|field| field.tag()) != Some(first) {
+            let shown = format!("an instance that does not start with field {}", first.0);
+            return Err(Refused::Unwritable { shown });
+        }
+        writer.copy_fields(scope)?;
+    }
+    Ok(())
+}
+
+/// Returns `value` when it is an object of `class`, and refuses it as not `expected` otherwise.
+fn object_of<'a, 'py>(
+    class: &Bound<'py, PyType>,
+    value: &'a Bound<'py, PyAny>,
+    expected: &str,
+) -> Result<&'a Bound<'py, Fields>, Refused> {
+    if value.is_instance(class)?
+        && let Ok(fields) = value.cast::<Fields>()
+    {
+        return Ok(fields);
+    }
+    let expected = format!("{expected} {}", class.qualname()?);
+    Err(Refused::wrong_type(expected, value))
 }

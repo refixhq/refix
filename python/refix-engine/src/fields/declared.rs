@@ -13,6 +13,8 @@ pub(super) struct DeclaredTags {
     /// The address of the class the tags were built for.
     /// A subclass finds its parent's tags first and needs its own.
     class: usize,
+    /// The first field the class declares, which starts an instance of a group.
+    first: Option<Tag>,
     tags: Vec<Tag>,
 }
 
@@ -34,8 +36,10 @@ impl DeclaredTags {
     }
 
     fn build(class: &Bound<'_, PyType>) -> PyResult<Self> {
+        let fields = declared(class)?;
+        let first = fields.first().map(|field| Tag(field.get().tag()));
         let mut tags = Vec::new();
-        for field in declared(class)? {
+        for field in fields {
             tags.push(Tag(field.get().tag()));
 
             // A group brings the tags of its instances.
@@ -49,12 +53,22 @@ impl DeclaredTags {
 
         Ok(Self {
             class: class.as_ptr() as usize,
+            first,
             tags,
         })
     }
 
     pub(super) fn known(&self) -> KnownTags<'_> {
         KnownTags::new(&self.tags)
+    }
+
+    pub(super) fn first(&self) -> Option<Tag> {
+        self.first
+    }
+
+    /// Whether an object of the class can contain the field `tag`.
+    pub(super) fn contains(&self, tag: Tag) -> bool {
+        self.tags.binary_search(&tag).is_ok()
     }
 }
 

@@ -1,4 +1,4 @@
-use pyo3::exceptions::PyTypeError;
+use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::types::{PyAnyMethods, PyTypeMethods};
 use pyo3::{Bound, PyAny, PyErr, import_exception};
 use refix_message::WriteError as CoreWriteError;
@@ -51,21 +51,29 @@ impl Refused {
         }
     }
 
-    /// The error that a constructor raises for the keyword `name` of field `tag`.
-    pub(crate) fn by_keyword(self, name: &str, tag: u32) -> PyErr {
-        let message = match self {
-            Self::WrongType { expected, given } => {
+    /// The error that a constructor raises for the keyword `name`.
+    ///
+    /// `tag` is the field of the keyword. A component has none, and then the writer's own error
+    /// names the field it refused.
+    pub(crate) fn by_keyword(self, name: &str, tag: Option<u32>) -> PyErr {
+        let (tag, message) = match (self, tag) {
+            (Self::WrongType { expected, given }, _) => {
                 return PyTypeError::new_err(format!("{name} takes {expected}, not {given}"));
             }
-            Self::Unwritable { shown } => format!("{shown} cannot be written to {name} ({tag})"),
-            Self::Write(CoreWriteError::EmptyValue { .. }) => {
-                format!("empty value for {name} ({tag})")
+            (Self::Unwritable { shown }, Some(tag)) => {
+                (tag, format!("{shown} cannot be written to {name} ({tag})"))
             }
-            Self::Write(CoreWriteError::SeparatorInValue { .. }) => {
-                format!("separator in the value for {name} ({tag})")
+            (Self::Unwritable { shown }, None) => {
+                return PyValueError::new_err(format!("{shown} cannot be written to {name}"));
             }
-            Self::Write(error) => return to_py_err(error),
-            Self::Raised(error) => return error,
+            (Self::Write(CoreWriteError::EmptyValue { .. }), Some(tag)) => {
+                (tag, format!("empty value for {name} ({tag})"))
+            }
+            (Self::Write(CoreWriteError::SeparatorInValue { .. }), Some(tag)) => {
+                (tag, format!("separator in the value for {name} ({tag})"))
+            }
+            (Self::Write(error), _) => return to_py_err(error),
+            (Self::Raised(error), _) => return error,
         };
         WriteError::new_err((tag, message))
     }
