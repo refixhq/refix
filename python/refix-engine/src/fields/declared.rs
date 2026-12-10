@@ -10,14 +10,14 @@ use refix_message::{KnownTags, Tag};
 // Built on first use and kept on the class.
 #[pyclass(frozen, name = "_DeclaredTags", module = "refix._core")]
 pub(super) struct DeclaredTags {
-    // The address of the class the tags were built for.
-    // A subclass finds its parent's tags first and needs its own.
+    /// The address of the class the tags were built for.
+    /// A subclass finds its parent's tags first and needs its own.
     class: usize,
     tags: Vec<Tag>,
 }
 
 impl DeclaredTags {
-    // Returns the tags of `class`, building them on first use.
+    /// Returns the tags of `class`, building them on first use.
     pub(super) fn of<'py>(class: &Bound<'py, PyType>) -> PyResult<Bound<'py, Self>> {
         let py = class.py();
         let name = intern!(py, "_refix_tags");
@@ -58,8 +58,8 @@ impl DeclaredTags {
     }
 }
 
-// Returns the fields `class` declares, maintaining the declaration order.
-// A view stands for the fields of its component.
+/// Returns the fields `class` declares, maintaining the declaration order.
+/// A view stands for the fields of its component.
 pub(super) fn declared<'py>(class: &Bound<'py, PyType>) -> PyResult<Vec<Bound<'py, Field>>> {
     let py = class.py();
     let mut fields = Vec::new();

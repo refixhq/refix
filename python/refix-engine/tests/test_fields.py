@@ -208,6 +208,81 @@ class TestBuild:
         assert Instrument(symbol="ACME").symbol == "ACME"
         assert Parties(party_id="AL").party_id == "AL"
 
+    def test_a_member_of_an_enum_is_written(self):
+        message = NewOrderSingle(side=Side.BUY)
+
+        assert str(message.raw) == "54=1"
+        assert message.side is Side.BUY
+
+    def test_a_member_of_an_integer_enum_is_written(self):
+        instance = Parties(party_role=PartyRole.CLIENT_ID)
+
+        assert str(instance.raw) == "452=3"
+        assert instance.party_role is PartyRole.CLIENT_ID
+
+    def test_an_unrecognized_code_is_written(self):
+        message = NewOrderSingle(side=Unrecognized("Z"), party_role=Unrecognized(99))
+
+        assert str(message.raw) == "54=Z|452=99"
+        assert message.side == Unrecognized("Z")
+        assert message.party_role == Unrecognized(99)
+
+    @pytest.mark.parametrize(
+        ("keyword", "value", "expected"),
+        [
+            (
+                "side",
+                Unrecognized(5),
+                "Unrecognized(value=5) cannot be written to side (54)",
+            ),
+            ("side", Unrecognized(""), "empty value for side (54)"),
+            (
+                "party_role",
+                Unrecognized("3"),
+                "Unrecognized(value='3') cannot be written to party_role (452)",
+            ),
+            (
+                "party_role",
+                Unrecognized(2**63),
+                "Unrecognized(value=9223372036854775808) cannot be written to party_role (452)",
+            ),
+        ],
+    )
+    def test_an_unrecognized_code_that_cannot_be_written_raises(
+        self, keyword: str, value: object, expected: str
+    ):
+        with pytest.raises(WriteError) as excinfo:
+            NewOrderSingle(**{keyword: value})
+
+        assert str(excinfo.value) == expected
+
+    def test_multiple_values_are_written(self):
+        message = NewOrderSingle(
+            exec_inst=("1", "6"),
+            quote_condition=[QuoteCondition.OPEN, Unrecognized("Z")],
+        )
+
+        assert str(message.raw) == "18=1 6|276=A Z"
+        assert message.exec_inst == ("1", "6")
+        assert message.quote_condition == (QuoteCondition.OPEN, Unrecognized("Z"))
+
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [
+            ((), "empty value for exec_inst (18)"),
+            (("A B",), "'A B' cannot be written to exec_inst (18)"),
+            (("",), "'' cannot be written to exec_inst (18)"),
+            (("A\x01",), "separator in the value for exec_inst (18)"),
+        ],
+    )
+    def test_multiple_values_that_cannot_be_written_raise(
+        self, value: tuple[str, ...], expected: str
+    ):
+        with pytest.raises(WriteError) as excinfo:
+            NewOrderSingle(exec_inst=value)
+
+        assert str(excinfo.value) == expected
+
     def test_numbers_and_booleans_are_written(self):
         message = NewOrderSingle(
             order_qty=100, poss_dup_flag=True, price=Decimal("101.50")
@@ -240,6 +315,19 @@ class TestBuild:
         ("keyword", "value", "expected"),
         [
             ("symbol", 1, "symbol takes a str, not int"),
+            ("exec_inst", "16", "exec_inst takes a tuple or a list, not str"),
+            ("exec_inst", (1,), "exec_inst takes str values, not int"),
+            (
+                "quote_condition",
+                ("A",),
+                "quote_condition takes members of QuoteCondition or Unrecognized, not str",
+            ),
+            ("side", "1", "side takes a member of Side or an Unrecognized, not str"),
+            (
+                "party_role",
+                3,
+                "party_role takes a member of PartyRole or an Unrecognized, not int",
+            ),
             ("order_qty", "1", "order_qty takes an int, not str"),
             ("order_qty", True, "order_qty takes an int, not bool"),
             ("price", 1.5, "price takes a Decimal or an int, not float"),

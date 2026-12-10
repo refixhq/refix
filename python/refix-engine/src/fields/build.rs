@@ -1,16 +1,17 @@
+use super::coded::Coded;
 use super::field::{Field, ValueType};
 use super::view::View;
 use crate::raw::RawMessage;
 use crate::writer::{Refused, value};
 use pyo3::exceptions::PyTypeError;
 use pyo3::types::{
-    PyAnyMethods, PyBool, PyBoolMethods, PyDict, PyDictMethods, PyInt, PyString, PyStringMethods,
-    PyTupleMethods, PyType, PyTypeMethods,
+    PyAnyMethods, PyBool, PyBoolMethods, PyDict, PyDictMethods, PyInt, PyList, PyString,
+    PyStringMethods, PyTuple, PyTupleMethods, PyType, PyTypeMethods,
 };
 use pyo3::{Bound, Py, PyAny, PyErr, PyResult, intern, pyclass};
 use refix_message::{FieldWriter, Tag};
 
-// The digits in the fraction of a time or a timestamp given as a keyword.
+/// The digits in the fraction of a time or a timestamp given as a keyword.
 const MILLISECONDS: u8 = 3;
 
 // The keywords a class takes, in the order their fields are written.
@@ -18,30 +19,32 @@ const MILLISECONDS: u8 = 3;
 // Built on first use and kept on the class.
 #[pyclass(frozen, name = "_DeclaredKeywords", module = "refix._core")]
 struct DeclaredKeywords {
-    // The address of the class the keywords were built for.
-    // A subclass finds its parent's keywords first and needs its own.
+    /// The address of the class the keywords were built for.
+    /// A subclass finds its parent's keywords first and needs its own.
     class: usize,
     keywords: Vec<Keyword>,
-    // The place of each keyword in `keywords`.
+    /// The place of each keyword in `keywords`.
     places: Py<PyDict>,
 }
 
-// One keyword and what is declared under its name.
+/// One keyword and what is declared under its name.
 struct Keyword {
     name: Py<PyString>,
     declaration: Declaration,
 }
 
-// What a class declares under the name of a keyword.
-#[derive(Clone, Copy)]
+/// What a class declares under the name of a keyword.
 enum Declaration {
-    Field { tag: Tag, value_type: ValueType },
-    // A component, which is not written yet.
+    Field {
+        tag: Tag,
+        value_type: ValueType,
+    },
+    /// A component, which is not written yet.
     Component,
 }
 
 impl DeclaredKeywords {
-    // Returns the keywords of `class`, building them on first use.
+    /// Returns the keywords of `class`, building them on first use.
     fn of<'py>(class: &Bound<'py, PyType>) -> PyResult<Bound<'py, Self>> {
         let py = class.py();
         let name = intern!(py, "_refix_keywords");
@@ -87,7 +90,7 @@ impl DeclaredKeywords {
         })
     }
 
-    // Returns the place of the keyword `name` among the declared ones.
+    /// Returns the place of the keyword `name` among the declared ones.
     fn place(&self, class: &Bound<'_, PyType>, name: &Bound<'_, PyAny>) -> PyResult<usize> {
         match self.places.bind(class.py()).get_item(name)? {
             Some(place) => place.extract(),
@@ -99,8 +102,8 @@ impl DeclaredKeywords {
     }
 }
 
-// Returns what `declared`, assigned to `name` in a class, gives the class as a keyword, or `None`
-// when it gives none.
+/// Returns what `declared`, assigned to `name` in a class, gives the class as a keyword, or `None`
+/// when it gives none.
 fn declaration_of(
     name: &Bound<'_, PyString>,
     declared: &Bound<'_, PyAny>,
@@ -120,7 +123,7 @@ fn declaration_of(
     Ok(component.then_some(Declaration::Component))
 }
 
-// Writes the fields that `keywords` give an object of `class`.
+/// Writes the fields that `keywords` give an object of `class`.
 pub(super) fn build(
     class: &Bound<'_, PyType>,
     keywords: Option<&Bound<'_, PyDict>>,
@@ -148,7 +151,7 @@ pub(super) fn build(
     Py::new(py, RawMessage::new(writer.finish()))
 }
 
-// The error for keywords given with a raw object to wrap.
+/// The error for keywords given with a raw object to wrap.
 pub(super) fn raw_and_keywords(class: &Bound<'_, PyType>) -> PyResult<PyErr> {
     Ok(PyTypeError::new_err(format!(
         "{}() takes a raw object or keywords, not both",
@@ -156,7 +159,7 @@ pub(super) fn raw_and_keywords(class: &Bound<'_, PyType>) -> PyResult<PyErr> {
     )))
 }
 
-// The error for a keyword whose type of value is not written yet.
+/// The error for a keyword whose type of value is not written yet.
 fn unsupported(class: &Bound<'_, PyType>, name: &Bound<'_, PyString>) -> PyResult<PyErr> {
     Ok(PyTypeError::new_err(format!(
         "{}() cannot take '{name}' yet",
@@ -165,7 +168,7 @@ fn unsupported(class: &Bound<'_, PyType>, name: &Bound<'_, PyString>) -> PyResul
 }
 
 impl Keyword {
-    // Writes `value` as the field of this keyword.
+    /// Writes `value` as the field of this keyword.
     fn write(
         &self,
         class: &Bound<'_, PyType>,
@@ -173,12 +176,15 @@ impl Keyword {
         value: &Bound<'_, PyAny>,
     ) -> PyResult<()> {
         let name = self.name.bind(class.py());
-        let Declaration::Field { tag, value_type } = self.declaration else {
+        let Declaration::Field { tag, value_type } = &self.declaration else {
             return Err(unsupported(class, name)?);
         };
+        let tag = *tag;
         let written = match value_type {
             ValueType::Str => text(writer, tag, value),
+            ValueType::CodedStr(coded) => coded_text(writer, tag, coded, value),
             ValueType::Int => int(writer, tag, value),
+            ValueType::CodedInt(coded) => coded_int(writer, tag, coded, value),
             ValueType::Uint => uint(writer, tag, value),
             ValueType::Decimal => decimal(writer, tag, value),
             ValueType::Bool => boolean(writer, tag, value),
@@ -186,6 +192,9 @@ impl Keyword {
             ValueType::Time => time(writer, tag, value),
             ValueType::UtcTimestamp => utc_timestamp(writer, tag, value),
             ValueType::MonthYear => month_year(writer, tag, value),
+            ValueType::MultipleValues(coded) => {
+                multiple_values(writer, tag, coded.as_deref(), value)
+            }
             ValueType::Unsupported => return Err(unsupported(class, name)?),
         };
         written.map_err(|refused| match name.to_str() {
@@ -202,9 +211,40 @@ fn text(writer: &mut FieldWriter, tag: Tag, value: &Bound<'_, PyAny>) -> Result<
     Ok(writer.write_str(tag, text.to_str()?)?)
 }
 
+fn coded_text(
+    writer: &mut FieldWriter,
+    tag: Tag,
+    coded: &Coded,
+    value: &Bound<'_, PyAny>,
+) -> Result<(), Refused> {
+    let Some(code) = coded.code(value)? else {
+        return Err(Refused::wrong_type(coded.expected(value.py())?, value));
+    };
+    // An `Unrecognized` can hold a value of any type.
+    let Ok(code) = code.cast::<PyString>() else {
+        return Err(Refused::unwritable(value));
+    };
+    Ok(writer.write_str(tag, code.to_str()?)?)
+}
+
 fn int(writer: &mut FieldWriter, tag: Tag, value: &Bound<'_, PyAny>) -> Result<(), Refused> {
     let number = whole(value)?.extract();
     writer.write_int(tag, number.map_err(|_| Refused::unwritable(value))?);
+    Ok(())
+}
+
+fn coded_int(
+    writer: &mut FieldWriter,
+    tag: Tag,
+    coded: &Coded,
+    value: &Bound<'_, PyAny>,
+) -> Result<(), Refused> {
+    let Some(code) = coded.code(value)? else {
+        return Err(Refused::wrong_type(coded.expected(value.py())?, value));
+    };
+    // An `Unrecognized` can hold a value of any type.
+    let number = whole(&code).ok().and_then(|code| code.extract().ok());
+    writer.write_int(tag, number.ok_or_else(|| Refused::unwritable(value))?);
     Ok(())
 }
 
@@ -214,7 +254,7 @@ fn uint(writer: &mut FieldWriter, tag: Tag, value: &Bound<'_, PyAny>) -> Result<
     Ok(())
 }
 
-// Returns `value` when it is an `int` and not a `bool`.
+/// Returns `value` when it is an `int` and not a `bool`.
 fn whole<'a, 'py>(value: &'a Bound<'py, PyAny>) -> Result<&'a Bound<'py, PyAny>, Refused> {
     if !value.is_instance_of::<PyInt>() || value.is_instance_of::<PyBool>() {
         return Err(Refused::wrong_type("an int", value));
@@ -257,4 +297,51 @@ fn utc_timestamp(
 fn month_year(writer: &mut FieldWriter, tag: Tag, value: &Bound<'_, PyAny>) -> Result<(), Refused> {
     writer.write_month_year(tag, value::month_year(value)?);
     Ok(())
+}
+
+fn multiple_values(
+    writer: &mut FieldWriter,
+    tag: Tag,
+    coded: Option<&Coded>,
+    value: &Bound<'_, PyAny>,
+) -> Result<(), Refused> {
+    // A `str` is a sequence too, and would be written one character at a time.
+    if !value.is_instance_of::<PyTuple>() && !value.is_instance_of::<PyList>() {
+        return Err(Refused::wrong_type("a tuple or a list", value));
+    }
+    let mut joined = String::new();
+    for item in value.try_iter()? {
+        let item = item?;
+        let code = one_of_multiple_values(coded, &item)?;
+        let code = code.to_str()?;
+        // A space parts two values, so a value cannot hold one.
+        if code.is_empty() || code.contains(' ') {
+            return Err(Refused::unwritable(&item));
+        }
+        if !joined.is_empty() {
+            joined.push(' ');
+        }
+        joined.push_str(code);
+    }
+    Ok(writer.write_str(tag, &joined)?)
+}
+
+/// Returns the text that `item`, one of the values of a field, is written as.
+fn one_of_multiple_values<'py>(
+    coded: Option<&Coded>,
+    item: &Bound<'py, PyAny>,
+) -> Result<Bound<'py, PyString>, Refused> {
+    let Some(coded) = coded else {
+        return match item.cast::<PyString>() {
+            Ok(text) => Ok(text.clone()),
+            Err(_) => Err(Refused::wrong_type("str values", item)),
+        };
+    };
+    let Some(code) = coded.code(item)? else {
+        let expected = format!("members of {} or Unrecognized", coded.name(item.py())?);
+        return Err(Refused::wrong_type(expected, item));
+    };
+    // An `Unrecognized` can hold a value of any type.
+    code.cast_into::<PyString>()
+        .map_err(|_| Refused::unwritable(item))
 }

@@ -20,7 +20,7 @@ impl Group {
         &self.instance
     }
 
-    // Returns the table of the group, built from the fields of the instance class on first use.
+    /// Returns the table of the group, built from the fields of the instance class on first use.
     fn table<'a>(slf: &'a Bound<'_, Self>) -> PyResult<&'a OwnedGroupTable> {
         let py = slf.py();
         slf.get().table.get_or_try_init(py, || {

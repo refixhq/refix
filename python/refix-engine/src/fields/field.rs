@@ -7,11 +7,12 @@ use pyo3::{
     Bound, IntoPyObjectExt, PyAny, PyClassInitializer, PyResult, Python, pyclass, pymethods,
 };
 use refix_message::Scope as CoreScope;
+use std::sync::Arc;
 
 /// A field read as text, or as a member of an enum.
 #[pyclass(extends = Field, frozen, module = "refix.fields")]
 pub(crate) struct Str {
-    coded: Option<Coded>,
+    coded: Option<Arc<Coded>>,
 }
 
 #[pymethods]
@@ -23,10 +24,9 @@ impl Str {
         r#enum: Option<Bound<'_, PyType>>,
         required: bool,
     ) -> PyResult<PyClassInitializer<Self>> {
-        let coded = r#enum.map(Coded::text).transpose()?;
-        // A member of an enum is not written yet.
-        let value_type = match coded {
-            Some(_) => ValueType::Unsupported,
+        let coded = r#enum.map(Coded::text).transpose()?.map(Arc::new);
+        let value_type = match &coded {
+            Some(coded) => ValueType::CodedStr(Arc::clone(coded)),
             None => ValueType::Str,
         };
         let field = Field::new(tag, required, value_type);
@@ -38,7 +38,7 @@ impl Str {
         obj: Option<&Bound<'py, PyAny>>,
         _owner: &Bound<'_, PyAny>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let coded = slf.get().coded.as_ref();
+        let coded = slf.get().coded.as_deref();
         Field::get(slf.as_super(), obj, |py, scope, tag| {
             match (raw::get_str(py, scope, tag)?, coded) {
                 (Some(value), Some(coded)) => coded.member(value.into_any()),
@@ -48,14 +48,14 @@ impl Str {
     }
 
     fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
-        Field::repr(slf.as_super(), slf.get().coded.as_ref())
+        Field::repr(slf.as_super(), slf.get().coded.as_deref())
     }
 }
 
 /// A field read as an integer, or as a member of an enum.
 #[pyclass(extends = Field, frozen, module = "refix.fields")]
 pub(crate) struct Int {
-    coded: Option<Coded>,
+    coded: Option<Arc<Coded>>,
 }
 
 #[pymethods]
@@ -67,10 +67,9 @@ impl Int {
         r#enum: Option<Bound<'_, PyType>>,
         required: bool,
     ) -> PyResult<PyClassInitializer<Self>> {
-        let coded = r#enum.map(Coded::integer).transpose()?;
-        // A member of an enum is not written yet.
-        let value_type = match coded {
-            Some(_) => ValueType::Unsupported,
+        let coded = r#enum.map(Coded::integer).transpose()?.map(Arc::new);
+        let value_type = match &coded {
+            Some(coded) => ValueType::CodedInt(Arc::clone(coded)),
             None => ValueType::Int,
         };
         let field = Field::new(tag, required, value_type);
@@ -82,7 +81,7 @@ impl Int {
         obj: Option<&Bound<'py, PyAny>>,
         _owner: &Bound<'_, PyAny>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let coded = slf.get().coded.as_ref();
+        let coded = slf.get().coded.as_deref();
         Field::get(slf.as_super(), obj, |py, scope, tag| {
             match (raw::get_int(scope, tag)?, coded) {
                 (Some(value), Some(coded)) => coded.member(value.into_bound_py_any(py)?),
@@ -92,7 +91,7 @@ impl Int {
     }
 
     fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
-        Field::repr(slf.as_super(), slf.get().coded.as_ref())
+        Field::repr(slf.as_super(), slf.get().coded.as_deref())
     }
 }
 
@@ -335,7 +334,7 @@ impl MonthYear {
 /// A field read as a tuple of text values, or of members of an enum.
 #[pyclass(extends = Field, frozen, module = "refix.fields")]
 pub(crate) struct MultipleValues {
-    coded: Option<Coded>,
+    coded: Option<Arc<Coded>>,
 }
 
 #[pymethods]
@@ -347,11 +346,9 @@ impl MultipleValues {
         r#enum: Option<Bound<'_, PyType>>,
         required: bool,
     ) -> PyResult<PyClassInitializer<Self>> {
-        let coded = r#enum.map(Coded::text).transpose()?;
-        Ok(
-            PyClassInitializer::from(Field::new(tag, required, ValueType::Unsupported))
-                .add_subclass(Self { coded }),
-        )
+        let coded = r#enum.map(Coded::text).transpose()?.map(Arc::new);
+        let field = Field::new(tag, required, ValueType::MultipleValues(coded.clone()));
+        Ok(PyClassInitializer::from(field).add_subclass(Self { coded }))
     }
 
     fn __get__<'py>(
@@ -359,7 +356,7 @@ impl MultipleValues {
         obj: Option<&Bound<'py, PyAny>>,
         _owner: &Bound<'_, PyAny>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let coded = slf.get().coded.as_ref();
+        let coded = slf.get().coded.as_deref();
         Field::get(slf.as_super(), obj, |py, scope, tag| {
             match (raw::get_multiple_values(py, scope, tag)?, coded) {
                 (Some(values), Some(coded)) => {
@@ -375,15 +372,19 @@ impl MultipleValues {
     }
 
     fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
-        Field::repr(slf.as_super(), slf.get().coded.as_ref())
+        Field::repr(slf.as_super(), slf.get().coded.as_deref())
     }
 }
 
-// The type of value that the keyword of a declaration takes.
-#[derive(Clone, Copy)]
+/// The type of value that the keyword of a declaration takes.
+#[derive(Clone)]
 pub(super) enum ValueType {
     Str,
+    /// A member of the enum of the declaration, written as text.
+    CodedStr(Arc<Coded>),
     Int,
+    /// A member of the enum of the declaration, written as an integer.
+    CodedInt(Arc<Coded>),
     Uint,
     Decimal,
     Bool,
@@ -391,7 +392,9 @@ pub(super) enum ValueType {
     Time,
     UtcTimestamp,
     MonthYear,
-    // A type of value that is not written yet.
+    /// A sequence of text values, or of members of the enum when the declaration has one.
+    MultipleValues(Option<Arc<Coded>>),
+    /// A type of value that is not written yet.
     Unsupported,
 }
 
@@ -400,7 +403,7 @@ pub(super) enum ValueType {
 pub(crate) struct Field {
     tag: u32,
     required: bool,
-    // The type of value its keyword takes, or `None` when it has no keyword.
+    /// The type of value its keyword takes, or `None` when it has no keyword.
     value_type: Option<ValueType>,
     attribute: Attribute,
 }
@@ -415,7 +418,7 @@ impl Field {
         }
     }
 
-    // A declaration that only reads its field, and so has no keyword.
+    /// A declaration that only reads its field, and so has no keyword.
     pub(super) fn read_only(tag: u32, required: bool) -> Self {
         Self {
             tag,
@@ -426,10 +429,10 @@ impl Field {
     }
 
     pub(super) fn value_type(&self) -> Option<ValueType> {
-        self.value_type
+        self.value_type.clone()
     }
 
-    // Reads the field with `read` and caches the value on the instance.
+    /// Reads the field with `read` and caches the value on the instance.
     fn get<'py>(
         slf: &Bound<'py, Self>,
         obj: Option<&Bound<'py, PyAny>>,
@@ -448,13 +451,13 @@ impl Field {
         self.required
     }
 
-    // The keyword as a declaration writes it, or nothing when optional.
+    /// The keyword as a declaration writes it, or nothing when optional.
     pub(super) fn required_argument(&self) -> &'static str {
         if self.required { ", required=True" } else { "" }
     }
 
-    // Reads from the object with `read` and caches the value on it. A
-    // required field that reads as `None` is missing.
+    /// Reads from the object with `read` and caches the value on it. A
+    /// required field that reads as `None` is missing.
     pub(super) fn get_from<'py>(
         slf: &Bound<'py, Self>,
         obj: Option<&Bound<'py, PyAny>>,
@@ -470,7 +473,7 @@ impl Field {
         })
     }
 
-    // Writes the declaration as it is constructed, such as `Str(54, Side)`.
+    /// Writes the declaration as it is constructed, such as `Str(54, Side)`.
     fn repr(slf: &Bound<'_, Self>, coded: Option<&Coded>) -> PyResult<String> {
         let name = slf.get_type().qualname()?;
         let tag = slf.get().tag;

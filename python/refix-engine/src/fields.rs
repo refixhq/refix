@@ -46,12 +46,12 @@ impl Message {
 /// The base class of a generated component.
 #[pyclass(extends = Fields, subclass, frozen, module = "refix.fields")]
 pub(crate) struct Component {
-    // The tags of the owner, when the component is a view.
+    /// The tags of the owner, when the component is a view.
     owner_tags: PyOnceLock<Py<DeclaredTags>>,
 }
 
 impl Component {
-    // Makes the component end its groups at the tags of its owner.
+    /// Makes the component end its groups at the tags of its owner.
     fn set_owner_tags(&self, py: Python<'_>, tags: Py<DeclaredTags>) {
         let _ = self.owner_tags.set(py, tags);
     }
@@ -125,7 +125,7 @@ impl Fields {
         }
     }
 
-    // The message the fields are part of.
+    /// The message the fields are part of.
     fn message(&self, py: Python<'_>) -> Py<RawMessage> {
         match &self.source {
             Source::Message(message) => message.clone_ref(py),
@@ -133,8 +133,8 @@ impl Fields {
         }
     }
 
-    // Returns the tags that end a group read from these fields. A view
-    // reads the fields of its owner, so it uses the owner's.
+    /// Returns the tags that end a group read from these fields. A view
+    /// reads the fields of its owner, so it uses the owner's.
     fn known_tags<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, DeclaredTags>> {
         let py = slf.py();
         if let Ok(component) = slf.cast::<Component>()
@@ -191,7 +191,7 @@ impl Fields {
     }
 }
 
-// Returns `raw` for an object of `class` to wrap, which takes no keywords.
+/// Returns `raw` for an object of `class` to wrap, which takes no keywords.
 fn wrapped<T>(
     class: &Bound<'_, PyType>,
     raw: T,

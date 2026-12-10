@@ -8,10 +8,7 @@ import_exception!(refix.errors, WriteError);
 /// Why a value was not written.
 pub(crate) enum Refused {
     /// The value is not of a type the field takes.
-    WrongType {
-        expected: &'static str,
-        given: String,
-    },
+    WrongType { expected: String, given: String },
     /// The value is of the right type and has no FIX form.
     Unwritable { shown: String },
     /// The writer refused the value.
@@ -22,11 +19,12 @@ pub(crate) enum Refused {
 
 impl Refused {
     /// A `value` that is not `expected`, such as "an int".
-    pub(crate) fn wrong_type(expected: &'static str, value: &Bound<'_, PyAny>) -> Self {
+    pub(crate) fn wrong_type(expected: impl Into<String>, value: &Bound<'_, PyAny>) -> Self {
         let given = value
             .get_type()
             .name()
             .map_or_else(|_| String::from("this value"), |name| name.to_string());
+        let expected = expected.into();
         Self::WrongType { expected, given }
     }
 
