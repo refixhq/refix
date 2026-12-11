@@ -1,8 +1,8 @@
+use super::Fields;
 use super::coded::Coded;
 use super::declared::DeclaredTags;
 use super::field::{Field, ValueType};
 use super::view::View;
-use super::{Component, Fields};
 use crate::values;
 use crate::writer::{Refused, value};
 use pyo3::exceptions::PyTypeError;
@@ -457,10 +457,7 @@ fn copy_component(
     let fields = object_of(component.bind(value.py()), value, "an object of")?;
     let scope = fields.get().scope();
     // A built component holds its own fields alone, so they are copied in one piece.
-    let is_built = value
-        .cast::<Component>()
-        .is_ok_and(|built| built.get().is_built());
-    if is_built {
+    if fields.get().is_built() {
         return Ok(writer.copy_fields(scope)?);
     }
     // A component read from a message sees every field of its owner, so only the fields its
