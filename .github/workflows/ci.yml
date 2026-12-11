@@ -56,6 +56,17 @@ jobs:
 
   test-python:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13", "3.14"]
+        build: [version]
+        include:
+          # The stable-ABI build is what a Python version with no wheel of its own installs.
+          - python: "3.14"
+            build: stable-abi
+    env:
+      UV_PYTHON: ${{ matrix.python }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -63,6 +74,8 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
       - name: Cache cargo artifacts
         uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.python }}-${{ matrix.build }}
       - name: Install just
         uses: taiki-e/install-action@just
       - name: Install uv
@@ -70,7 +83,12 @@ jobs:
       - name: Set up Python environment
         run: just sync
       - name: Build extension module
-        run: just develop
+        run: just develop ${{ matrix.build == 'stable-abi' && '--features abi3' || '' }}
+      - name: Check the build is for the stable ABI
+        if: matrix.build == 'stable-abi'
+        run: >-
+          uv run --project python/refix-engine python -c
+          "import refix._core as core; assert core.__file__.endswith('.abi3.so'), core.__file__"
       - name: Type-check Python
         run: just typecheck
       - name: Run Python tests with coverage
@@ -78,6 +96,7 @@ jobs:
       - name: Run comparison benchmarks untimed
         run: just pytest benchmarks
       - name: Upload coverage
+        if: matrix.python == '3.12'
         uses: codecov/codecov-action@v7
         with:
           files: python/refix-engine/coverage.xml
