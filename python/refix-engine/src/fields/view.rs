@@ -46,7 +46,7 @@ impl View {
         let view = slf.get();
         view.attribute.get(slf.as_any(), obj, |fields| {
             let py = fields.py();
-            let raw = fields.get().raw(py);
+            let raw = fields.get().raw(py)?;
             let component = view.component.bind(py).call1((raw,))?;
 
             let tags = Fields::known_tags(fields)?.unbind();

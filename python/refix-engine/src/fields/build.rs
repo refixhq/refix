@@ -3,7 +3,6 @@ use super::declared::DeclaredTags;
 use super::field::{Field, ValueType};
 use super::view::View;
 use super::{Component, Fields};
-use crate::raw::RawMessage;
 use crate::values;
 use crate::writer::{Refused, value};
 use pyo3::exceptions::PyTypeError;
@@ -13,7 +12,7 @@ use pyo3::types::{
     PyType, PyTypeMethods,
 };
 use pyo3::{Bound, Py, PyAny, PyErr, PyResult, intern, pyclass};
-use refix_message::{FieldWriter, Tag};
+use refix_message::{FieldWriter, RawMessage as CoreRawMessage, Tag};
 
 /// The digits in the fraction of a time or a timestamp given as a keyword.
 const MILLISECONDS: u8 = 3;
@@ -181,8 +180,7 @@ fn declaration_of(
 pub(super) fn build(
     class: &Bound<'_, PyType>,
     keywords: Option<&Bound<'_, PyDict>>,
-) -> PyResult<Py<RawMessage>> {
-    let py = class.py();
+) -> PyResult<CoreRawMessage> {
     let declared = DeclaredKeywords::of(class)?;
     let declared = declared.get();
     let mut given = Vec::with_capacity(keywords.map_or(0, PyDictMethods::len));
@@ -207,7 +205,7 @@ pub(super) fn build(
     for (place, value) in &given {
         declared.keywords[*place].write(&mut writer, value)?;
     }
-    Py::new(py, RawMessage::new(writer.finish()))
+    Ok(writer.finish())
 }
 
 /// The error for keywords given with a raw object to wrap.

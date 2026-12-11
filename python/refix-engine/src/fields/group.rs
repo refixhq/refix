@@ -87,7 +87,7 @@ impl Group {
             let py = fields.py();
             let table = Self::table(slf)?;
             let known = Fields::known_tags(fields)?;
-            let message = fields.get().message(py);
+            let message = fields.get().message(py)?;
             let scope = fields.get().scope();
             let scopes = raw::group_scopes(py, &message, &scope, table, &known.get().known())?;
             if scopes.is_none() && slf.as_super().get().is_required() {

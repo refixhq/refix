@@ -19,7 +19,7 @@ use pyo3::exceptions::{PyAttributeError, PyTypeError};
 use pyo3::sync::PyOnceLock;
 use pyo3::types::{PyAnyMethods, PyDict, PyType, PyTypeMethods};
 use pyo3::{Bound, Py, PyAny, PyClassInitializer, PyErr, PyResult, Python, pyclass, pymethods};
-use refix_message::Scope as CoreScope;
+use refix_message::{RawMessage as CoreRawMessage, Scope as CoreScope};
 
 /// The base class of a generated message.
 #[pyclass(extends = Fields, subclass, frozen, module = "refix.fields")]
@@ -37,7 +37,11 @@ impl Message {
     ) -> PyResult<PyClassInitializer<Self>> {
         let source = match raw {
             Some(raw) => Source::Message(wrapped(cls, raw, keywords)?.unbind()),
-            None => Source::Message(build::build(cls, keywords)?),
+            // A message is sent, so its raw object is always asked for.
+            None => {
+                let message = RawMessage::new(build::build(cls, keywords)?);
+                Source::Message(Py::new(cls.py(), message)?)
+            }
         };
         Ok(PyClassInitializer::from(Fields { source }).add_subclass(Self))
     }
@@ -82,7 +86,7 @@ impl Component {
         let built = raw.is_none();
         let source = match raw {
             Some(raw) => Source::try_from(wrapped(cls, raw, keywords)?)?,
-            None => Source::Message(build::build(cls, keywords)?),
+            None => Source::Built(Built::component(build::build(cls, keywords)?)),
         };
         let component = Self {
             owner_tags: PyOnceLock::new(),
@@ -116,11 +120,10 @@ impl GroupInstance {
         raw: Option<Bound<'_, Scope>>,
         keywords: Option<&Bound<'_, PyDict>>,
     ) -> PyResult<PyClassInitializer<Self>> {
-        let scope = match raw {
-            Some(raw) => wrapped(cls, raw, keywords)?.unbind(),
-            None => Py::new(cls.py(), Scope::whole(build::build(cls, keywords)?))?,
+        let source = match raw {
+            Some(raw) => Source::Scope(wrapped(cls, raw, keywords)?.unbind()),
+            None => Source::Built(Built::group_instance(build::build(cls, keywords)?)),
         };
-        let source = Source::Scope(scope);
         Ok(PyClassInitializer::from(Fields { source }).add_subclass(Self))
     }
 }
@@ -136,14 +139,16 @@ impl Fields {
         match &self.source {
             Source::Message(message) => message.get().scope(),
             Source::Scope(scope) => scope.get().scope(),
+            Source::Built(built) => built.message.scope(),
         }
     }
 
     /// The message the fields are part of.
-    fn message(&self, py: Python<'_>) -> Py<RawMessage> {
+    fn message(&self, py: Python<'_>) -> PyResult<Py<RawMessage>> {
         match &self.source {
-            Source::Message(message) => message.clone_ref(py),
-            Source::Scope(scope) => scope.get().message(py),
+            Source::Message(message) => Ok(message.clone_ref(py)),
+            Source::Scope(scope) => Ok(scope.get().message(py)),
+            Source::Built(built) => built.raw_message(py),
         }
     }
 
@@ -164,10 +169,11 @@ impl Fields {
 impl Fields {
     /// The message or scope the fields are read from.
     #[getter]
-    fn raw(&self, py: Python<'_>) -> Py<PyAny> {
+    fn raw(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
         match &self.source {
-            Source::Message(message) => message.clone_ref(py).into_any(),
-            Source::Scope(scope) => scope.clone_ref(py).into_any(),
+            Source::Message(message) => Ok(message.clone_ref(py).into_any()),
+            Source::Scope(scope) => Ok(scope.clone_ref(py).into_any()),
+            Source::Built(built) => built.raw(py),
         }
     }
 
@@ -200,7 +206,7 @@ impl Fields {
 
     fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
         let name = slf.get_type().qualname()?;
-        let raw = slf.get().raw(slf.py());
+        let raw = slf.get().raw(slf.py())?;
         Ok(format!("{name}({})", raw.bind(slf.py()).str()?))
     }
 }
@@ -227,6 +233,57 @@ fn immutable(object: &Bound<'_, Fields>, name: &str) -> PyResult<()> {
 enum Source {
     Message(Py<RawMessage>),
     Scope(Py<Scope>),
+    Built(Built),
+}
+
+/// The fields of a component or a group instance built from keywords.
+///
+/// A built part is mostly copied into its owner and never asked for its raw object.
+/// So it keeps its fields here, and makes the Python objects the first time they are asked for.
+struct Built {
+    /// The fields, read without a Python object.
+    message: CoreRawMessage,
+    /// The message as a Python object, which holds a copy of the fields.
+    raw_message: PyOnceLock<Py<RawMessage>>,
+    /// The scope of the whole message, for a group instance, whose raw object is a scope.
+    raw_scope: Option<PyOnceLock<Py<Scope>>>,
+}
+
+impl Built {
+    /// The fields of a built component, whose raw object is the message.
+    fn component(message: CoreRawMessage) -> Self {
+        Self {
+            message,
+            raw_message: PyOnceLock::new(),
+            raw_scope: None,
+        }
+    }
+
+    /// The fields of a built group instance, whose raw object is a scope.
+    fn group_instance(message: CoreRawMessage) -> Self {
+        Self {
+            raw_scope: Some(PyOnceLock::new()),
+            ..Self::component(message)
+        }
+    }
+
+    /// The message as a Python object, made on first use.
+    fn raw_message(&self, py: Python<'_>) -> PyResult<Py<RawMessage>> {
+        let message = self
+            .raw_message
+            .get_or_try_init(py, || Py::new(py, RawMessage::new(self.message.clone())))?;
+        Ok(message.clone_ref(py))
+    }
+
+    /// The object that `raw` gives.
+    fn raw(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        let Some(raw_scope) = &self.raw_scope else {
+            return Ok(self.raw_message(py)?.into_any());
+        };
+        let scope =
+            raw_scope.get_or_try_init(py, || Py::new(py, Scope::whole(self.raw_message(py)?)))?;
+        Ok(scope.clone_ref(py).into_any())
+    }
 }
 
 impl TryFrom<&Bound<'_, PyAny>> for Source {
