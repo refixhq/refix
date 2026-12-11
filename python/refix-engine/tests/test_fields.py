@@ -219,6 +219,26 @@ class TestBuild:
         assert isinstance(party.raw, refix.Scope)
         assert party.party_id is None
 
+    @pytest.mark.parametrize(
+        "part", [Instrument(symbol="ACME"), Parties(party_id="AL")]
+    )
+    def test_a_built_part_gives_the_same_raw_object_each_time(
+        self, part: Instrument | Parties
+    ):
+        assert part.raw is part.raw
+
+    def test_a_built_component_reads_its_groups(self):
+        header = Header(
+            hops=[Header.Hops(hop_comp_id="A"), Header.Hops(hop_comp_id="B")]
+        )
+
+        assert [hop.hop_comp_id for hop in header.hops] == ["A", "B"]
+
+    def test_a_built_group_instance_reads_its_groups(self):
+        party = Parties(party_sub_ids=[PtysSubGrp(party_sub_id="X")])
+
+        assert [sub.party_sub_id for sub in party.party_sub_ids] == ["X"]
+
     def test_none_leaves_the_field_out(self):
         message = NewOrderSingle(symbol=None, party_ids=None)
 
