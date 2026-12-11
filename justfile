@@ -10,8 +10,10 @@ sync: && develop
     uv sync --project {{ py }}
 
 # Compile and install the extension module into the venv
-develop:
-    cd {{ py }} && uv run maturin develop --uv
+develop *args:
+    # Python imports a build for its own version before one for the stable ABI, so none is left.
+    rm -f {{ py }}/python/refix/_core.*.so
+    cd {{ py }} && uv run maturin develop --uv {{ args }}
 
 # Run the Python test suite (benchmarks run once, untimed)
 pytest *args:
@@ -26,8 +28,7 @@ bench *args:
     cargo bench -p refix-message -p refix-session {{ args }}
 
 # Run the benchmarks against other Python FIX libraries
-pycompare *args:
-    cd {{ py }} && uv run maturin develop --uv --release
+pycompare *args: (develop "--release")
     uv run --project {{ py }} pytest benchmarks --benchmark-columns=min,median,iqr,ops,rounds {{ args }}
 
 # Generate the stock packages' code and its fingerprint

@@ -14,6 +14,10 @@ crate-type = ["cdylib"]
 
 [dependencies]
 bytes = { workspace = true }
-pyo3 = { workspace = true, features = ["abi3-py312"] }
+pyo3 = { workspace = true }
 # No version, so every refix-message release ships a new wheel.
 refix-message = { path = "../../crates/refix-message" }
+
+[features]
+# Builds for the stable ABI: one wheel for Python 3.12 and every later version.
+abi3 = ["pyo3/abi3-py312"]
