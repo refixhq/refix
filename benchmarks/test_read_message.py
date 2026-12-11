@@ -8,7 +8,7 @@ import simplefix
 
 import messages
 
-Fields = tuple[str | None, int | None, Decimal | None, datetime | None]
+Fields = tuple[str | None, int | Decimal | None, Decimal | None, datetime | None]
 Reader = Callable[[bytes], Fields]
 RawFields = tuple[bytes | str | None, ...]
 RawReader = Callable[[bytes], RawFields]
@@ -47,6 +47,22 @@ def refix_raw_reader() -> RawReader:
             message.get(38),
             message.get(44),
             message.get(60),
+        )
+
+    return read
+
+
+def refix_message_reader() -> Reader:
+    fix44 = pytest.importorskip("refix_fix44")
+    tokenizer = refix.Tokenizer(fix44.DIALECT)
+
+    def read(frame: bytes) -> Fields:
+        report = fix44.from_raw(tokenizer.tokenize(frame))
+        return (
+            report.cl_ord_id,
+            report.order_qty_data.order_qty,
+            report.price,
+            report.transact_time,
         )
 
     return read
@@ -124,6 +140,16 @@ def quickfix_raw_reader() -> RawReader:
 )
 def test_read_message(benchmark, reader):
     read = reader()
+    frame = messages.execution_report()
+
+    fields = benchmark(read, frame)
+
+    assert fields == EXPECTED
+
+
+@pytest.mark.benchmark(group="read one message, typed message")
+def test_read_typed_message(benchmark):
+    read = refix_message_reader()
     frame = messages.execution_report()
 
     fields = benchmark(read, frame)

@@ -28,8 +28,9 @@ bench *args:
     cargo bench -p refix-message -p refix-session {{ args }}
 
 # Run the benchmarks against other Python FIX libraries
-pycompare *args: (develop "--release")
-    uv run --project {{ py }} pytest benchmarks --benchmark-columns=min,median,iqr,ops,rounds {{ args }}
+pycompare *args: (develop "--release") (_generate-stock "44")
+    PYTHONPATH=python/refix-fix44/src uv run --project {{ py }} \
+        pytest benchmarks --benchmark-columns=min,median,iqr,ops,rounds {{ args }}
 
 # Generate the stock packages' code and its fingerprint
 generate-stock: (_generate-stock "42") (_generate-stock "44")

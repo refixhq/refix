@@ -100,6 +100,46 @@ def refix_raw_writer() -> Writer:
     return write
 
 
+def refix_message_writer() -> Writer:
+    fix44 = pytest.importorskip("refix_fix44")
+
+    def write() -> bytes:
+        header = refix.FieldWriter()
+        header.write_int(34, 123)
+        header.write_str(49, "BROKER")
+        header.write_str(56, "CLIENT")
+        header.write_utc_timestamp(52, SENT)
+
+        report = fix44.ExecutionReport(
+            order_id="ORD0001",
+            cl_ord_id="CLT0001",
+            exec_id="EXEC0001",
+            exec_type=fix44.ExecType.TRADE,
+            ord_status=fix44.OrdStatus.FILLED,
+            account="ACC001",
+            instrument=fix44.Instrument(symbol="EURUSD"),
+            side=fix44.Side.BUY,
+            order_qty_data=fix44.OrderQtyData(order_qty=QUANTITY),
+            ord_type=fix44.OrdType.LIMIT,
+            price=PRICE,
+            currency="USD",
+            time_in_force=fix44.TimeInForce.DAY,
+            last_qty=QUANTITY,
+            last_px=PRICE,
+            last_mkt="XOFF",
+            leaves_qty=0,
+            cum_qty=QUANTITY,
+            avg_px=PRICE,
+            trade_date=TRADE_DATE,
+            settl_date=SETTL_DATE,
+            transact_time=TRADED,
+        )
+
+        return refix.frame("FIX.4.4", "8", header.finish(), report.raw).bytes
+
+    return write
+
+
 def simplefix_writer() -> Writer:
     def write() -> bytes:
         message = simplefix.FixMessage()
@@ -229,6 +269,15 @@ def quickfix_raw_writer() -> Writer:
 )
 def test_write_message(benchmark, writer):
     write = writer()
+
+    frame = benchmark(write)
+
+    assert fields(frame) == fields(messages.execution_report())
+
+
+@pytest.mark.benchmark(group="write one message, typed message")
+def test_write_typed_message(benchmark):
+    write = refix_message_writer()
 
     frame = benchmark(write)
 

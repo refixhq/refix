@@ -124,6 +124,8 @@ jobs:
         run: just develop
       - name: Check the stock packages
         run: just check-stock
+      - name: Run the typed message benchmarks untimed
+        run: just pytest benchmarks -k typed_message
       - name: Check the examples
         run: just check-examples
 
