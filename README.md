@@ -47,8 +47,8 @@ the [longer blog post](https://davidsteiner.dev/writing/refix-a-new-fix-engine) 
 complete FIX 4.4 engine today, see [HotFIX](https://github.com/Validus-Risk-Management/hotfix), which I built before
 ReFIX.
 
-Reading a message from Python is 7 to 8 times faster than the QuickFIX Python bindings and 50 to 90 times faster
-than simplefix. Writing one is 7 to 9 times faster than simplefix. See the [benchmarks].
+Reading a message from Python is 7 to 9 times faster than the QuickFIX Python bindings and 60 to 90 times faster
+than simplefix. Writing one is 8 to 10 times faster than simplefix. See the [benchmarks].
 
 ## Near-term goals
 

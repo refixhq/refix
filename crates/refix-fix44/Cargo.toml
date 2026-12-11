@@ -19,4 +19,9 @@ refix-message = { version = "0.6.0", path = "../refix-message" }
 
 [dev-dependencies]
 bytes = { workspace = true }
+criterion = { workspace = true }
 refix = { path = "../refix" }
+
+[[bench]]
+name = "read"
+harness = false
