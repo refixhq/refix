@@ -104,7 +104,7 @@ jobs:
         uses: PyO3/maturin-action@v1
         with:
           target: ${{ matrix.target }}
-          args: --release --out dist --manifest-path python/refix-engine/Cargo.toml
+          args: --release --out dist --manifest-path python/refix-engine/Cargo.toml --features abi3
           manylinux: auto
       - name: Upload wheel
         uses: actions/upload-artifact@v7
@@ -126,7 +126,7 @@ jobs:
         uses: PyO3/maturin-action@v1
         with:
           target: ${{ matrix.target }}
-          args: --release --out dist --manifest-path python/refix-engine/Cargo.toml
+          args: --release --out dist --manifest-path python/refix-engine/Cargo.toml --features abi3
       - name: Upload wheel
         uses: actions/upload-artifact@v7
         with:
@@ -144,7 +144,7 @@ jobs:
         uses: PyO3/maturin-action@v1
         with:
           target: x64
-          args: --release --out dist --manifest-path python/refix-engine/Cargo.toml
+          args: --release --out dist --manifest-path python/refix-engine/Cargo.toml --features abi3
       - name: Upload wheel
         uses: actions/upload-artifact@v7
         with:
