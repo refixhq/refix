@@ -11,6 +11,8 @@ just sync
 just pycompare
 ```
 
+`just pycompare` generates `refix-fix44` for the typed message cases, which are skipped without it.
+
 QuickFIX compiles its C++ engine on install, so it is opt-in. Its cases are skipped without it.
 
 ```sh
@@ -22,11 +24,12 @@ just pycompare
 
 Measured on a MacBook Pro with an Apple M3 Max, running macOS 26.3 and Python 3.12.13.
 
-| Library   | Version |
-|-----------|---------|
-| refix     | 0.13.1  |
-| simplefix | 1.0.17  |
-| quickfix  | 1.16.0  |
+| Library     | Version |
+|-------------|---------|
+| refix       | 0.16.0  |
+| refix-fix44 | 0.15.0  |
+| simplefix   | 1.0.17  |
+| quickfix    | 1.16.0  |
 
 The message is a 30-field ExecutionReport. Raw values are handled as the library stores them. Typed
 values are a `str`, an `int`, a `Decimal`, a `date` and a `datetime`.
@@ -39,9 +42,11 @@ Parse the message and read ClOrdID, OrderQty, Price and TransactTime.
 
 |           | Raw values  | Typed values |
 |-----------|-------------|--------------|
-| ReFIX     | 0.50        | 0.88         |
-| QuickFIX  | 3.46 (6.9x) | 6.67 (7.6x)  |
-| simplefix | 41.46 (83x) | 44.92 (51x)  |
+| ReFIX     | 0.46        | 0.75         |
+| QuickFIX  | 3.46 (7.5x) | 6.63 (8.8x)  |
+| simplefix | 40.54 (88x) | 44.00 (59x)  |
+
+Through a typed message of `refix-fix44`, ReFIX takes 1.33.
 
 ### Write one message
 
@@ -49,9 +54,11 @@ Write the 4 header fields and 22 body fields, and frame them with BodyLength and
 
 |           | Raw values   | Typed values |
 |-----------|--------------|--------------|
-| ReFIX     | 1.83         | 2.29         |
-| simplefix | 14.21 (7.7x) | 20.88 (9.1x) |
-| QuickFIX  | 20.79 (11x)  | 25.88 (11x)  |
+| ReFIX     | 1.75         | 2.17         |
+| simplefix | 13.92 (8.0x) | 20.96 (9.7x) |
+| QuickFIX  | 21.33 (12x)  | 25.79 (12x)  |
+
+Through a typed message of `refix-fix44`, ReFIX takes 3.42.
 
 > [!WARNING]
 > The QuickFIX row is not a fair comparison. QuickFIX writes the header fields in its own order and the body
