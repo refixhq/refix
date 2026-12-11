@@ -1,0 +1,146 @@
+name: Engine wheels
+
+on:
+  # The release calls this and publishes what it builds.
+  workflow_call:
+  # A release cannot be tried beforehand, so a change to how the wheels are built builds them here.
+  pull_request:
+    paths:
+      - .github/workflows/engine-wheels.yml
+      - python/refix-engine/Cargo.toml
+      - python/refix-engine/pyproject.toml
+
+permissions:
+  contents: read
+
+# Each platform gets two kinds of wheel.
+#
+# A version wheel is built for one Python version. It is the faster build, and an installer
+# takes it when there is one for its Python version.
+# The stable-ABI wheel runs on every supported Python version. It is what a version with no
+# wheel of its own installs, so a new Python version works before it is added here.
+#
+# To add a Python version, once pyo3 supports it, add it to:
+# - the `-i` lists of the Linux and macOS jobs,
+# - the versions the macOS job installs,
+# - the matrix of the Windows job,
+# - the tags the check job counts,
+# - the classifiers in python/refix-engine/pyproject.toml,
+# - the matrix of test-python in ci.yml, whose stable-ABI leg runs on the newest version.
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        target: [x86_64, aarch64]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Build a wheel for each Python version
+        uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.target }}
+          args: >-
+            --release --out dist --manifest-path python/refix-engine/Cargo.toml
+            -i python3.12 python3.13 python3.14
+          manylinux: auto
+      - name: Build the stable-ABI wheel
+        uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.target }}
+          args: --release --out dist --manifest-path python/refix-engine/Cargo.toml --features abi3
+          manylinux: auto
+      - name: Upload wheels
+        uses: actions/upload-artifact@v7
+        with:
+          name: engine-wheels-linux-${{ matrix.target }}
+          path: dist
+
+  macos:
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      matrix:
+        # Each architecture builds on its own, so the interpreters it builds for can run there.
+        include:
+          - runner: macos-15-intel
+            target: x86_64
+          - runner: macos-latest
+            target: aarch64
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Install the Python versions
+        uses: actions/setup-python@v7
+        with:
+          python-version: |
+            3.12
+            3.13
+            3.14
+      - name: Build a wheel for each Python version
+        uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.target }}
+          args: >-
+            --release --out dist --manifest-path python/refix-engine/Cargo.toml
+            -i python3.12 python3.13 python3.14
+      - name: Build the stable-ABI wheel
+        uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.target }}
+          args: --release --out dist --manifest-path python/refix-engine/Cargo.toml --features abi3
+      - name: Upload wheels
+        uses: actions/upload-artifact@v7
+        with:
+          name: engine-wheels-macos-${{ matrix.target }}
+          path: dist
+
+  windows:
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        # Windows has no `python3.12` on the path, so each version builds in a job that installs it.
+        python: ["3.12", "3.13", "3.14"]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Install the Python version
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Build the wheel for the Python version
+        uses: PyO3/maturin-action@v1
+        with:
+          target: x64
+          args: --release --out dist --manifest-path python/refix-engine/Cargo.toml -i python
+      - name: Build the stable-ABI wheel
+        if: matrix.python == '3.12'
+        uses: PyO3/maturin-action@v1
+        with:
+          target: x64
+          args: --release --out dist --manifest-path python/refix-engine/Cargo.toml --features abi3
+      - name: Upload wheels
+        uses: actions/upload-artifact@v7
+        with:
+          name: engine-wheels-windows-x64-${{ matrix.python }}
+          path: dist
+
+  # Fails when a wheel is missing, which would otherwise show only as a slower install.
+  check:
+    needs: [linux, macos, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download wheels
+        uses: actions/download-artifact@v8
+        with:
+          pattern: engine-wheels-*
+          merge-multiple: true
+          path: dist
+      - name: Check there is a wheel of each kind for each platform
+        run: |
+          ls dist
+          for tag in cp312-cp312 cp313-cp313 cp314-cp314 cp312-abi3; do
+            count=$(ls dist | grep -c -- "-$tag-" || true)
+            echo "$tag: $count of 5"
+            test "$count" -eq 5
+          done
