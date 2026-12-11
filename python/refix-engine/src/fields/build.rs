@@ -1,8 +1,8 @@
-use super::Fields;
 use super::coded::Coded;
 use super::declared::DeclaredTags;
 use super::field::{Field, ValueType};
 use super::view::View;
+use super::{Component, Fields};
 use crate::raw::RawMessage;
 use crate::values;
 use crate::writer::{Refused, value};
@@ -457,10 +457,18 @@ fn copy_component(
     value: &Bound<'_, PyAny>,
 ) -> Result<(), Refused> {
     let fields = object_of(component.bind(value.py()), value, "an object of")?;
+    let scope = fields.get().scope();
+    // A built component holds its own fields alone, so they are copied in one piece.
+    let is_built = value
+        .cast::<Component>()
+        .is_ok_and(|built| built.get().is_built());
+    if is_built {
+        return Ok(writer.copy_fields(scope)?);
+    }
     // A component read from a message sees every field of its owner, so only the fields its
     // class declares are copied.
     let declared = DeclaredTags::of(&value.get_type())?;
-    for field in fields.get().scope().fields() {
+    for field in scope.fields() {
         if declared.get().contains(field.tag()) {
             writer.copy_field(field)?;
         }
