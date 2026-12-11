@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.0](https://github.com/refixhq/refix/compare/refix-fix44-v0.14.0...refix-fix44-v0.15.0) - 2026-12-11
+
+### Added
+
+- *(codegen)* generate typed constructors in Python ([#253](https://github.com/refixhq/refix/pull/253))
+- *(codegen)* mark data lengths in Python ([#251](https://github.com/refixhq/refix/pull/251))
+
+### Other
+
+- measure typed messages in the benchmarks ([#262](https://github.com/refixhq/refix/pull/262))
+
 ## [0.14.0](https://github.com/refixhq/refix/compare/refix-fix44-v0.13.0...refix-fix44-v0.14.0) - 2026-12-10
 
 ### Added

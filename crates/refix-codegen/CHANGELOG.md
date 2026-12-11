@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.1](https://github.com/refixhq/refix/compare/refix-codegen-v0.10.0...refix-codegen-v0.10.1) - 2026-12-11
+
+### Added
+
+- *(codegen)* generate typed constructors in Python ([#253](https://github.com/refixhq/refix/pull/253))
+- *(codegen)* mark data lengths in Python ([#251](https://github.com/refixhq/refix/pull/251))
+
 ## [0.10.0](https://github.com/refixhq/refix/compare/refix-codegen-v0.9.0...refix-codegen-v0.10.0) - 2026-12-10
 
 ### Added
