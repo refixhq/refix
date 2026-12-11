@@ -90,66 +90,10 @@ jobs:
           echo "fix44=$(released refix-fix44)" >> "$GITHUB_OUTPUT"
           echo "cli=$(released refix-cli)" >> "$GITHUB_OUTPUT"
 
-  engine-wheels-linux:
+  engine-wheels:
     needs: release
     if: needs.release.outputs.engine == 'true'
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        target: [x86_64, aarch64]
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-      - name: Build wheel
-        uses: PyO3/maturin-action@v1
-        with:
-          target: ${{ matrix.target }}
-          args: --release --out dist --manifest-path python/refix-engine/Cargo.toml --features abi3
-          manylinux: auto
-      - name: Upload wheel
-        uses: actions/upload-artifact@v7
-        with:
-          name: engine-wheels-linux-${{ matrix.target }}
-          path: dist
-
-  engine-wheels-macos:
-    needs: release
-    if: needs.release.outputs.engine == 'true'
-    runs-on: macos-latest
-    strategy:
-      matrix:
-        target: [x86_64, aarch64]
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-      - name: Build wheel
-        uses: PyO3/maturin-action@v1
-        with:
-          target: ${{ matrix.target }}
-          args: --release --out dist --manifest-path python/refix-engine/Cargo.toml --features abi3
-      - name: Upload wheel
-        uses: actions/upload-artifact@v7
-        with:
-          name: engine-wheels-macos-${{ matrix.target }}
-          path: dist
-
-  engine-wheels-windows:
-    needs: release
-    if: needs.release.outputs.engine == 'true'
-    runs-on: windows-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-      - name: Build wheel
-        uses: PyO3/maturin-action@v1
-        with:
-          target: x64
-          args: --release --out dist --manifest-path python/refix-engine/Cargo.toml --features abi3
-      - name: Upload wheel
-        uses: actions/upload-artifact@v7
-        with:
-          name: engine-wheels-windows-x64
-          path: dist
+    uses: ./.github/workflows/engine-wheels.yml
 
   engine-sdist:
     needs: release
@@ -170,7 +114,7 @@ jobs:
           path: dist
 
   engine-publish:
-    needs: [engine-wheels-linux, engine-wheels-macos, engine-wheels-windows, engine-sdist]
+    needs: [engine-wheels, engine-sdist]
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
