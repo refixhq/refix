@@ -24,8 +24,8 @@ pybench:
     cd {{ py }} && uv run pytest tests/test_benchmarks.py --benchmark-autosave
 
 # Run the Rust benchmarks
-bench *args:
-    cargo bench -p refix-message -p refix-session {{ args }}
+bench *args: (_generate-stock "44")
+    cargo bench -p refix-message -p refix-session -p refix-fix44 {{ args }}
 
 # Run the benchmarks against other Python FIX libraries
 pycompare *args: (develop "--release") (_generate-stock "44")

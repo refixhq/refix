@@ -755,6 +755,7 @@ name = "refix-fix44"
 version = "0.14.0"
 dependencies = [
  "bytes",
+ "criterion",
  "refix",
  "refix-message",
 ]
