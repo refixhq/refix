@@ -48,9 +48,21 @@ impl Message {
 pub(crate) struct Component {
     /// The tags of the owner, when the component is a view.
     owner_tags: PyOnceLock<Py<DeclaredTags>>,
+    /// Whether the component was built from keywords.
+    ///
+    /// A built component holds only its own fields, whereas a component
+    /// that's a view on an existing message holds every field of its owner.
+    /// This field enables an optimisation for copying a built component,
+    /// where we just copy it in one piece rather than walking its fields
+    /// to keep those its class declares.
+    built: bool,
 }
 
 impl Component {
+    fn is_built(&self) -> bool {
+        self.built
+    }
+
     /// Makes the component end its groups at the tags of its owner.
     fn set_owner_tags(&self, py: Python<'_>, tags: Py<DeclaredTags>) {
         let _ = self.owner_tags.set(py, tags);
@@ -67,12 +79,14 @@ impl Component {
         raw: Option<&Bound<'_, PyAny>>,
         keywords: Option<&Bound<'_, PyDict>>,
     ) -> PyResult<PyClassInitializer<Self>> {
+        let built = raw.is_none();
         let source = match raw {
             Some(raw) => Source::try_from(wrapped(cls, raw, keywords)?)?,
             None => Source::Message(build::build(cls, keywords)?),
         };
         let component = Self {
             owner_tags: PyOnceLock::new(),
+            built,
         };
         Ok(PyClassInitializer::from(Fields { source }).add_subclass(component))
     }
