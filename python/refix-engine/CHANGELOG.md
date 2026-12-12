@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.0](https://github.com/refixhq/refix/compare/python-v0.15.0...python-v0.16.0) - 2026-12-11
+
+### Added
+
+- *(codegen)* generate typed constructors in Python ([#253](https://github.com/refixhq/refix/pull/253))
+- *(codegen)* mark data lengths in Python ([#251](https://github.com/refixhq/refix/pull/251))
+
+### Fixed
+
+- *(python)* keep a data length that its class does not declare ([#257](https://github.com/refixhq/refix/pull/257))
+
+### Other
+
+- measure typed messages in the benchmarks ([#262](https://github.com/refixhq/refix/pull/262))
+- *(python)* ship a wheel for each Python version ([#261](https://github.com/refixhq/refix/pull/261))
+- *(python)* test each Python version and the stable ABI ([#260](https://github.com/refixhq/refix/pull/260))
+- *(python)* make the raw object of a built part only when asked ([#259](https://github.com/refixhq/refix/pull/259))
+- *(python)* copy a built component in one piece ([#258](https://github.com/refixhq/refix/pull/258))
+- *(python)* write a decimal without formatting it ([#256](https://github.com/refixhq/refix/pull/256))
+- *(python)* read the value of an enum member directly ([#255](https://github.com/refixhq/refix/pull/255))
+- describe building typed messages ([#254](https://github.com/refixhq/refix/pull/254))
+
 ## [0.15.0](https://github.com/refixhq/refix/compare/python-v0.14.0...python-v0.15.0) - 2026-12-10
 
 ### Added
