@@ -54,6 +54,26 @@ impl std::fmt::Display for Message {
     }
 }
 
+impl<'a> refix_message::Outbound<'a> for &'a Message {
+    fn msg_type(&self) -> &'a str {
+        match *self {
+            Message::NewOrderSingle(_) => NewOrderSingle::MSG_TYPE,
+            Message::Logon(_) => Logon::MSG_TYPE,
+            Message::MassQuote(_) => MassQuote::MSG_TYPE,
+            Message::Unrecognized(raw) => raw.get_str(Tag::MSG_TYPE).ok().flatten().unwrap_or(""),
+        }
+    }
+
+    fn fields(self) -> std::borrow::Cow<'a, RawMessage> {
+        std::borrow::Cow::Borrowed(match self {
+            Message::NewOrderSingle(message) => message.raw(),
+            Message::Logon(message) => message.raw(),
+            Message::MassQuote(message) => message.raw(),
+            Message::Unrecognized(raw) => raw,
+        })
+    }
+}
+
 /// Builds the tag lists that group reads share.
 ///
 /// Each list is otherwise built by the first read that needs it. Call this

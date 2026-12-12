@@ -24,6 +24,7 @@ pub(super) fn emit_message(
         emit_message_struct(message),
         emit_message_impl(message, envelope, names),
         emit_message_printing(message),
+        emit_message_sending(message),
     ];
     items.extend(message_groups(message).map(|group| emit_group(group, names)));
     items.join("\n")
@@ -82,6 +83,15 @@ fn emit_message_printing(message: dictionary::Message<'_>) -> String {
     let name = message.name();
     format!(
         "impl std::fmt::Debug for {name} {{\n    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {{\n        write!(f, \"{name}({{}})\", self.0)\n    }}\n}}\n\nimpl std::fmt::Display for {name} {{\n    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {{\n        std::fmt::Display::fmt(&self.0, f)\n    }}\n}}\n"
+    )
+}
+
+/// A session can send the message by value, which gives its fields away, and by reference,
+/// which lends them.
+fn emit_message_sending(message: dictionary::Message<'_>) -> String {
+    let name = message.name();
+    format!(
+        "impl refix_message::Outbound<'static> for {name} {{\n    fn msg_type(&self) -> &'static str {{\n        Self::MSG_TYPE\n    }}\n\n    fn fields(self) -> std::borrow::Cow<'static, RawMessage> {{\n        std::borrow::Cow::Owned(self.0)\n    }}\n}}\n\nimpl<'a> refix_message::Outbound<'a> for &'a {name} {{\n    fn msg_type(&self) -> &'a str {{\n        {name}::MSG_TYPE\n    }}\n\n    fn fields(self) -> std::borrow::Cow<'a, RawMessage> {{\n        std::borrow::Cow::Borrowed(&self.0)\n    }}\n}}\n"
     )
 }
 

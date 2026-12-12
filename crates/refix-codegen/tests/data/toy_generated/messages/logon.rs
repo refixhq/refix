@@ -57,6 +57,26 @@ impl std::fmt::Display for Logon {
     }
 }
 
+impl refix_message::Outbound<'static> for Logon {
+    fn msg_type(&self) -> &'static str {
+        Self::MSG_TYPE
+    }
+
+    fn fields(self) -> std::borrow::Cow<'static, RawMessage> {
+        std::borrow::Cow::Owned(self.0)
+    }
+}
+
+impl<'a> refix_message::Outbound<'a> for &'a Logon {
+    fn msg_type(&self) -> &'a str {
+        Logon::MSG_TYPE
+    }
+
+    fn fields(self) -> std::borrow::Cow<'a, RawMessage> {
+        std::borrow::Cow::Borrowed(&self.0)
+    }
+}
+
 /// An instance of the `NoMsgTypes` (384) group.
 #[derive(Clone, Copy)]
 pub struct LogonMsgTypes<'a>(refix_message::Scope<'a>);
