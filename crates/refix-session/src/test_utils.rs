@@ -1,6 +1,30 @@
 use crate::{MonotonicTime, Now, SessionConfig};
-use refix_message::{FieldWriter, RawMessage, Tag, TimePrecision, UtcTimestamp, frame};
+use refix_message::{FieldWriter, Outbound, RawMessage, Tag, TimePrecision, UtcTimestamp, frame};
+use std::borrow::Cow;
 use std::time::Duration;
+
+/// A message type and its fields, as a generated message holds them.
+pub(crate) struct Typed(pub(crate) &'static str, pub(crate) RawMessage);
+
+impl Outbound<'static> for Typed {
+    fn msg_type(&self) -> &'static str {
+        self.0
+    }
+
+    fn fields(self) -> Cow<'static, RawMessage> {
+        Cow::Owned(self.1)
+    }
+}
+
+impl<'a> Outbound<'a> for &'a Typed {
+    fn msg_type(&self) -> &'a str {
+        self.0
+    }
+
+    fn fields(self) -> Cow<'a, RawMessage> {
+        Cow::Borrowed(&self.1)
+    }
+}
 
 pub(crate) fn config() -> SessionConfig {
     SessionConfig::new("FIX.4.4", "BUY", "VENUE").unwrap()
