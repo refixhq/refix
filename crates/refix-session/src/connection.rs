@@ -317,7 +317,6 @@ impl Connection {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tags;
     use crate::test_utils::{at, config, inbound, inbound_between, inbound_with};
     use bytes::Bytes;
     use refix_message::{Dialect, ReadError, Tokenizer};
@@ -706,8 +705,8 @@ mod tests {
     /// A ResendRequest (35=2) from the counterparty.
     fn resend_request(begin_seq_no: i64, end_seq_no: i64) -> RawMessage {
         let mut body = FieldWriter::new();
-        body.write_int(tags::BEGIN_SEQ_NO, begin_seq_no);
-        body.write_int(tags::END_SEQ_NO, end_seq_no);
+        body.write_int(Tag::BEGIN_SEQ_NO, begin_seq_no);
+        body.write_int(Tag::END_SEQ_NO, end_seq_no);
         inbound_with("2", &body.finish())
     }
 

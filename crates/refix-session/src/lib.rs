@@ -9,7 +9,6 @@ mod header;
 mod messages;
 mod reject;
 mod session;
-mod tags;
 #[cfg(test)]
 mod test_utils;
 mod time;

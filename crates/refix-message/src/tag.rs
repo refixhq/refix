@@ -45,6 +45,36 @@ impl Tag {
     /// LastMsgSeqNumProcessed (369).
     pub const LAST_MSG_SEQ_NUM_PROCESSED: Tag = Tag(369);
 
+    /// BeginSeqNo (7).
+    pub const BEGIN_SEQ_NO: Tag = Tag(7);
+
+    /// EndSeqNo (16).
+    pub const END_SEQ_NO: Tag = Tag(16);
+
+    /// NewSeqNo (36).
+    pub const NEW_SEQ_NO: Tag = Tag(36);
+
+    /// RefSeqNum (45).
+    pub const REF_SEQ_NUM: Tag = Tag(45);
+
+    /// EncryptMethod (98).
+    pub const ENCRYPT_METHOD: Tag = Tag(98);
+
+    /// HeartBtInt (108).
+    pub const HEART_BT_INT: Tag = Tag(108);
+
+    /// GapFillFlag (123).
+    pub const GAP_FILL_FLAG: Tag = Tag(123);
+
+    /// RefTagID (371).
+    pub const REF_TAG_ID: Tag = Tag(371);
+
+    /// RefMsgType (372).
+    pub const REF_MSG_TYPE: Tag = Tag(372);
+
+    /// SessionRejectReason (373).
+    pub const SESSION_REJECT_REASON: Tag = Tag(373);
+
     /// Whether this is a field that framing writes.
     pub const fn is_framing(self) -> bool {
         matches!(
