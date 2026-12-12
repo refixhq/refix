@@ -1,5 +1,5 @@
-use crate::{RejectReason, tags};
-use refix_message::{FieldWriter, RawMessage};
+use crate::RejectReason;
+use refix_message::{FieldWriter, RawMessage, Tag};
 
 /// Whether a message of `msg_type` is for the application, not for the session.
 pub(crate) fn is_application(msg_type: &[u8]) -> bool {
@@ -16,8 +16,8 @@ impl Logon {
 
     pub(crate) fn body(&self) -> RawMessage {
         let mut body = FieldWriter::new();
-        body.write_int(tags::ENCRYPT_METHOD, 0);
-        body.write_int(tags::HEART_BT_INT, i64::from(self.heartbeat_seconds));
+        body.write_int(Tag::ENCRYPT_METHOD, 0);
+        body.write_int(Tag::HEART_BT_INT, i64::from(self.heartbeat_seconds));
         body.finish()
     }
 }
@@ -38,11 +38,11 @@ impl Reject<'_> {
             RejectReason::IncorrectDataFormat(tag) => (tag, 6),
         };
         let mut body = FieldWriter::new();
-        body.write_uint(tags::REF_SEQ_NUM, self.ref_seq_num);
-        body.write_int(tags::REF_TAG_ID, i64::from(ref_tag_id.0));
-        body.write(tags::REF_MSG_TYPE, self.ref_msg_type)
+        body.write_uint(Tag::REF_SEQ_NUM, self.ref_seq_num);
+        body.write_int(Tag::REF_TAG_ID, i64::from(ref_tag_id.0));
+        body.write(Tag::REF_MSG_TYPE, self.ref_msg_type)
             .expect("a MsgType that was read has a value and no separator in it");
-        body.write_int(tags::SESSION_REJECT_REASON, reason);
+        body.write_int(Tag::SESSION_REJECT_REASON, reason);
         body.finish()
     }
 }
@@ -59,8 +59,8 @@ impl ResendRequest {
     /// Reads the request from `message`, or `None` when a field is missing or invalid.
     pub(crate) fn read(message: &RawMessage) -> Option<Self> {
         Some(Self {
-            begin_seq_no: message.get_uint(tags::BEGIN_SEQ_NO).ok()??,
-            end_seq_no: message.get_uint(tags::END_SEQ_NO).ok()??,
+            begin_seq_no: message.get_uint(Tag::BEGIN_SEQ_NO).ok()??,
+            end_seq_no: message.get_uint(Tag::END_SEQ_NO).ok()??,
         })
     }
 }
@@ -75,8 +75,8 @@ impl GapFill {
 
     pub(crate) fn body(&self) -> RawMessage {
         let mut body = FieldWriter::new();
-        body.write_bool(tags::GAP_FILL_FLAG, true);
-        body.write_uint(tags::NEW_SEQ_NO, self.new_seq_no);
+        body.write_bool(Tag::GAP_FILL_FLAG, true);
+        body.write_uint(Tag::NEW_SEQ_NO, self.new_seq_no);
         body.finish()
     }
 }
