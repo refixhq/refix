@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.1](https://github.com/refixhq/refix/compare/python-v0.16.0...python-v0.16.1) - 2026-12-12
+
+### Other
+
+- updated the following local packages: refix-message
+
 ## [0.16.0](https://github.com/refixhq/refix/compare/python-v0.15.0...python-v0.16.0) - 2026-12-11
 
 ### Added
