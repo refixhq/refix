@@ -700,7 +700,7 @@ dependencies = [
 
 [[package]]
 name = "refix-cli"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "clap",
  "refix-codegen",
@@ -734,7 +734,7 @@ dependencies = [
 
 [[package]]
 name = "refix-engine"
-version = "0.16.0"
+version = "0.16.1"
 dependencies = [
  "bytes",
  "pyo3",
@@ -743,7 +743,7 @@ dependencies = [
 
 [[package]]
 name = "refix-fix42"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "bytes",
  "refix",
@@ -752,7 +752,7 @@ dependencies = [
 
 [[package]]
 name = "refix-fix44"
-version = "0.15.0"
+version = "0.15.1"
 dependencies = [
  "bytes",
  "criterion",
@@ -762,7 +762,7 @@ dependencies = [
 
 [[package]]
 name = "refix-message"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "bigdecimal",
  "bytes",
