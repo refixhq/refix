@@ -1,7 +1,7 @@
 #![doc = include_str!("../README.md")]
 
 use refix_message::stream::Outcome;
-use refix_message::{Dialect, MessageStream, RawMessage, TimePrecision, UtcTimestamp};
+use refix_message::{Dialect, MessageStream, Outbound, RawMessage, TimePrecision, UtcTimestamp};
 use refix_session::{
     Effect, Effects, Event, MonotonicTime, Now, RejectError, RejectReason, SendError, Session,
     SessionConfig,
@@ -48,9 +48,21 @@ impl<A: ToSocketAddrs> Driver<A> {
 
     /// Sends a message from the application.
     ///
-    /// `body` holds the fields after the header.
-    pub fn send(&mut self, msg_type: &str, body: &RawMessage) -> Result<(), SendError> {
-        let effects = self.session.send(msg_type, body, self.clock.now())?;
+    /// The session writes its own fields, such as MsgSeqNum (34) and SendingTime (52). A message
+    /// built to be sent must not hold one of them, that is an error. A received message can be
+    /// sent as it is, and the session replaces those fields with its own.
+    pub fn send<'a>(&mut self, message: impl Outbound<'a>) -> Result<(), SendError> {
+        let effects = self.session.send(message, self.clock.now())?;
+        self.carry_out(effects);
+
+        Ok(())
+    }
+
+    /// Sends a message of `msg_type` with `fields` from the application.
+    ///
+    /// It is an error for `fields` to hold a field that framing or a session writes.
+    pub fn send_raw(&mut self, msg_type: &str, fields: RawMessage) -> Result<(), SendError> {
+        let effects = self.session.send_raw(msg_type, fields, self.clock.now())?;
         self.carry_out(effects);
 
         Ok(())

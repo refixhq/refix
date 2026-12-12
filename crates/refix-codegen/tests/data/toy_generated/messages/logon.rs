@@ -9,7 +9,7 @@ use super::super::components::{Header, Trailer};
 pub struct Logon(RawMessage);
 
 impl Logon {
-    pub const MSG_TYPE: &[u8] = b"A";
+    pub const MSG_TYPE: &str = "A";
 
     pub(in super::super) const fn known_tags() -> &'static LazyKnownTags {
         static TAGS: LazyKnownTags = LazyKnownTags::new(
@@ -54,6 +54,26 @@ impl std::fmt::Debug for Logon {
 impl std::fmt::Display for Logon {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         std::fmt::Display::fmt(&self.0, f)
+    }
+}
+
+impl refix_message::Outbound<'static> for Logon {
+    fn msg_type(&self) -> &'static str {
+        Self::MSG_TYPE
+    }
+
+    fn fields(self) -> std::borrow::Cow<'static, RawMessage> {
+        std::borrow::Cow::Owned(self.0)
+    }
+}
+
+impl<'a> refix_message::Outbound<'a> for &'a Logon {
+    fn msg_type(&self) -> &'a str {
+        Logon::MSG_TYPE
+    }
+
+    fn fields(self) -> std::borrow::Cow<'a, RawMessage> {
+        std::borrow::Cow::Borrowed(&self.0)
     }
 }
 

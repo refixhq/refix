@@ -24,6 +24,7 @@ pub(super) fn emit_message(
         emit_message_struct(message),
         emit_message_impl(message, envelope, names),
         emit_message_printing(message),
+        emit_message_sending(message),
     ];
     items.extend(message_groups(message).map(|group| emit_group(group, names)));
     items.join("\n")
@@ -50,8 +51,8 @@ fn emit_message_impl(
     names: &Names,
 ) -> String {
     let mut members = vec![format!(
-        "    pub const MSG_TYPE: &[u8] = {};\n",
-        byte_str_literal(message.msg_type())
+        "    pub const MSG_TYPE: &str = {};\n",
+        str_literal(message.msg_type())
     )];
     if walks_groups(message, envelope) {
         members.push(indent(
@@ -82,6 +83,15 @@ fn emit_message_printing(message: dictionary::Message<'_>) -> String {
     let name = message.name();
     format!(
         "impl std::fmt::Debug for {name} {{\n    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {{\n        write!(f, \"{name}({{}})\", self.0)\n    }}\n}}\n\nimpl std::fmt::Display for {name} {{\n    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {{\n        std::fmt::Display::fmt(&self.0, f)\n    }}\n}}\n"
+    )
+}
+
+/// A session can send the message by value, which gives its fields away, and by reference,
+/// which lends them.
+fn emit_message_sending(message: dictionary::Message<'_>) -> String {
+    let name = message.name();
+    format!(
+        "impl refix_message::Outbound<'static> for {name} {{\n    fn msg_type(&self) -> &'static str {{\n        Self::MSG_TYPE\n    }}\n\n    fn fields(self) -> std::borrow::Cow<'static, RawMessage> {{\n        std::borrow::Cow::Owned(self.0)\n    }}\n}}\n\nimpl<'a> refix_message::Outbound<'a> for &'a {name} {{\n    fn msg_type(&self) -> &'a str {{\n        {name}::MSG_TYPE\n    }}\n\n    fn fields(self) -> std::borrow::Cow<'a, RawMessage> {{\n        std::borrow::Cow::Borrowed(&self.0)\n    }}\n}}\n"
     )
 }
 
@@ -223,20 +233,15 @@ pub(super) fn emit_accessor(
     format!("{}{method}", member_docs(&summary, &field.name, name))
 }
 
-/// A byte string literal of `value`'s UTF-8 bytes, escaping quotes,
-/// backslashes and anything outside printable ASCII.
-fn byte_str_literal(value: &str) -> String {
-    let escaped: String = value
-        .bytes()
-        .flat_map(std::ascii::escape_default)
-        .map(char::from)
-        .collect();
-    format!("b\"{escaped}\"")
+/// A string literal of `value`, escaping quotes, backslashes and anything outside printable
+/// ASCII.
+fn str_literal(value: &str) -> String {
+    format!("\"{}\"", value.escape_default())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Lifetime, byte_str_literal, emit_accessor};
+    use super::{Lifetime, emit_accessor, str_literal};
     use crate::rust::names::Names;
     use crate::test_utils::message_with;
     use refix_dictionary::Tag;
@@ -515,8 +520,8 @@ mod tests {
     }
 
     #[test]
-    fn byte_strings_escape_each_utf8_byte() {
-        assert_eq!(byte_str_literal("a\"b\\c"), r#"b"a\"b\\c""#);
-        assert_eq!(byte_str_literal("\u{1}\u{e9}"), r#"b"\x01\xc3\xa9""#);
+    fn string_literals_escape_what_is_not_printable_ascii() {
+        assert_eq!(str_literal("a\"b\\c"), r#""a\"b\\c""#);
+        assert_eq!(str_literal("\u{1}\u{e9}"), r#""\u{1}\u{e9}""#);
     }
 }

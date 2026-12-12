@@ -9,7 +9,7 @@ use super::super::components::{Header, Instrument, SecAltIDGrp, Trailer};
 pub struct MassQuote(RawMessage);
 
 impl MassQuote {
-    pub const MSG_TYPE: &[u8] = b"i";
+    pub const MSG_TYPE: &str = "i";
 
     pub(in super::super) const fn known_tags() -> &'static LazyKnownTags {
         static TAGS: LazyKnownTags = LazyKnownTags::new(
@@ -63,6 +63,26 @@ impl std::fmt::Debug for MassQuote {
 impl std::fmt::Display for MassQuote {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         std::fmt::Display::fmt(&self.0, f)
+    }
+}
+
+impl refix_message::Outbound<'static> for MassQuote {
+    fn msg_type(&self) -> &'static str {
+        Self::MSG_TYPE
+    }
+
+    fn fields(self) -> std::borrow::Cow<'static, RawMessage> {
+        std::borrow::Cow::Owned(self.0)
+    }
+}
+
+impl<'a> refix_message::Outbound<'a> for &'a MassQuote {
+    fn msg_type(&self) -> &'a str {
+        MassQuote::MSG_TYPE
+    }
+
+    fn fields(self) -> std::borrow::Cow<'a, RawMessage> {
+        std::borrow::Cow::Borrowed(&self.0)
     }
 }
 

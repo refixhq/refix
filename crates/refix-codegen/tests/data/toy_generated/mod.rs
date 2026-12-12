@@ -23,10 +23,10 @@ pub enum Message {
 
 impl Message {
     pub fn from_raw(raw: RawMessage) -> Self {
-        match raw.get(Tag(35)) {
-            Some(NewOrderSingle::MSG_TYPE) => Self::NewOrderSingle(NewOrderSingle::from_raw(raw)),
-            Some(Logon::MSG_TYPE) => Self::Logon(Logon::from_raw(raw)),
-            Some(MassQuote::MSG_TYPE) => Self::MassQuote(MassQuote::from_raw(raw)),
+        match raw.get_str(Tag::MSG_TYPE) {
+            Ok(Some(NewOrderSingle::MSG_TYPE)) => Self::NewOrderSingle(NewOrderSingle::from_raw(raw)),
+            Ok(Some(Logon::MSG_TYPE)) => Self::Logon(Logon::from_raw(raw)),
+            Ok(Some(MassQuote::MSG_TYPE)) => Self::MassQuote(MassQuote::from_raw(raw)),
             _ => Self::Unrecognized(raw),
         }
     }
@@ -51,6 +51,26 @@ impl std::fmt::Display for Message {
             Self::MassQuote(message) => std::fmt::Display::fmt(message, f),
             Self::Unrecognized(raw) => std::fmt::Display::fmt(raw, f),
         }
+    }
+}
+
+impl<'a> refix_message::Outbound<'a> for &'a Message {
+    fn msg_type(&self) -> &'a str {
+        match *self {
+            Message::NewOrderSingle(_) => NewOrderSingle::MSG_TYPE,
+            Message::Logon(_) => Logon::MSG_TYPE,
+            Message::MassQuote(_) => MassQuote::MSG_TYPE,
+            Message::Unrecognized(raw) => raw.get_str(Tag::MSG_TYPE).ok().flatten().unwrap_or(""),
+        }
+    }
+
+    fn fields(self) -> std::borrow::Cow<'a, RawMessage> {
+        std::borrow::Cow::Borrowed(match self {
+            Message::NewOrderSingle(message) => message.raw(),
+            Message::Logon(message) => message.raw(),
+            Message::MassQuote(message) => message.raw(),
+            Message::Unrecognized(raw) => raw,
+        })
     }
 }
 

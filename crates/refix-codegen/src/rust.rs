@@ -312,8 +312,8 @@ pub enum Message {
 
 impl Message {
     pub fn from_raw(raw: RawMessage) -> Self {
-        match raw.get(Tag(35)) {
-            Some(NewOrderSingle::MSG_TYPE) => Self::NewOrderSingle(NewOrderSingle::from_raw(raw)),
+        match raw.get_str(Tag::MSG_TYPE) {
+            Ok(Some(NewOrderSingle::MSG_TYPE)) => Self::NewOrderSingle(NewOrderSingle::from_raw(raw)),
             _ => Self::Unrecognized(raw),
         }
     }
@@ -334,6 +334,22 @@ impl std::fmt::Display for Message {
             Self::NewOrderSingle(message) => std::fmt::Display::fmt(message, f),
             Self::Unrecognized(raw) => std::fmt::Display::fmt(raw, f),
         }
+    }
+}
+
+impl<'a> refix_message::Outbound<'a> for &'a Message {
+    fn msg_type(&self) -> &'a str {
+        match *self {
+            Message::NewOrderSingle(_) => NewOrderSingle::MSG_TYPE,
+            Message::Unrecognized(raw) => raw.get_str(Tag::MSG_TYPE).ok().flatten().unwrap_or(""),
+        }
+    }
+
+    fn fields(self) -> std::borrow::Cow<'a, RawMessage> {
+        std::borrow::Cow::Borrowed(match self {
+            Message::NewOrderSingle(message) => message.raw(),
+            Message::Unrecognized(raw) => raw,
+        })
     }
 }
 === messages/mod.rs
@@ -358,7 +374,7 @@ use super::super::enums::OrdType;
 pub struct NewOrderSingle(RawMessage);
 
 impl NewOrderSingle {
-    pub const MSG_TYPE: &[u8] = b"D";
+    pub const MSG_TYPE: &str = "D";
 
     pub fn from_raw(raw: RawMessage) -> Self {
         Self(raw)
@@ -411,6 +427,26 @@ impl std::fmt::Debug for NewOrderSingle {
 impl std::fmt::Display for NewOrderSingle {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         std::fmt::Display::fmt(&self.0, f)
+    }
+}
+
+impl refix_message::Outbound<'static> for NewOrderSingle {
+    fn msg_type(&self) -> &'static str {
+        Self::MSG_TYPE
+    }
+
+    fn fields(self) -> std::borrow::Cow<'static, RawMessage> {
+        std::borrow::Cow::Owned(self.0)
+    }
+}
+
+impl<'a> refix_message::Outbound<'a> for &'a NewOrderSingle {
+    fn msg_type(&self) -> &'a str {
+        NewOrderSingle::MSG_TYPE
+    }
+
+    fn fields(self) -> std::borrow::Cow<'a, RawMessage> {
+        std::borrow::Cow::Borrowed(&self.0)
     }
 }
 === enums.rs
@@ -814,8 +850,8 @@ pub enum Message {
 
 impl Message {
     pub fn from_raw(raw: RawMessage) -> Self {
-        match raw.get(Tag(35)) {
-            Some(NewOrderSingle::MSG_TYPE) => Self::NewOrderSingle(NewOrderSingle::from_raw(raw)),
+        match raw.get_str(Tag::MSG_TYPE) {
+            Ok(Some(NewOrderSingle::MSG_TYPE)) => Self::NewOrderSingle(NewOrderSingle::from_raw(raw)),
             _ => Self::Unrecognized(raw),
         }
     }
@@ -836,6 +872,22 @@ impl std::fmt::Display for Message {
             Self::NewOrderSingle(message) => std::fmt::Display::fmt(message, f),
             Self::Unrecognized(raw) => std::fmt::Display::fmt(raw, f),
         }
+    }
+}
+
+impl<'a> refix_message::Outbound<'a> for &'a Message {
+    fn msg_type(&self) -> &'a str {
+        match *self {
+            Message::NewOrderSingle(_) => NewOrderSingle::MSG_TYPE,
+            Message::Unrecognized(raw) => raw.get_str(Tag::MSG_TYPE).ok().flatten().unwrap_or(""),
+        }
+    }
+
+    fn fields(self) -> std::borrow::Cow<'a, RawMessage> {
+        std::borrow::Cow::Borrowed(match self {
+            Message::NewOrderSingle(message) => message.raw(),
+            Message::Unrecognized(raw) => raw,
+        })
     }
 }
 
@@ -992,7 +1044,7 @@ use super::super::components::Parties;
 pub struct NewOrderSingle(RawMessage);
 
 impl NewOrderSingle {
-    pub const MSG_TYPE: &[u8] = b"D";
+    pub const MSG_TYPE: &str = "D";
 
     pub(in super::super) const fn known_tags() -> &'static LazyKnownTags {
         static TAGS: LazyKnownTags = LazyKnownTags::new(&[Tag(453)], &[Parties::known_tags()]);
@@ -1026,6 +1078,26 @@ impl std::fmt::Debug for NewOrderSingle {
 impl std::fmt::Display for NewOrderSingle {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         std::fmt::Display::fmt(&self.0, f)
+    }
+}
+
+impl refix_message::Outbound<'static> for NewOrderSingle {
+    fn msg_type(&self) -> &'static str {
+        Self::MSG_TYPE
+    }
+
+    fn fields(self) -> std::borrow::Cow<'static, RawMessage> {
+        std::borrow::Cow::Owned(self.0)
+    }
+}
+
+impl<'a> refix_message::Outbound<'a> for &'a NewOrderSingle {
+    fn msg_type(&self) -> &'a str {
+        NewOrderSingle::MSG_TYPE
+    }
+
+    fn fields(self) -> std::borrow::Cow<'a, RawMessage> {
+        std::borrow::Cow::Borrowed(&self.0)
     }
 }
 "#;

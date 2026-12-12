@@ -2,7 +2,7 @@ use crate::connection::Connection;
 use crate::{
     Effect, Effects, MonotonicTime, Now, RejectError, RejectReason, SendError, SessionConfig,
 };
-use refix_message::RawMessage;
+use refix_message::{FieldWriter, Outbound, RawMessage, Tag, WriteError};
 
 /// A FIX session.
 ///
@@ -118,18 +118,37 @@ impl Session {
 
     /// Sends a message from the application.
     ///
-    /// `body` holds the fields after the header.
-    pub fn send(
+    /// The session writes its own fields, such as MsgSeqNum (34) and SendingTime (52). A message
+    /// built to be sent must not hold one of them: that is an error. A received message can be
+    /// sent as it is, and the session replaces those fields with its own.
+    pub fn send<'a>(&mut self, message: impl Outbound<'a>, now: Now) -> Result<Effects, SendError> {
+        let State::Connected(connection) = &mut self.state else {
+            return Err(SendError::NotLoggedOn);
+        };
+        let msg_type = message.msg_type();
+        let fields = message.fields();
+        if was_read(&fields) {
+            let own = own_fields(&fields)?;
+            return connection.send_application(msg_type, &own, now);
+        }
+
+        connection.send_application(msg_type, &fields, now)
+    }
+
+    /// Sends a message of `msg_type` with `fields` from the application.
+    ///
+    /// It is an error for `fields` to hold a field that framing or a session writes.
+    pub fn send_raw(
         &mut self,
         msg_type: &str,
-        body: &RawMessage,
+        fields: RawMessage,
         now: Now,
     ) -> Result<Effects, SendError> {
         let State::Connected(connection) = &mut self.state else {
             return Err(SendError::NotLoggedOn);
         };
 
-        connection.send_application(msg_type, body, now)
+        connection.send_application(msg_type, &fields, now)
     }
 
     /// Rejects a message from the counterparty.
@@ -155,12 +174,28 @@ impl Session {
     }
 }
 
+/// Whether `message` is a whole message as it was read, which starts with BeginString (8).
+fn was_read(message: &RawMessage) -> bool {
+    let first = message.scope().fields().next();
+    first.is_some_and(|field| field.tag() == Tag::BEGIN_STRING)
+}
+
+/// The fields of `message` that neither framing nor a session writes.
+fn own_fields(message: &RawMessage) -> Result<RawMessage, WriteError> {
+    let mut fields = FieldWriter::new();
+    for field in message.scope().fields() {
+        if !field.tag().is_framing() && !field.tag().is_session() {
+            fields.copy_field(field)?;
+        }
+    }
+    Ok(fields.finish())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::Event;
-    use crate::test_utils::{at, config, inbound};
-    use refix_message::{FieldWriter, Tag};
+    use crate::test_utils::{Typed, at, config, inbound, inbound_with};
 
     #[test]
     fn connects_as_soon_as_it_is_created() {
@@ -248,11 +283,77 @@ mod tests {
     #[test]
     fn refuses_to_send_while_disconnected() {
         let mut session = connecting();
-        let body = FieldWriter::new().finish();
 
-        let refused = session.send("D", &body, at(1));
+        let typed = session.send(Typed("D", order()), at(1));
+        let raw = session.send_raw("D", order(), at(1));
 
-        assert_eq!(refused.unwrap_err(), SendError::NotLoggedOn);
+        assert_eq!(typed.unwrap_err(), SendError::NotLoggedOn);
+        assert_eq!(raw.unwrap_err(), SendError::NotLoggedOn);
+    }
+
+    #[test]
+    fn sends_a_message_by_value_by_reference_and_by_its_fields() {
+        let mut session = logged_on();
+        let order = Typed("D", order());
+
+        let lent = transmitted(session.send(&order, at(3)));
+        let raw = transmitted(session.send_raw("D", order.1.clone(), at(3)));
+        let given = transmitted(session.send(order, at(3)));
+
+        let sent = |sequence: u32, check_sum: &str| {
+            format!(
+                "8=FIX.4.4|9=62|35=D|49=BUY|56=VENUE|34={sequence}|52=20261202-09:30:03.250|\
+                 11=ORDER-1|10={check_sum}|"
+            )
+        };
+        assert_eq!(lent, sent(2, "203"));
+        assert_eq!(raw, sent(3, "204"));
+        assert_eq!(given, sent(4, "205"));
+    }
+
+    #[test]
+    fn sends_on_a_message_that_was_read_without_the_session_fields() {
+        let mut session = logged_on();
+        let mut body = FieldWriter::new();
+        body.write_str(Tag(115), "CLIENT-7").unwrap();
+        body.write_str(Tag(11), "ORDER-1").unwrap();
+        let read = Typed("D", inbound_with("D", &body.finish()));
+
+        let sent = transmitted(session.send(&read, at(3)));
+
+        assert_eq!(
+            sent,
+            "8=FIX.4.4|9=75|35=D|49=BUY|56=VENUE|34=2|52=20261202-09:30:03.250|\
+             115=CLIENT-7|11=ORDER-1|10=199|"
+        );
+    }
+
+    #[test]
+    fn refuses_a_session_field_in_a_message_that_was_not_read() {
+        let mut session = logged_on();
+        let mut fields = FieldWriter::new();
+        fields.write_str(Tag(11), "ORDER-1").unwrap();
+        fields.write_uint(Tag::MSG_SEQ_NUM, 7);
+        let order = Typed("D", fields.finish());
+
+        let refused = session.send(&order, at(3));
+
+        let session_tag = WriteError::SessionTag {
+            tag: Tag::MSG_SEQ_NUM,
+        };
+        assert_eq!(refused.unwrap_err(), SendError::Write(session_tag));
+    }
+
+    #[test]
+    fn refuses_the_fields_of_a_message_that_was_read_as_raw_fields() {
+        let mut session = logged_on();
+
+        let refused = session.send_raw("D", inbound("D"), at(3));
+
+        let reserved = WriteError::ReservedTag {
+            tag: Tag::BEGIN_STRING,
+        };
+        assert_eq!(refused.unwrap_err(), SendError::Write(reserved));
     }
 
     #[test]
@@ -285,7 +386,31 @@ mod tests {
         session
     }
 
+    fn logged_on() -> Session {
+        let mut session = connecting();
+        let _ = session.handle_connected(at(1));
+        let _ = session.handle_deadline(at(1));
+        let _ = session.handle_message(inbound("A"), at(2));
+        session
+    }
+
+    /// The fields of an order.
+    fn order() -> RawMessage {
+        let mut fields = FieldWriter::new();
+        fields.write_str(Tag(11), "ORDER-1").unwrap();
+        fields.finish()
+    }
+
     fn effects(effects: Effects) -> Vec<Effect> {
         effects.into_iter().collect()
+    }
+
+    /// The one message that `sent` transmits, with `|` for the separator.
+    fn transmitted(sent: Result<Effects, SendError>) -> String {
+        let effects = effects(sent.unwrap());
+        let [Effect::Journal { .. }, Effect::Transmit(bytes)] = &effects[..] else {
+            panic!("{effects:?}");
+        };
+        String::from_utf8_lossy(bytes).replace('\x01', "|")
     }
 }

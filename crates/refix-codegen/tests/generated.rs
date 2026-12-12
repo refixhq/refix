@@ -8,9 +8,10 @@ use bytes::Bytes;
 use refix_codegen::rust::generate;
 use refix_dictionary::quickfix;
 use refix_message::{
-    Date, Decimal, Invalid, MonthYear, ReadError, Required, Tag, Time, TimePrecision, Tokenizer,
-    UtcTimestamp,
+    Date, Decimal, Invalid, MonthYear, Outbound, RawMessage, ReadError, Required, Tag, Time,
+    TimePrecision, Tokenizer, UtcTimestamp,
 };
+use std::borrow::Cow;
 
 // Not every generated item is read here, e.g. `DIALECT`.
 #[allow(dead_code)]
@@ -83,7 +84,7 @@ fn typed_reads_over_a_tokenized_frame() {
 
     let order = NewOrderSingle::from_raw(raw);
 
-    assert_eq!(NewOrderSingle::MSG_TYPE, b"D");
+    assert_eq!(NewOrderSingle::MSG_TYPE, "D");
     assert_eq!(order.raw().get(Tag(35)), Some(b"D".as_slice()));
     assert_eq!(order.cl_ord_id(), Ok("ORDER-1"));
     assert_eq!(order.order_qty_data().order_qty(), Ok(Some(200)));
@@ -168,6 +169,52 @@ fn the_message_enum_prints_as_the_message_it_holds() {
         format!("{unknown:?}"),
         format!("Unrecognized({unknown_wire})")
     );
+}
+
+/// What a session takes from a message it sends.
+fn outbound<'a>(message: impl Outbound<'a>) -> (&'a str, Cow<'a, RawMessage>) {
+    (message.msg_type(), message.fields())
+}
+
+#[test]
+fn a_message_lends_its_fields_by_reference_and_gives_them_by_value() {
+    let raw = Tokenizer::default()
+        .tokenize(frame("35=D|11=ORDER-1|"))
+        .unwrap();
+    let wire = raw.to_string();
+    let order = NewOrderSingle::from_raw(raw);
+
+    let (msg_type, fields) = outbound(&order);
+    assert_eq!(msg_type, "D");
+    assert!(matches!(fields, Cow::Borrowed(_)));
+    assert_eq!(fields.to_string(), wire);
+
+    let (msg_type, fields) = outbound(order);
+    assert_eq!(msg_type, "D");
+    assert!(matches!(fields, Cow::Owned(_)));
+    assert_eq!(fields.to_string(), wire);
+}
+
+#[test]
+fn the_message_enum_lends_the_fields_of_the_message_it_holds() {
+    let order = Tokenizer::default()
+        .tokenize(frame("35=D|11=ORDER-1|"))
+        .unwrap();
+    let unknown = Tokenizer::default()
+        .tokenize(frame("35=ZZ|58=hello|"))
+        .unwrap();
+    let order_wire = order.to_string();
+    let unknown_wire = unknown.to_string();
+
+    let order = Message::from_raw(order);
+    let unknown = Message::from_raw(unknown);
+
+    let (msg_type, fields) = outbound(&order);
+    assert_eq!(msg_type, "D");
+    assert_eq!(fields.to_string(), order_wire);
+    let (msg_type, fields) = outbound(&unknown);
+    assert_eq!(msg_type, "ZZ");
+    assert_eq!(fields.to_string(), unknown_wire);
 }
 
 #[test]

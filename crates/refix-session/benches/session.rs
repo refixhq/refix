@@ -10,13 +10,16 @@ use std::hint::black_box;
 
 fn send(c: &mut Criterion) {
     let order = order();
-    let sent = logged_on().send("D", &order, now()).unwrap();
+    let sent = logged_on().send_raw("D", order.clone(), now()).unwrap();
     assert_eq!(transmits(sent), 1);
 
     c.bench_function("send", |b| {
         b.iter_batched_ref(
-            logged_on,
-            |session| session.send("D", black_box(&order), now()),
+            || (logged_on(), Some(order.clone())),
+            |(session, order)| {
+                let order = order.take().expect("one order for each session");
+                session.send_raw("D", black_box(order), now())
+            },
             BatchSize::SmallInput,
         )
     });
@@ -44,7 +47,7 @@ fn resend(c: &mut Criterion) {
     let mut session = logged_on();
     let order = order();
     for _ in 0..100 {
-        let _ = session.send("D", &order, now()).unwrap();
+        let _ = session.send_raw("D", order.clone(), now()).unwrap();
     }
     let request = message(RESEND_REQUEST);
     let sent = session.handle_message(request.clone(), now());
