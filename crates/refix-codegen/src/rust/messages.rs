@@ -50,8 +50,8 @@ fn emit_message_impl(
     names: &Names,
 ) -> String {
     let mut members = vec![format!(
-        "    pub const MSG_TYPE: &[u8] = {};\n",
-        byte_str_literal(message.msg_type())
+        "    pub const MSG_TYPE: &str = {};\n",
+        str_literal(message.msg_type())
     )];
     if walks_groups(message, envelope) {
         members.push(indent(
@@ -223,20 +223,15 @@ pub(super) fn emit_accessor(
     format!("{}{method}", member_docs(&summary, &field.name, name))
 }
 
-/// A byte string literal of `value`'s UTF-8 bytes, escaping quotes,
-/// backslashes and anything outside printable ASCII.
-fn byte_str_literal(value: &str) -> String {
-    let escaped: String = value
-        .bytes()
-        .flat_map(std::ascii::escape_default)
-        .map(char::from)
-        .collect();
-    format!("b\"{escaped}\"")
+/// A string literal of `value`, escaping quotes, backslashes and anything outside printable
+/// ASCII.
+fn str_literal(value: &str) -> String {
+    format!("\"{}\"", value.escape_default())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Lifetime, byte_str_literal, emit_accessor};
+    use super::{Lifetime, emit_accessor, str_literal};
     use crate::rust::names::Names;
     use crate::test_utils::message_with;
     use refix_dictionary::Tag;
@@ -515,8 +510,8 @@ mod tests {
     }
 
     #[test]
-    fn byte_strings_escape_each_utf8_byte() {
-        assert_eq!(byte_str_literal("a\"b\\c"), r#"b"a\"b\\c""#);
-        assert_eq!(byte_str_literal("\u{1}\u{e9}"), r#"b"\x01\xc3\xa9""#);
+    fn string_literals_escape_what_is_not_printable_ascii() {
+        assert_eq!(str_literal("a\"b\\c"), r#""a\"b\\c""#);
+        assert_eq!(str_literal("\u{1}\u{e9}"), r#""\u{1}\u{e9}""#);
     }
 }

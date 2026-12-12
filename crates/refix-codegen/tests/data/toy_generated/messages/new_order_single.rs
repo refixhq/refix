@@ -13,7 +13,7 @@ use super::super::enums::{ExecInst, OrdType};
 pub struct NewOrderSingle(RawMessage);
 
 impl NewOrderSingle {
-    pub const MSG_TYPE: &[u8] = b"D";
+    pub const MSG_TYPE: &str = "D";
 
     pub(in super::super) const fn known_tags() -> &'static LazyKnownTags {
         static TAGS: LazyKnownTags = LazyKnownTags::new(

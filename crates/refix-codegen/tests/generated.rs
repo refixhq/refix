@@ -83,7 +83,7 @@ fn typed_reads_over_a_tokenized_frame() {
 
     let order = NewOrderSingle::from_raw(raw);
 
-    assert_eq!(NewOrderSingle::MSG_TYPE, b"D");
+    assert_eq!(NewOrderSingle::MSG_TYPE, "D");
     assert_eq!(order.raw().get(Tag(35)), Some(b"D".as_slice()));
     assert_eq!(order.cl_ord_id(), Ok("ORDER-1"));
     assert_eq!(order.order_qty_data().order_qty(), Ok(Some(200)));

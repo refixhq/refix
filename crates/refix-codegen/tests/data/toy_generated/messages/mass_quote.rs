@@ -9,7 +9,7 @@ use super::super::components::{Header, Instrument, SecAltIDGrp, Trailer};
 pub struct MassQuote(RawMessage);
 
 impl MassQuote {
-    pub const MSG_TYPE: &[u8] = b"i";
+    pub const MSG_TYPE: &str = "i";
 
     pub(in super::super) const fn known_tags() -> &'static LazyKnownTags {
         static TAGS: LazyKnownTags = LazyKnownTags::new(

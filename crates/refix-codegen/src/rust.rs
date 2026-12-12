@@ -312,8 +312,8 @@ pub enum Message {
 
 impl Message {
     pub fn from_raw(raw: RawMessage) -> Self {
-        match raw.get(Tag(35)) {
-            Some(NewOrderSingle::MSG_TYPE) => Self::NewOrderSingle(NewOrderSingle::from_raw(raw)),
+        match raw.get_str(Tag::MSG_TYPE) {
+            Ok(Some(NewOrderSingle::MSG_TYPE)) => Self::NewOrderSingle(NewOrderSingle::from_raw(raw)),
             _ => Self::Unrecognized(raw),
         }
     }
@@ -358,7 +358,7 @@ use super::super::enums::OrdType;
 pub struct NewOrderSingle(RawMessage);
 
 impl NewOrderSingle {
-    pub const MSG_TYPE: &[u8] = b"D";
+    pub const MSG_TYPE: &str = "D";
 
     pub fn from_raw(raw: RawMessage) -> Self {
         Self(raw)
@@ -814,8 +814,8 @@ pub enum Message {
 
 impl Message {
     pub fn from_raw(raw: RawMessage) -> Self {
-        match raw.get(Tag(35)) {
-            Some(NewOrderSingle::MSG_TYPE) => Self::NewOrderSingle(NewOrderSingle::from_raw(raw)),
+        match raw.get_str(Tag::MSG_TYPE) {
+            Ok(Some(NewOrderSingle::MSG_TYPE)) => Self::NewOrderSingle(NewOrderSingle::from_raw(raw)),
             _ => Self::Unrecognized(raw),
         }
     }
@@ -992,7 +992,7 @@ use super::super::components::Parties;
 pub struct NewOrderSingle(RawMessage);
 
 impl NewOrderSingle {
-    pub const MSG_TYPE: &[u8] = b"D";
+    pub const MSG_TYPE: &str = "D";
 
     pub(in super::super) const fn known_tags() -> &'static LazyKnownTags {
         static TAGS: LazyKnownTags = LazyKnownTags::new(&[Tag(453)], &[Parties::known_tags()]);

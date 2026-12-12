@@ -23,10 +23,10 @@ pub enum Message {
 
 impl Message {
     pub fn from_raw(raw: RawMessage) -> Self {
-        match raw.get(Tag(35)) {
-            Some(NewOrderSingle::MSG_TYPE) => Self::NewOrderSingle(NewOrderSingle::from_raw(raw)),
-            Some(Logon::MSG_TYPE) => Self::Logon(Logon::from_raw(raw)),
-            Some(MassQuote::MSG_TYPE) => Self::MassQuote(MassQuote::from_raw(raw)),
+        match raw.get_str(Tag::MSG_TYPE) {
+            Ok(Some(NewOrderSingle::MSG_TYPE)) => Self::NewOrderSingle(NewOrderSingle::from_raw(raw)),
+            Ok(Some(Logon::MSG_TYPE)) => Self::Logon(Logon::from_raw(raw)),
+            Ok(Some(MassQuote::MSG_TYPE)) => Self::MassQuote(MassQuote::from_raw(raw)),
             _ => Self::Unrecognized(raw),
         }
     }

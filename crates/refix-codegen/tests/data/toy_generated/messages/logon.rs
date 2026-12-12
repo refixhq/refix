@@ -9,7 +9,7 @@ use super::super::components::{Header, Trailer};
 pub struct Logon(RawMessage);
 
 impl Logon {
-    pub const MSG_TYPE: &[u8] = b"A";
+    pub const MSG_TYPE: &str = "A";
 
     pub(in super::super) const fn known_tags() -> &'static LazyKnownTags {
         static TAGS: LazyKnownTags = LazyKnownTags::new(
