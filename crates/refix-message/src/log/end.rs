@@ -1,8 +1,8 @@
+use super::MAX_MESSAGE_LEN;
 use super::start::{NextStart, find_start};
-use super::{CHECKSUM, MAX_MESSAGE_LEN};
-use crate::Tokenizer;
 use crate::framing::MAX_BODY_LENGTH_DIGITS;
 use crate::tokenizer::{next_field, parse_u32};
+use crate::{Tag, Tokenizer};
 
 /// Where a message ends in a log.
 #[derive(Clone, Copy, Debug)]
@@ -150,7 +150,7 @@ fn walk(
             NextStart::NotFound => {}
         }
         if let Some(at) = line_break {
-            let is_checksum = matches!(next, Some((field, _)) if field.tag == CHECKSUM);
+            let is_checksum = matches!(next, Some((field, _)) if field.tag == Tag::CHECK_SUM);
             return Some(at_line_break(capped, at, !is_checksum));
         }
 
@@ -167,10 +167,10 @@ fn walk(
             return capped_final.then_some(End {
                 len: capped.len(),
                 consumed: capped.len(),
-                truncated: field.tag != CHECKSUM,
+                truncated: field.tag != Tag::CHECK_SUM,
             });
         }
-        if field.tag == CHECKSUM {
+        if field.tag == Tag::CHECK_SUM {
             return after_message(bytes, after, at_end);
         }
         data_len = tokenizer.pending_data_len(capped, field);

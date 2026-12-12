@@ -1,11 +1,6 @@
 use super::{FieldWriter, WriteError, WrittenSize};
 use crate::{RawMessage, Tag};
 
-const BEGIN_STRING: Tag = Tag(8);
-const BODY_LENGTH: Tag = Tag(9);
-const MSG_TYPE: Tag = Tag(35);
-const CHECK_SUM: Tag = Tag(10);
-
 /// The most bytes that `8=`, `9=` with its digits, `10=000` and their separators take.
 const FRAMING_LEN: usize = 23;
 
@@ -50,11 +45,19 @@ pub fn frame(
     body: &RawMessage,
 ) -> Result<RawMessage, WriteError> {
     for part in [header, body] {
-        if let Some(field) = part.raw_fields().iter().find(|field| is_framing(field.tag)) {
+        if let Some(field) = part
+            .raw_fields()
+            .iter()
+            .find(|field| field.tag.is_framing())
+        {
             return Err(WriteError::ReservedTag { tag: field.tag });
         }
     }
-    if let Some(field) = body.raw_fields().iter().find(|field| is_session(field.tag)) {
+    if let Some(field) = body
+        .raw_fields()
+        .iter()
+        .find(|field| field.tag.is_session())
+    {
         return Err(WriteError::SessionTag { tag: field.tag });
     }
     let header_size = WrittenSize::of(header.scope());
@@ -64,22 +67,13 @@ pub fn frame(
     let fields = 4 + header.raw_fields().len() + body.raw_fields().len();
 
     let mut writer = FieldWriter::with_capacity(len, fields);
-    writer.write_str(BEGIN_STRING, begin_string)?;
-    writer.write_int(BODY_LENGTH, counted as i64);
-    writer.write_str(MSG_TYPE, msg_type)?;
+    writer.write_str(Tag::BEGIN_STRING, begin_string)?;
+    writer.write_int(Tag::BODY_LENGTH, counted as i64);
+    writer.write_str(Tag::MSG_TYPE, msg_type)?;
     writer.append(header.scope(), &header_size);
     writer.append(body.scope(), &body_size);
     writer.check_sum();
     Ok(writer.finish())
-}
-
-fn is_framing(tag: Tag) -> bool {
-    matches!(tag, BEGIN_STRING | BODY_LENGTH | MSG_TYPE | CHECK_SUM)
-}
-
-/// Whether `tag` is a field that a session writes, which is the same in every version of FIX.
-fn is_session(tag: Tag) -> bool {
-    matches!(tag.0, 34 | 43 | 49 | 52 | 56 | 90 | 91 | 122 | 369)
 }
 
 impl FieldWriter {
@@ -89,10 +83,10 @@ impl FieldWriter {
             .bytes
             .iter()
             .fold(0u8, |sum, &byte| sum.wrapping_add(byte));
-        let value_start = self.begin(CHECK_SUM);
+        let value_start = self.begin(Tag::CHECK_SUM);
         self.bytes
             .extend_from_slice(&[b'0' + sum / 100, b'0' + sum / 10 % 10, b'0' + sum % 10]);
-        self.end(CHECK_SUM, value_start);
+        self.end(Tag::CHECK_SUM, value_start);
     }
 }
 
@@ -174,7 +168,12 @@ mod tests {
 
     #[test]
     fn rejects_a_field_that_framing_writes() {
-        for tag in [BEGIN_STRING, BODY_LENGTH, MSG_TYPE, CHECK_SUM] {
+        for tag in [
+            Tag::BEGIN_STRING,
+            Tag::BODY_LENGTH,
+            Tag::MSG_TYPE,
+            Tag::CHECK_SUM,
+        ] {
             let mut writer = FieldWriter::new();
             writer.write_str(tag, "1").unwrap();
             let fields = writer.finish();
@@ -205,11 +204,13 @@ mod tests {
 
         assert_eq!(
             empty_type.err(),
-            Some(WriteError::EmptyValue { tag: MSG_TYPE })
+            Some(WriteError::EmptyValue { tag: Tag::MSG_TYPE })
         );
         assert_eq!(
             split_begin.err(),
-            Some(WriteError::SeparatorInValue { tag: BEGIN_STRING })
+            Some(WriteError::SeparatorInValue {
+                tag: Tag::BEGIN_STRING
+            })
         );
     }
 }

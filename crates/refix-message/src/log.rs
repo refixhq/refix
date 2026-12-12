@@ -25,10 +25,6 @@ use bytes::{Buf, Bytes, BytesMut};
 use end::find_end;
 use start::{NextStart, Separator, find_start};
 
-const BODY_LENGTH: Tag = Tag(9);
-const CHECKSUM: Tag = Tag(10);
-const MSG_TYPE: Tag = Tag(35);
-
 /// Longest message read before it's cut.
 const MAX_MESSAGE_LEN: usize = 1 << 20;
 
@@ -180,7 +176,7 @@ fn diagnose(
     let value = |field: &RawField| &bytes[field.value_start as usize..field.value_end as usize];
     let mut diagnostics = Vec::new();
 
-    let body_length = fields.get(1).filter(|field| field.tag == BODY_LENGTH);
+    let body_length = fields.get(1).filter(|field| field.tag == Tag::BODY_LENGTH);
     let declared_length = body_length.and_then(|field| parse_u32(value(field)));
     if body_length.is_none() {
         diagnostics.push(LogDiagnostic::MissingBodyLength);
@@ -189,7 +185,7 @@ fn diagnose(
     }
 
     let msg_type_index = if body_length.is_some() { 2 } else { 1 };
-    if fields.get(msg_type_index).map(|field| field.tag) != Some(MSG_TYPE) {
+    if fields.get(msg_type_index).map(|field| field.tag) != Some(Tag::MSG_TYPE) {
         diagnostics.push(LogDiagnostic::MissingMsgType);
     }
 

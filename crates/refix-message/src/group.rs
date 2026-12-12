@@ -8,9 +8,6 @@ use std::fmt;
 use std::marker::PhantomData;
 use std::sync::OnceLock;
 
-/// CheckSum(10) closes every frame, so it always ends a group.
-const CHECK_SUM: Tag = Tag(10);
-
 /// The structure of a repeating group.
 ///
 /// Codegen emits these as `const` items. Tables built at runtime are
@@ -457,7 +454,8 @@ fn walk<'a, L: GroupLayout>(
     let mut slot = count_slot.next();
     while slot < scope.end() {
         let tag = scope.tag_at(slot);
-        if tag == CHECK_SUM {
+        // CheckSum closes every frame, so it always ends a group.
+        if tag == Tag::CHECK_SUM {
             break;
         }
         if table.is_member(tag) {
