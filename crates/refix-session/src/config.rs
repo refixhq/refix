@@ -1,5 +1,4 @@
-use crate::tags;
-use refix_message::{FieldWriter, TimePrecision, WriteError};
+use refix_message::{FieldWriter, Tag, TimePrecision, WriteError};
 use std::time::Duration;
 
 /// What a session knows about itself and its counterparty.
@@ -28,9 +27,9 @@ impl SessionConfig {
     ) -> Result<Self, WriteError> {
         // Writing a value is how refix-message checks it.
         let mut checked = FieldWriter::new();
-        checked.write_str(tags::BEGIN_STRING, begin_string)?;
-        checked.write_str(tags::SENDER_COMP_ID, sender_comp_id)?;
-        checked.write_str(tags::TARGET_COMP_ID, target_comp_id)?;
+        checked.write_str(Tag::BEGIN_STRING, begin_string)?;
+        checked.write_str(Tag::SENDER_COMP_ID, sender_comp_id)?;
+        checked.write_str(Tag::TARGET_COMP_ID, target_comp_id)?;
         Ok(Self {
             begin_string: begin_string.to_owned(),
             sender_comp_id: sender_comp_id.to_owned(),
@@ -96,19 +95,19 @@ mod tests {
         assert_eq!(
             empty,
             WriteError::EmptyValue {
-                tag: tags::SENDER_COMP_ID
+                tag: Tag::SENDER_COMP_ID
             }
         );
         assert_eq!(
             separator,
             WriteError::SeparatorInValue {
-                tag: tags::TARGET_COMP_ID
+                tag: Tag::TARGET_COMP_ID
             }
         );
         assert_eq!(
             begin_string,
             WriteError::EmptyValue {
-                tag: tags::BEGIN_STRING
+                tag: Tag::BEGIN_STRING
             }
         );
     }

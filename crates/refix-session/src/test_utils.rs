@@ -1,5 +1,5 @@
-use crate::{MonotonicTime, Now, SessionConfig, tags};
-use refix_message::{FieldWriter, RawMessage, TimePrecision, UtcTimestamp, frame};
+use crate::{MonotonicTime, Now, SessionConfig};
+use refix_message::{FieldWriter, RawMessage, Tag, TimePrecision, UtcTimestamp, frame};
 use std::time::Duration;
 
 pub(crate) fn config() -> SessionConfig {
@@ -35,8 +35,8 @@ pub(crate) fn inbound_between(sender: &str, target: &str, msg_type: &str) -> Raw
 
 fn framed(sender: &str, target: &str, msg_type: &str, body: &RawMessage) -> RawMessage {
     let mut header = FieldWriter::new();
-    header.write_str(tags::SENDER_COMP_ID, sender).unwrap();
-    header.write_str(tags::TARGET_COMP_ID, target).unwrap();
-    header.write_int(tags::MSG_SEQ_NUM, 1);
+    header.write_str(Tag::SENDER_COMP_ID, sender).unwrap();
+    header.write_str(Tag::TARGET_COMP_ID, target).unwrap();
+    header.write_int(Tag::MSG_SEQ_NUM, 1);
     frame("FIX.4.4", msg_type, &header.finish(), body).unwrap()
 }

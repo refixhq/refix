@@ -1,10 +1,9 @@
 use crate::header::Header;
 use crate::messages::{self, GapFill, Logon, Reject, ResendRequest};
 use crate::{
-    Effect, Effects, Event, MonotonicTime, Now, RejectError, RejectReason, SendError,
-    SessionConfig, tags,
+    Effect, Effects, Event, MonotonicTime, Now, RejectError, RejectReason, SendError, SessionConfig,
 };
-use refix_message::{FieldWriter, RawMessage, WriteError, frame};
+use refix_message::{FieldWriter, RawMessage, Tag, WriteError, frame};
 
 /// One connection of a FIX session, from logon to logout.
 ///
@@ -210,10 +209,10 @@ impl Connection {
     ) -> Result<RawMessage, WriteError> {
         let sending_time = now.utc.with_precision(self.config.sending_time_precision);
         let mut header = FieldWriter::new();
-        header.write_str(tags::SENDER_COMP_ID, &self.config.sender_comp_id)?;
-        header.write_str(tags::TARGET_COMP_ID, &self.config.target_comp_id)?;
-        header.write_uint(tags::MSG_SEQ_NUM, sequence);
-        header.write_utc_timestamp(tags::SENDING_TIME, sending_time);
+        header.write_str(Tag::SENDER_COMP_ID, &self.config.sender_comp_id)?;
+        header.write_str(Tag::TARGET_COMP_ID, &self.config.target_comp_id)?;
+        header.write_uint(Tag::MSG_SEQ_NUM, sequence);
+        header.write_utc_timestamp(Tag::SENDING_TIME, sending_time);
         frame(&self.config.begin_string, msg_type, &header.finish(), body)
     }
 
@@ -251,23 +250,23 @@ impl Connection {
     ///
     /// The message is `sent` as it was, but for PossDupFlag, SendingTime and OrigSendingTime.
     fn prepare_resend(&self, sent: &RawMessage, now: Now) -> Option<RawMessage> {
-        let msg_type = sent.get_str(tags::MSG_TYPE).ok()??;
+        let msg_type = sent.get_str(Tag::MSG_TYPE).ok()??;
         if !messages::is_application(msg_type.as_bytes()) {
             return None;
         }
-        let first_sent = sent.get(tags::SENDING_TIME)?;
+        let first_sent = sent.get(Tag::SENDING_TIME)?;
         let sending_time = now.utc.with_precision(self.config.sending_time_precision);
         let mut fields = FieldWriter::new();
         for field in sent.scope().fields() {
             match field.tag() {
                 // Written by `frame`.
-                tags::BEGIN_STRING | tags::BODY_LENGTH | tags::MSG_TYPE | tags::CHECK_SUM => {}
+                Tag::BEGIN_STRING | Tag::BODY_LENGTH | Tag::MSG_TYPE | Tag::CHECK_SUM => {}
                 // Written with SendingTime.
-                tags::POSS_DUP_FLAG | tags::ORIG_SENDING_TIME => {}
-                tags::SENDING_TIME => {
-                    fields.write_bool(tags::POSS_DUP_FLAG, true);
-                    fields.write_utc_timestamp(tags::SENDING_TIME, sending_time);
-                    fields.write(tags::ORIG_SENDING_TIME, first_sent).ok()?;
+                Tag::POSS_DUP_FLAG | Tag::ORIG_SENDING_TIME => {}
+                Tag::SENDING_TIME => {
+                    fields.write_bool(Tag::POSS_DUP_FLAG, true);
+                    fields.write_utc_timestamp(Tag::SENDING_TIME, sending_time);
+                    fields.write(Tag::ORIG_SENDING_TIME, first_sent).ok()?;
                 }
                 _ => fields.copy_field(field).ok()?,
             }
@@ -299,12 +298,12 @@ impl Connection {
     ) -> Result<RawMessage, WriteError> {
         let sending_time = now.utc.with_precision(self.config.sending_time_precision);
         let mut header = FieldWriter::new();
-        header.write_str(tags::SENDER_COMP_ID, &self.config.sender_comp_id)?;
-        header.write_str(tags::TARGET_COMP_ID, &self.config.target_comp_id)?;
-        header.write_uint(tags::MSG_SEQ_NUM, from);
-        header.write_bool(tags::POSS_DUP_FLAG, true);
-        header.write_utc_timestamp(tags::SENDING_TIME, sending_time);
-        header.write_utc_timestamp(tags::ORIG_SENDING_TIME, sending_time);
+        header.write_str(Tag::SENDER_COMP_ID, &self.config.sender_comp_id)?;
+        header.write_str(Tag::TARGET_COMP_ID, &self.config.target_comp_id)?;
+        header.write_uint(Tag::MSG_SEQ_NUM, from);
+        header.write_bool(Tag::POSS_DUP_FLAG, true);
+        header.write_utc_timestamp(Tag::SENDING_TIME, sending_time);
+        header.write_utc_timestamp(Tag::ORIG_SENDING_TIME, sending_time);
         let gap_fill = GapFill { new_seq_no };
         frame(
             &self.config.begin_string,
@@ -318,9 +317,10 @@ impl Connection {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tags;
     use crate::test_utils::{at, config, inbound, inbound_between, inbound_with};
     use bytes::Bytes;
-    use refix_message::{Dialect, ReadError, Tag, Tokenizer};
+    use refix_message::{Dialect, ReadError, Tokenizer};
 
     #[test]
     fn sends_a_logon_when_first_due() {
@@ -456,13 +456,11 @@ mod tests {
     fn a_message_that_cannot_be_written_uses_no_sequence_number() {
         let mut connection = logged_on();
         let mut body = FieldWriter::new();
-        body.write_str(tags::MSG_TYPE, "D").unwrap();
+        body.write_str(Tag::MSG_TYPE, "D").unwrap();
 
         let refused = connection.send_application("D", &body.finish(), at(1));
 
-        let reserved = WriteError::ReservedTag {
-            tag: tags::MSG_TYPE,
-        };
+        let reserved = WriteError::ReservedTag { tag: Tag::MSG_TYPE };
         assert_eq!(refused.unwrap_err(), SendError::Write(reserved));
         let effects: Vec<Effect> = connection
             .send_application("D", &order(), at(1))
@@ -530,7 +528,7 @@ mod tests {
     fn ends_when_a_header_field_is_missing() {
         let mut connection = logged_on();
         let mut header = FieldWriter::new();
-        header.write_str(tags::SENDER_COMP_ID, "VENUE").unwrap();
+        header.write_str(Tag::SENDER_COMP_ID, "VENUE").unwrap();
         let body = FieldWriter::new().finish();
         let message = frame("FIX.4.4", "8", &header.finish(), &body).unwrap();
 

@@ -1,5 +1,4 @@
-use crate::tags;
-use refix_message::RawMessage;
+use refix_message::{RawMessage, Tag};
 
 /// The header fields the session reads from every message it receives.
 pub(crate) struct Header<'a> {
@@ -14,11 +13,11 @@ impl<'a> Header<'a> {
     pub(crate) fn read(message: &'a RawMessage) -> Option<Self> {
         Some(Self {
             msg_type: message
-                .get(tags::MSG_TYPE)
+                .get(Tag::MSG_TYPE)
                 .filter(|value| !value.is_empty())?,
-            sender_comp_id: message.get(tags::SENDER_COMP_ID)?,
-            target_comp_id: message.get(tags::TARGET_COMP_ID)?,
-            sequence: message.get_uint(tags::MSG_SEQ_NUM).ok()??,
+            sender_comp_id: message.get(Tag::SENDER_COMP_ID)?,
+            target_comp_id: message.get(Tag::TARGET_COMP_ID)?,
+            sequence: message.get_uint(Tag::MSG_SEQ_NUM).ok()??,
         })
     }
 }
