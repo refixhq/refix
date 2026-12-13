@@ -225,8 +225,8 @@ fields are built in. Name any custom ones in a dialect:
 
 ## Write a message
 
-A field writer writes fields by tag, in the order of the calls. Write the header fields and the body fields, then
-frame them into a message.
+A field writer writes fields by tag, in the order of the calls. Write the session's fields and the message's own
+fields, then frame them into a message.
 
 <Tabs syncKey="language">
 	<TabItem label="Python">
@@ -238,48 +238,48 @@ frame them into a message.
 
 		now = datetime.now(UTC)
 
-		header = refix.FieldWriter()
-		header.write_str(49, "BUYSIDE")
-		header.write_str(56, "VENUE")
-		header.write_uint(34, 3)
-		header.write_utc_timestamp(52, now)
+		session_fields = refix.FieldWriter()
+		session_fields.write_str(49, "BUYSIDE")
+		session_fields.write_str(56, "VENUE")
+		session_fields.write_uint(34, 3)
+		session_fields.write_utc_timestamp(52, now)
 
-		body = refix.FieldWriter()
-		body.write_str(11, "ORDER-1")
-		body.write_str(55, "ACME")
-		body.write_str(54, "1")
-		body.write_utc_timestamp(60, now)
-		body.write_str(40, "2")
-		body.write_decimal(44, Decimal("101.25"))
-		body.write_int(38, 100)
+		fields = refix.FieldWriter()
+		fields.write_str(11, "ORDER-1")
+		fields.write_str(55, "ACME")
+		fields.write_str(54, "1")
+		fields.write_utc_timestamp(60, now)
+		fields.write_str(40, "2")
+		fields.write_decimal(44, Decimal("101.25"))
+		fields.write_int(38, 100)
 
-		message = refix.frame("FIX.4.4", "D", header.finish(), body.finish())
+		message = refix.frame_raw("FIX.4.4", "D", session_fields.finish(), fields.finish())
 		```
 
 		`message.bytes` holds the bytes to send.
 	</TabItem>
 	<TabItem label="Rust">
 		```rust
-		use refix::message::{Decimal, FieldWriter, Tag, TimePrecision, UtcTimestamp, frame};
+		use refix::message::{Decimal, FieldWriter, Tag, TimePrecision, UtcTimestamp, frame_raw};
 
 		let now = UtcTimestamp::new(unix_nanos, TimePrecision::MILLIS);
 
-		let mut header = FieldWriter::new();
-		header.write_str(Tag(49), "BUYSIDE")?;
-		header.write_str(Tag(56), "VENUE")?;
-		header.write_uint(Tag(34), 3);
-		header.write_utc_timestamp(Tag(52), now);
+		let mut session_fields = FieldWriter::new();
+		session_fields.write_str(Tag(49), "BUYSIDE")?;
+		session_fields.write_str(Tag(56), "VENUE")?;
+		session_fields.write_uint(Tag(34), 3);
+		session_fields.write_utc_timestamp(Tag(52), now);
 
-		let mut body = FieldWriter::new();
-		body.write_str(Tag(11), "ORDER-1")?;
-		body.write_str(Tag(55), "ACME")?;
-		body.write_str(Tag(54), "1")?;
-		body.write_utc_timestamp(Tag(60), now);
-		body.write_str(Tag(40), "2")?;
-		body.write_decimal(Tag(44), Decimal::new(10125, -2));
-		body.write_int(Tag(38), 100);
+		let mut fields = FieldWriter::new();
+		fields.write_str(Tag(11), "ORDER-1")?;
+		fields.write_str(Tag(55), "ACME")?;
+		fields.write_str(Tag(54), "1")?;
+		fields.write_utc_timestamp(Tag(60), now);
+		fields.write_str(Tag(40), "2")?;
+		fields.write_decimal(Tag(44), Decimal::new(10125, -2));
+		fields.write_int(Tag(38), 100);
 
-		let message = frame("FIX.4.4", "D", &header.finish(), &body.finish())?;
+		let message = frame_raw("FIX.4.4", "D", &session_fields.finish(), fields.finish())?;
 		```
 
 		`message.bytes()` holds the bytes to send. `unix_nanos` is the time in nanoseconds since 1970.
@@ -292,9 +292,9 @@ The result is a raw message, the same as one that was read:
 8=FIX.4.4|9=126|35=D|49=BUYSIDE|56=VENUE|34=3|52=20261103-09:30:36.250|11=ORDER-1|55=ACME|54=1|60=20261103-09:30:36.250|40=2|44=101.25|38=100|10=103
 ```
 
-`frame` writes BeginString (8), BodyLength (9), MsgType (35) and CheckSum (10), so the header and the body must not
-hold them. The body must not hold a field that a session writes either, such as MsgSeqNum (34) or SendingTime (52).
-Those go in the header.
+`frame_raw` writes BeginString (8), BodyLength (9), MsgType (35) and CheckSum (10), so neither part may hold them.
+The message's own fields must not hold a field that a session writes either, such as MsgSeqNum (34) or SendingTime
+(52). Those go in the session's fields.
 
 The writer has no dictionary. It does not check that a tag exists, that the required fields are there or that the
 fields of a group are in order. It rejects an empty value and a value that contains SOH.

@@ -406,19 +406,19 @@ order above.
 		11=ORDER-1|55=ACME|54=1|60=20261103-09:30:36.250|38=100|40=2|44=101.25
 		```
 
-		To send it, write a header by tag and frame the two, as in
+		To send it, write the session's fields by tag and frame them with the message, as in
 		[Write a message](/guides/raw-messages/#write-a-message):
 
 		```python
 		import refix
 
-		header = refix.FieldWriter()
-		header.write_str(49, "BUYSIDE")
-		header.write_str(56, "VENUE")
-		header.write_uint(34, 3)
-		header.write_utc_timestamp(52, datetime.now(UTC))
+		session_fields = refix.FieldWriter()
+		session_fields.write_str(49, "BUYSIDE")
+		session_fields.write_str(56, "VENUE")
+		session_fields.write_uint(34, 3)
+		session_fields.write_utc_timestamp(52, datetime.now(UTC))
 
-		message = refix.frame("FIX.4.4", "D", header.finish(), order.raw)
+		message = refix.frame("FIX.4.4", session_fields.finish(), order)
 		```
 
 		`message.bytes` holds the bytes to send.
