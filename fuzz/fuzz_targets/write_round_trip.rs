@@ -1,7 +1,7 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use refix_message::{FieldWriter, Tag, Tokenizer, WriteError, frame};
+use refix_message::{FieldWriter, Tag, Tokenizer, WriteError, frame_raw};
 
 const SOH: u8 = 0x01;
 const DATA_LENGTH: Tag = Tag(95);
@@ -35,11 +35,11 @@ fuzz_target!(|data: &[u8]| {
     let in_body = in_body.map(|(tag, _)| *tag);
     let written = [header.written, body.written].concat();
     let reserved = written.iter().find(|(tag, _)| FRAMING.contains(tag));
-    let framed = frame(
+    let framed = frame_raw(
         "FIX.4.4",
         "D",
         &header.writer.finish(),
-        &body.writer.finish(),
+        body.writer.finish(),
     );
     let message = match (framed, reserved, in_body) {
         (Ok(message), None, None) => message,
