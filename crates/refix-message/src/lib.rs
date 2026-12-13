@@ -34,4 +34,4 @@ pub use tokenizer::{TokenizeError, Tokenizer};
 pub use value::{
     Date, Decimal, Invalid, MonthYear, OutOfRange, ReadError, Time, TimePrecision, UtcTimestamp,
 };
-pub use writer::{FieldWriter, WriteError, frame};
+pub use writer::{FieldWriter, WriteError, frame, frame_raw};

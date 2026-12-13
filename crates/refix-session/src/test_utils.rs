@@ -1,5 +1,7 @@
 use crate::{MonotonicTime, Now, SessionConfig};
-use refix_message::{FieldWriter, Outbound, RawMessage, Tag, TimePrecision, UtcTimestamp, frame};
+use refix_message::{
+    FieldWriter, Outbound, RawMessage, Tag, TimePrecision, UtcTimestamp, frame_raw,
+};
 use std::borrow::Cow;
 use std::time::Duration;
 
@@ -62,5 +64,5 @@ fn framed(sender: &str, target: &str, msg_type: &str, body: &RawMessage) -> RawM
     header.write_str(Tag::SENDER_COMP_ID, sender).unwrap();
     header.write_str(Tag::TARGET_COMP_ID, target).unwrap();
     header.write_int(Tag::MSG_SEQ_NUM, 1);
-    frame("FIX.4.4", msg_type, &header.finish(), body).unwrap()
+    frame_raw("FIX.4.4", msg_type, &header.finish(), body.clone()).unwrap()
 }

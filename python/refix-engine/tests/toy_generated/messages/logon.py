@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 class Logon(fields.Message):
     """The Logon (35=A) message."""
 
-    MSG_TYPE: ClassVar[bytes] = b"A"
+    MSG_TYPE: ClassVar[str] = "A"
 
     class MsgTypes(fields.GroupInstance):
         ref_msg_type = fields.Str(372, required=True)

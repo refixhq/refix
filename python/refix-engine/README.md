@@ -17,7 +17,8 @@ for record in refix.read_log("fix.log"):
 `read_log` reads logs as they are: any separator, a logger's prefix before each message, and
 messages with a wrong BodyLength or CheckSum or cut short, reported in `record.diagnostics`.
 `refix.MessageStream` reads a session's bytes strictly, and `refix.Tokenizer` reads a single frame.
-`refix.FieldWriter` writes fields by tag, and `refix.frame` makes a header and a body into a message.
+`refix.FieldWriter` writes fields by tag, `refix.frame_raw` frames them into a message, and
+`refix.frame` frames a typed message.
 
 Typed messages come from generated code: `refix-fix44` for FIX 4.4, or
 `refix-cli` for your own dictionary. `refix.decode_log` reads a log as typed

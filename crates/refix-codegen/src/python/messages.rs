@@ -2,7 +2,7 @@ use refix_dictionary::{MemberContext, dictionary};
 
 use super::constructors::emit_constructor;
 use super::declarations::emit_declarations;
-use super::enums::{bytes_literal, docstring};
+use super::enums::{docstring, str_literal};
 use super::groups::emit_group_class;
 use super::layout::indent;
 use super::names::Names;
@@ -22,8 +22,8 @@ pub(super) fn emit_message(
     let mut items = vec![
         format!("    {}\n", docstring(&summary)),
         format!(
-            "    MSG_TYPE: ClassVar[bytes] = {}\n",
-            bytes_literal(message.msg_type())
+            "    MSG_TYPE: ClassVar[str] = {}\n",
+            str_literal(message.msg_type())
         ),
     ];
     items.extend(

@@ -1,12 +1,17 @@
 mod error;
 pub(crate) mod value;
 
+use crate::fields::{self, Message};
 use crate::raw::RawMessage;
 pub(crate) use error::Refused;
 use error::{WriteError, to_py_err};
-use pyo3::types::{PyAnyMethods, PyBool};
-use pyo3::{Bound, PyAny, PyResult, pyclass, pyfunction, pymethods};
-use refix_message::{FieldWriter as CoreFieldWriter, Tag, Time, UtcTimestamp, frame as core_frame};
+use pyo3::types::{PyAnyMethods, PyBool, PyString, PyStringMethods};
+use pyo3::{Bound, PyAny, PyResult, intern, pyclass, pyfunction, pymethods};
+use refix_message::{
+    FieldWriter as CoreFieldWriter, Outbound, RawMessage as CoreRawMessage, Tag, Time,
+    UtcTimestamp, frame as core_frame,
+};
+use std::borrow::Cow;
 use value::time_precision;
 
 /// Writes fields and gives them back as a `RawMessage`.
@@ -173,21 +178,68 @@ impl FieldWriter {
     }
 }
 
-/// Return `header` and `body` framed into a whole message.
+/// Return `message` framed into a whole message.
 ///
-/// Writes BeginString (8), BodyLength (9) and MsgType (35), then the fields of
-/// `header` and of `body`, then CheckSum (10). One of those four fields in
-/// `header` or `body` raises `WriteError`, and so does a field that a session
-/// writes, such as MsgSeqNum (34), in `body`.
+/// Writes BeginString (8), BodyLength (9) and MsgType (35) with the type of
+/// `message`, then `session_fields` and the fields of `message`, then CheckSum
+/// (10). Raises `WriteError` as `frame_raw` does.
 #[pyfunction]
 pub(crate) fn frame(
     begin_string: &str,
-    msg_type: &str,
-    header: &Bound<'_, RawMessage>,
-    body: &Bound<'_, RawMessage>,
+    session_fields: &Bound<'_, RawMessage>,
+    message: &Bound<'_, Message>,
 ) -> PyResult<RawMessage> {
-    let (header, body) = (header.get().core(), body.get().core());
-    core_frame(begin_string, msg_type, header, body)
+    let py = message.py();
+    let msg_type = message
+        .get_type()
+        .getattr(intern!(py, "MSG_TYPE"))?
+        .cast_into::<PyString>()?;
+    let fields = fields::message_fields(message)?;
+    let outbound = RawOutbound {
+        msg_type: msg_type.to_str()?,
+        fields: fields.get().core(),
+    };
+    core_frame(begin_string, session_fields.get().core(), outbound)
         .map(RawMessage::new)
         .map_err(to_py_err)
+}
+
+/// Return the fields of a message of `msg_type` framed into a whole message.
+///
+/// Writes BeginString (8), BodyLength (9) and MsgType (35), then
+/// `session_fields` and `fields`, then CheckSum (10). One of those four fields
+/// in `session_fields` or `fields` raises `WriteError`, and so does a field
+/// that a session writes, such as MsgSeqNum (34), in `fields`.
+#[pyfunction]
+pub(crate) fn frame_raw(
+    begin_string: &str,
+    msg_type: &str,
+    session_fields: &Bound<'_, RawMessage>,
+    fields: &Bound<'_, RawMessage>,
+) -> PyResult<RawMessage> {
+    let outbound = RawOutbound {
+        msg_type,
+        fields: fields.get().core(),
+    };
+    core_frame(begin_string, session_fields.get().core(), outbound)
+        .map(RawMessage::new)
+        .map_err(to_py_err)
+}
+
+/// A message type and raw fields, framed as one message.
+struct RawOutbound<'a> {
+    /// The value of MsgType (35).
+    msg_type: &'a str,
+    /// The fields after the session's.
+    fields: &'a CoreRawMessage,
+}
+
+impl<'a> Outbound<'a> for RawOutbound<'a> {
+    fn msg_type(&self) -> &'a str {
+        self.msg_type
+    }
+
+    fn fields(self) -> Cow<'a, CoreRawMessage> {
+        Cow::Borrowed(self.fields)
+    }
 }

@@ -47,6 +47,11 @@ impl Message {
     }
 }
 
+/// The fields of `message`, which is a generated message.
+pub(crate) fn message_fields(message: &Bound<'_, Message>) -> PyResult<Py<RawMessage>> {
+    message.as_super().get().message(message.py())
+}
+
 /// The base class of a generated component.
 #[pyclass(extends = Fields, subclass, frozen, module = "refix.fields")]
 pub(crate) struct Component {

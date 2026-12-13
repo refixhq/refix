@@ -351,7 +351,7 @@ type Message = NewOrderSingle
 
 
 _MESSAGES: dict[bytes, type[Message]] = {
-    NewOrderSingle.MSG_TYPE: NewOrderSingle,
+    NewOrderSingle.MSG_TYPE.encode(): NewOrderSingle,
 }
 
 
@@ -386,7 +386,7 @@ if TYPE_CHECKING:
 class NewOrderSingle(fields.Message):
     """The NewOrderSingle (35=D) message."""
 
-    MSG_TYPE: ClassVar[bytes] = b"D"
+    MSG_TYPE: ClassVar[str] = "D"
 
     cl_ord_id = fields.Str(11)
     order_qty = fields.Int(38)
@@ -869,7 +869,7 @@ type Message = NewOrderSingle
 
 
 _MESSAGES: dict[bytes, type[Message]] = {
-    NewOrderSingle.MSG_TYPE: NewOrderSingle,
+    NewOrderSingle.MSG_TYPE.encode(): NewOrderSingle,
 }
 
 
@@ -951,7 +951,7 @@ if TYPE_CHECKING:
 class NewOrderSingle(fields.Message):
     """The NewOrderSingle (35=D) message."""
 
-    MSG_TYPE: ClassVar[bytes] = b"D"
+    MSG_TYPE: ClassVar[str] = "D"
 
     party_ids = fields.Group(453, Parties)
 
@@ -1002,7 +1002,7 @@ class NewOrderSingle(fields.Message):
             r#"class Logon(fields.Message):
     """The Logon (35=A) message."""
 
-    MSG_TYPE: ClassVar[bytes] = b"A"
+    MSG_TYPE: ClassVar[str] = "A"
 
     class MsgTypes(fields.GroupInstance):
         ref_msg_type = fields.Str(372, required=True)

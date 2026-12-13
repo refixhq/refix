@@ -32,9 +32,9 @@ type Message = NewOrderSingle | Logon | MassQuote
 
 
 _MESSAGES: dict[bytes, type[Message]] = {
-    NewOrderSingle.MSG_TYPE: NewOrderSingle,
-    Logon.MSG_TYPE: Logon,
-    MassQuote.MSG_TYPE: MassQuote,
+    NewOrderSingle.MSG_TYPE.encode(): NewOrderSingle,
+    Logon.MSG_TYPE.encode(): Logon,
+    MassQuote.MSG_TYPE.encode(): MassQuote,
 }
 
 

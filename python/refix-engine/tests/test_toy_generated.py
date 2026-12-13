@@ -10,6 +10,7 @@ import toy_generated
 from refix import MonthYear, RawMessage, decode_log, values
 from refix.enums import Unrecognized
 from refix.errors import InvalidValueError, MissingFieldError
+from test_raw_message import tokenize_bytes
 from test_tokenizer import construct_valid_frame, tokenize_body
 from toy_generated import (
     CODEC,
@@ -74,8 +75,8 @@ class TestReads:
             "273=14:29:51.123456789|40=1|"
         )
 
-        assert NewOrderSingle.MSG_TYPE == b"D"
-        assert new_order.raw.get(35) == NewOrderSingle.MSG_TYPE
+        assert NewOrderSingle.MSG_TYPE == "D"
+        assert new_order.raw.get_str(35) == NewOrderSingle.MSG_TYPE
         assert new_order.cl_ord_id == "ORDER-1"
         assert new_order.order_qty_data.order_qty == 200
         assert new_order.price == Decimal("101.5")
@@ -179,6 +180,11 @@ class TestDispatch:
 
     def test_an_unknown_msg_type_reads_as_the_raw_message(self):
         raw = tokenize_body("35=ZZ|58=hello|")
+
+        assert from_raw(raw) is raw
+
+    def test_a_msg_type_that_is_not_text_reads_as_the_raw_message(self):
+        raw = tokenize_bytes(b"35=\xff|58=hello|")
 
         assert from_raw(raw) is raw
 

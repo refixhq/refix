@@ -20,8 +20,8 @@ fn main() {
 ```
 
 `MessageStream` frames a session's bytes strictly, and `Tokenizer::tokenize` reads a single frame. `FieldWriter`
-writes fields by tag, and `frame` makes a header and a body into a message. Typed messages are generated on top of
-the tokenizer: `refix-fix44` for FIX 4.4, or `refix-cli` for your own dictionary.
+writes fields by tag, `frame_raw` frames them into a message, and `frame` frames a typed message. Typed messages are
+generated on top of the tokenizer: `refix-fix44` for FIX 4.4, or `refix-cli` for your own dictionary.
 
 ## Features
 
