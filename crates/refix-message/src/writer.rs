@@ -1,5 +1,6 @@
 mod error;
 mod frame;
+mod session_fields;
 
 use crate::framing::SOH;
 use crate::message::RawField;
@@ -7,6 +8,7 @@ use crate::{Date, Decimal, Field, MonthYear, RawMessage, Scope, Tag, Time, UtcTi
 use bytes::Bytes;
 pub use error::WriteError;
 pub use frame::{frame, frame_raw};
+pub use session_fields::SessionFields;
 
 const NANOS_PER_SECOND: u64 = 1_000_000_000;
 const SECONDS_PER_DAY: u32 = 86_400;

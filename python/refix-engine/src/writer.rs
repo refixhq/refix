@@ -8,10 +8,8 @@ use error::{WriteError, to_py_err};
 use pyo3::types::{PyAnyMethods, PyBool, PyString, PyStringMethods};
 use pyo3::{Bound, PyAny, PyResult, intern, pyclass, pyfunction, pymethods};
 use refix_message::{
-    FieldWriter as CoreFieldWriter, Outbound, RawMessage as CoreRawMessage, Tag, Time,
-    UtcTimestamp, frame as core_frame,
+    FieldWriter as CoreFieldWriter, Tag, Time, UtcTimestamp, frame_raw as core_frame_raw,
 };
-use std::borrow::Cow;
 use value::time_precision;
 
 /// Writes fields and gives them back as a `RawMessage`.
@@ -195,13 +193,14 @@ pub(crate) fn frame(
         .getattr(intern!(py, "MSG_TYPE"))?
         .cast_into::<PyString>()?;
     let fields = fields::message_fields(message)?;
-    let outbound = RawOutbound {
-        msg_type: msg_type.to_str()?,
-        fields: fields.get().core(),
-    };
-    core_frame(begin_string, session_fields.get().core(), outbound)
-        .map(RawMessage::new)
-        .map_err(to_py_err)
+    core_frame_raw(
+        begin_string,
+        msg_type.to_str()?,
+        session_fields.get().core(),
+        fields.get().core().clone(),
+    )
+    .map(RawMessage::new)
+    .map_err(to_py_err)
 }
 
 /// Return the fields of a message of `msg_type` framed into a whole message.
@@ -217,29 +216,12 @@ pub(crate) fn frame_raw(
     session_fields: &Bound<'_, RawMessage>,
     fields: &Bound<'_, RawMessage>,
 ) -> PyResult<RawMessage> {
-    let outbound = RawOutbound {
+    core_frame_raw(
+        begin_string,
         msg_type,
-        fields: fields.get().core(),
-    };
-    core_frame(begin_string, session_fields.get().core(), outbound)
-        .map(RawMessage::new)
-        .map_err(to_py_err)
-}
-
-/// A message type and raw fields, framed as one message.
-struct RawOutbound<'a> {
-    /// The value of MsgType (35).
-    msg_type: &'a str,
-    /// The fields after the session's.
-    fields: &'a CoreRawMessage,
-}
-
-impl<'a> Outbound<'a> for RawOutbound<'a> {
-    fn msg_type(&self) -> &'a str {
-        self.msg_type
-    }
-
-    fn fields(self) -> Cow<'a, CoreRawMessage> {
-        Cow::Borrowed(self.fields)
-    }
+        session_fields.get().core(),
+        fields.get().core().clone(),
+    )
+    .map(RawMessage::new)
+    .map_err(to_py_err)
 }

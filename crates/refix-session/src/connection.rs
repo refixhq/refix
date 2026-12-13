@@ -3,7 +3,9 @@ use crate::messages::{self, GapFill, Logon, Reject, ResendRequest};
 use crate::{
     Effect, Effects, Event, MonotonicTime, Now, RejectError, RejectReason, SendError, SessionConfig,
 };
-use refix_message::{FieldWriter, Outbound, RawMessage, Tag, WriteError, frame, frame_raw};
+use refix_message::{
+    FieldWriter, Outbound, RawMessage, SessionFields, Tag, WriteError, frame, frame_raw,
+};
 use std::borrow::Cow;
 
 /// One connection of a FIX session, from logon to logout.
@@ -208,17 +210,19 @@ impl Connection {
         sequence: u64,
         now: Now,
     ) -> Result<RawMessage, WriteError> {
-        let sending_time = now.utc.with_precision(self.config.sending_time_precision);
-        let mut header = FieldWriter::new();
-        header.write_str(Tag::SENDER_COMP_ID, &self.config.sender_comp_id)?;
-        header.write_str(Tag::TARGET_COMP_ID, &self.config.target_comp_id)?;
-        header.write_uint(Tag::MSG_SEQ_NUM, sequence);
-        header.write_utc_timestamp(Tag::SENDING_TIME, sending_time);
+        let session_fields = SessionFields {
+            sender_comp_id: &self.config.sender_comp_id,
+            target_comp_id: &self.config.target_comp_id,
+            msg_seq_num: sequence,
+            sending_time: now.utc.with_precision(self.config.sending_time_precision),
+            orig_sending_time: None,
+            last_msg_seq_num_processed: None,
+        };
         let message = RawOutbound {
             msg_type,
             fields: body,
         };
-        frame(&self.config.begin_string, &header.finish(), message)
+        frame(&self.config.begin_string, &session_fields, message)
     }
 
     /// Answers `request` from the messages this connection sent.
@@ -302,20 +306,20 @@ impl Connection {
         now: Now,
     ) -> Result<RawMessage, WriteError> {
         let sending_time = now.utc.with_precision(self.config.sending_time_precision);
-        let mut header = FieldWriter::new();
-        header.write_str(Tag::SENDER_COMP_ID, &self.config.sender_comp_id)?;
-        header.write_str(Tag::TARGET_COMP_ID, &self.config.target_comp_id)?;
-        header.write_uint(Tag::MSG_SEQ_NUM, from);
-        header.write_bool(Tag::POSS_DUP_FLAG, true);
-        header.write_utc_timestamp(Tag::SENDING_TIME, sending_time);
-        header.write_utc_timestamp(Tag::ORIG_SENDING_TIME, sending_time);
-        let gap_fill = GapFill { new_seq_no };
-        frame_raw(
-            &self.config.begin_string,
-            GapFill::MSG_TYPE,
-            &header.finish(),
-            gap_fill.body(),
-        )
+        let session_fields = SessionFields {
+            sender_comp_id: &self.config.sender_comp_id,
+            target_comp_id: &self.config.target_comp_id,
+            msg_seq_num: from,
+            sending_time,
+            orig_sending_time: Some(sending_time),
+            last_msg_seq_num_processed: None,
+        };
+        let gap_fill = GapFill { new_seq_no }.body();
+        let message = RawOutbound {
+            msg_type: GapFill::MSG_TYPE,
+            fields: &gap_fill,
+        };
+        frame(&self.config.begin_string, &session_fields, message)
     }
 }
 
