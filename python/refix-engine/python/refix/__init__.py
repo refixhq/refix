@@ -10,6 +10,7 @@ from refix._core import (
     Scope,
     Tokenizer,
     frame,
+    frame_raw,
     version,
 )
 from refix.codec import Codec
@@ -36,5 +37,6 @@ __all__ = [
     "__version__",
     "decode_log",
     "frame",
+    "frame_raw",
     "read_log",
 ]

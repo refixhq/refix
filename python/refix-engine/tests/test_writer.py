@@ -8,6 +8,8 @@ from decimal import Decimal
 import pytest
 import refix
 from refix.errors import WriteError
+from test_tokenizer import tokenize_body
+from toy_generated import NewOrderSingle
 
 
 class Side(enum.StrEnum):
@@ -451,8 +453,29 @@ def body() -> refix.RawMessage:
 
 
 class TestFrame:
-    def test_frames_a_header_and_a_body(self):
-        message = refix.frame("FIX.4.4", "D", header(7), body())
+    def test_frames_a_message_as_its_fields(self):
+        order = NewOrderSingle(cl_ord_id="ORDER-1")
+
+        message = refix.frame("FIX.4.4", header(7), order)
+
+        raw = refix.frame_raw("FIX.4.4", NewOrderSingle.MSG_TYPE, header(7), order.raw)
+        assert message.bytes == raw.bytes
+        assert str(message) == (
+            "8=FIX.4.4|9=41|35=D|49=BUYSIDE|56=VENUE|34=7|11=ORDER-1|10=041"
+        )
+
+    def test_a_message_as_it_was_received_raises(self):
+        received = NewOrderSingle.from_raw(tokenize_body("35=D|11=ORDER-1|"))
+
+        with pytest.raises(WriteError) as excinfo:
+            refix.frame("FIX.4.4", header(7), received)
+
+        assert excinfo.value.tag == 8
+
+
+class TestFrameRaw:
+    def test_frames_session_fields_and_fields(self):
+        message = refix.frame_raw("FIX.4.4", "D", header(7), body())
 
         assert str(message) == (
             "8=FIX.4.4|9=41|35=D|49=BUYSIDE|56=VENUE|34=7|11=ORDER-1|10=041"
@@ -462,7 +485,7 @@ class TestFrame:
     def test_a_framed_message_reads_back_through_the_tokenizer(self):
         writer = refix.FieldWriter()
         writer.write_data(95, 96, b"a\x01b=c")
-        message = refix.frame("FIX.4.4", "B", header(7), writer.finish())
+        message = refix.frame_raw("FIX.4.4", "B", header(7), writer.finish())
 
         read = refix.Tokenizer().tokenize(message.bytes)
 
@@ -470,7 +493,9 @@ class TestFrame:
         assert read.get(96) == b"a\x01b=c"
 
     def test_frames_a_message_with_no_body_fields(self):
-        message = refix.frame("FIX.4.4", "0", header(8), refix.FieldWriter().finish())
+        message = refix.frame_raw(
+            "FIX.4.4", "0", header(8), refix.FieldWriter().finish()
+        )
 
         assert str(message) == "8=FIX.4.4|9=30|35=0|49=BUYSIDE|56=VENUE|34=8|10=154"
 
@@ -480,17 +505,17 @@ class TestFrame:
         writer.write_str(tag, "1")
         fields = writer.finish()
 
-        with pytest.raises(WriteError) as in_body:
-            refix.frame("FIX.4.4", "D", header(7), fields)
-        with pytest.raises(WriteError) as in_header:
-            refix.frame("FIX.4.4", "D", fields, body())
+        with pytest.raises(WriteError) as in_fields:
+            refix.frame_raw("FIX.4.4", "D", header(7), fields)
+        with pytest.raises(WriteError) as in_session_fields:
+            refix.frame_raw("FIX.4.4", "D", fields, body())
 
-        assert in_body.value.tag == in_header.value.tag == tag
-        assert str(in_body.value) == f"field {tag} is written by framing"
+        assert in_fields.value.tag == in_session_fields.value.tag == tag
+        assert str(in_fields.value) == f"field {tag} is written by framing"
 
     def test_empty_msg_type_raises(self):
         with pytest.raises(WriteError) as excinfo:
-            refix.frame("FIX.4.4", "", header(7), body())
+            refix.frame_raw("FIX.4.4", "", header(7), body())
 
         assert excinfo.value.tag == 35
 

@@ -384,6 +384,9 @@ class LogReader:
 MALFORMED_TAG: int
 
 def frame(
-    begin_string: str, msg_type: str, header: RawMessage, body: RawMessage
+    begin_string: str, session_fields: RawMessage, message: Message
+) -> RawMessage: ...
+def frame_raw(
+    begin_string: str, msg_type: str, session_fields: RawMessage, fields: RawMessage
 ) -> RawMessage: ...
 def version() -> str: ...

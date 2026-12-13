@@ -81,7 +81,7 @@ def refix_writer() -> Writer:
         body.write_date(64, SETTL_DATE)
         body.write_utc_timestamp(60, TRADED)
 
-        return refix.frame("FIX.4.4", "8", header.finish(), body.finish()).bytes
+        return refix.frame_raw("FIX.4.4", "8", header.finish(), body.finish()).bytes
 
     return write
 
@@ -95,7 +95,7 @@ def refix_raw_writer() -> Writer:
         for tag, value in BODY:
             body.write(tag, value)
 
-        return refix.frame("FIX.4.4", "8", header.finish(), body.finish()).bytes
+        return refix.frame_raw("FIX.4.4", "8", header.finish(), body.finish()).bytes
 
     return write
 
@@ -135,7 +135,7 @@ def refix_message_writer() -> Writer:
             transact_time=TRADED,
         )
 
-        return refix.frame("FIX.4.4", "8", header.finish(), report.raw).bytes
+        return refix.frame("FIX.4.4", header.finish(), report).bytes
 
     return write
 
