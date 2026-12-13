@@ -24,15 +24,17 @@ from .enums import PartyRole as PartyRole
 from .messages import Logon as Logon
 from .messages import MassQuote as MassQuote
 from .messages import NewOrderSingle as NewOrderSingle
+from .messages import OrderCancelRequest as OrderCancelRequest
 
 DIALECT = Dialect(extra_length_tags=(93,))
 
 
-type Message = NewOrderSingle | Logon | MassQuote
+type Message = NewOrderSingle | OrderCancelRequest | Logon | MassQuote
 
 
 _MESSAGES: dict[bytes, type[Message]] = {
     NewOrderSingle.MSG_TYPE.encode(): NewOrderSingle,
+    OrderCancelRequest.MSG_TYPE.encode(): OrderCancelRequest,
     Logon.MSG_TYPE.encode(): Logon,
     MassQuote.MSG_TYPE.encode(): MassQuote,
 }

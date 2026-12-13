@@ -26,6 +26,14 @@
       <field name="ExecInst" required="N"/>
       <field name="DeskOrderHandlingInst" required="N"/>
     </message>
+    <message name="OrderCancelRequest" msgtype="F" msgcat="app">
+      <field name="OrigClOrdID" required="Y"/>
+      <field name="ClOrdID" required="Y"/>
+      <component name="Instrument" required="Y"/>
+      <field name="OrdType" required="Y"/>
+      <component name="OrderQtyData" required="N"/>
+      <field name="Price" required="N"/>
+    </message>
     <message name="Logon" msgtype="A" msgcat="admin">
       <group name="NoMsgTypes" required="N">
         <field name="RefMsgType" required="N"/>
@@ -92,6 +100,7 @@
     <field number="89" name="Signature" type="DATA"/>
     <field number="10" name="CheckSum" type="STRING"/>
     <field number="11" name="ClOrdID" type="STRING"/>
+    <field number="41" name="OrigClOrdID" type="STRING"/>
     <field number="55" name="Symbol" type="STRING"/>
     <field number="454" name="NoSecurityAltID" type="NUMINGROUP"/>
     <field number="455" name="SecurityAltID" type="STRING"/>

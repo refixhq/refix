@@ -4,3 +4,4 @@
 from .logon import Logon as Logon
 from .mass_quote import MassQuote as MassQuote
 from .new_order_single import NewOrderSingle as NewOrderSingle
+from .order_cancel_request import OrderCancelRequest as OrderCancelRequest
