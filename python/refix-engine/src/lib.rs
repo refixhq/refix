@@ -50,6 +50,7 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<tokenizer::Tokenizer>()?;
     m.add_submodule(&values_module(m.py())?)?;
     m.add_class::<writer::FieldWriter>()?;
+    m.add_class::<writer::SessionFields>()?;
     m.add("MALFORMED_TAG", refix_message::Tag::MALFORMED.0)?;
     Ok(())
 }

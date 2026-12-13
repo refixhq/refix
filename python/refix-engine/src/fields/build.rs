@@ -12,7 +12,7 @@ use pyo3::types::{
     PyType, PyTypeMethods,
 };
 use pyo3::{Bound, Py, PyAny, PyErr, PyResult, intern, pyclass};
-use refix_message::{FieldWriter, RawMessage as CoreRawMessage, Tag};
+use refix_message::{FieldWriter, RawMessage as CoreRawMessage, Tag, UtcTimestamp};
 
 /// The digits in the fraction of a time or a timestamp given as a keyword.
 const MILLISECONDS: u8 = 3;
@@ -260,7 +260,8 @@ impl Keyword {
                     ValueType::Bytes { length } => bytes(writer, tag, *length, value),
                     ValueType::Date => date(writer, tag, value),
                     ValueType::Time => time(writer, tag, value),
-                    ValueType::UtcTimestamp => utc_timestamp(writer, tag, value),
+                    ValueType::UtcTimestamp => keyword_utc_timestamp(value)
+                        .map(|stamp| writer.write_utc_timestamp(tag, stamp)),
                     ValueType::MonthYear => month_year(writer, tag, value),
                     ValueType::MultipleValues(coded) => {
                         multiple_values(writer, tag, coded.as_deref(), value)
@@ -377,23 +378,20 @@ fn time(writer: &mut FieldWriter, tag: Tag, value: &Bound<'_, PyAny>) -> Result<
     Ok(())
 }
 
-fn utc_timestamp(
-    writer: &mut FieldWriter,
-    tag: Tag,
-    value: &Bound<'_, PyAny>,
-) -> Result<(), Refused> {
-    let stamp = if let Ok(stamp) = value.cast::<values::UtcTimestamp>() {
-        stamp.get().core()
+/// The timestamp that `value` gives as a keyword.
+///
+/// Takes a `values.UtcTimestamp`, or a `datetime`, which is cut to the millisecond.
+pub(crate) fn keyword_utc_timestamp(value: &Bound<'_, PyAny>) -> Result<UtcTimestamp, Refused> {
+    if let Ok(stamp) = value.cast::<values::UtcTimestamp>() {
+        Ok(stamp.get().core())
     } else if value.is_instance_of::<PyDateTime>() {
-        value::utc_timestamp(value, MILLISECONDS)?
+        value::utc_timestamp(value, MILLISECONDS)
     } else {
-        return Err(Refused::wrong_type(
+        Err(Refused::wrong_type(
             "a datetime or a values.UtcTimestamp",
             value,
-        ));
-    };
-    writer.write_utc_timestamp(tag, stamp);
-    Ok(())
+        ))
+    }
 }
 
 fn month_year(writer: &mut FieldWriter, tag: Tag, value: &Bound<'_, PyAny>) -> Result<(), Refused> {

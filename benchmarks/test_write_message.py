@@ -104,11 +104,12 @@ def refix_message_writer() -> Writer:
     fix44 = pytest.importorskip("refix_fix44")
 
     def write() -> bytes:
-        header = refix.FieldWriter()
-        header.write_int(34, 123)
-        header.write_str(49, "BROKER")
-        header.write_str(56, "CLIENT")
-        header.write_utc_timestamp(52, SENT)
+        session_fields = refix.SessionFields(
+            sender_comp_id="BROKER",
+            target_comp_id="CLIENT",
+            msg_seq_num=123,
+            sending_time=SENT,
+        )
 
         report = fix44.ExecutionReport(
             order_id="ORD0001",
@@ -135,7 +136,7 @@ def refix_message_writer() -> Writer:
             transact_time=TRADED,
         )
 
-        return refix.frame("FIX.4.4", header.finish(), report).bytes
+        return refix.frame("FIX.4.4", session_fields, report).bytes
 
     return write
 

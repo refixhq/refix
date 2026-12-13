@@ -1,4 +1,5 @@
 mod error;
+mod session_fields;
 pub(crate) mod value;
 
 use crate::fields::{self, Message};
@@ -8,8 +9,11 @@ use error::{WriteError, to_py_err};
 use pyo3::types::{PyAnyMethods, PyBool, PyString, PyStringMethods};
 use pyo3::{Bound, PyAny, PyResult, intern, pyclass, pyfunction, pymethods};
 use refix_message::{
-    FieldWriter as CoreFieldWriter, Tag, Time, UtcTimestamp, frame_raw as core_frame_raw,
+    FieldWriter as CoreFieldWriter, Outbound, RawMessage as CoreRawMessage, Tag, Time,
+    UtcTimestamp, frame as core_frame, frame_raw as core_frame_raw,
 };
+pub(crate) use session_fields::SessionFields;
+use std::borrow::Cow;
 use value::time_precision;
 
 /// Writes fields and gives them back as a `RawMessage`.
@@ -180,11 +184,12 @@ impl FieldWriter {
 ///
 /// Writes BeginString (8), BodyLength (9) and MsgType (35) with the type of
 /// `message`, then `session_fields` and the fields of `message`, then CheckSum
-/// (10). Raises `WriteError` as `frame_raw` does.
+/// (10). A field in `message` that framing or a session writes raises
+/// `WriteError`, and so does a CompID that is empty or holds the separator.
 #[pyfunction]
 pub(crate) fn frame(
     begin_string: &str,
-    session_fields: &Bound<'_, RawMessage>,
+    session_fields: &Bound<'_, SessionFields>,
     message: &Bound<'_, Message>,
 ) -> PyResult<RawMessage> {
     let py = message.py();
@@ -193,14 +198,13 @@ pub(crate) fn frame(
         .getattr(intern!(py, "MSG_TYPE"))?
         .cast_into::<PyString>()?;
     let fields = fields::message_fields(message)?;
-    core_frame_raw(
-        begin_string,
-        msg_type.to_str()?,
-        session_fields.get().core(),
-        fields.get().core().clone(),
-    )
-    .map(RawMessage::new)
-    .map_err(to_py_err)
+    let outbound = RawOutbound {
+        msg_type: msg_type.to_str()?,
+        fields: fields.get().core(),
+    };
+    core_frame(begin_string, &session_fields.get().core(), outbound)
+        .map(RawMessage::new)
+        .map_err(to_py_err)
 }
 
 /// Return the fields of a message of `msg_type` framed into a whole message.
@@ -224,4 +228,22 @@ pub(crate) fn frame_raw(
     )
     .map(RawMessage::new)
     .map_err(to_py_err)
+}
+
+/// A typed message's type and fields, as `frame` takes them.
+struct RawOutbound<'a> {
+    /// The value of MsgType (35).
+    msg_type: &'a str,
+    /// The fields after the session's.
+    fields: &'a CoreRawMessage,
+}
+
+impl<'a> Outbound<'a> for RawOutbound<'a> {
+    fn msg_type(&self) -> &'a str {
+        self.msg_type
+    }
+
+    fn fields(self) -> Cow<'a, CoreRawMessage> {
+        Cow::Borrowed(self.fields)
+    }
 }

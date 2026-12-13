@@ -4,10 +4,12 @@ import io
 import pickle
 from datetime import UTC, date, datetime, time, timedelta, timezone
 from decimal import Decimal
+from typing import Any
 
 import pytest
 import refix
 from refix.errors import WriteError
+from refix.values import UtcTimestamp
 from test_tokenizer import tokenize_body
 from toy_generated import NewOrderSingle
 
@@ -452,25 +454,92 @@ def body() -> refix.RawMessage:
     return writer.finish()
 
 
+SENT = datetime(2026, 12, 2, 9, 30, 0, 250_123, tzinfo=UTC)
+
+
+def session_fields(**given: Any) -> refix.SessionFields:
+    """Returns the fields of a session's seventh message, with `given` in place."""
+    fields: dict[str, Any] = {
+        "sender_comp_id": "BUYSIDE",
+        "target_comp_id": "VENUE",
+        "msg_seq_num": 7,
+        "sending_time": SENT,
+    }
+    return refix.SessionFields(**(fields | given))
+
+
+class TestSessionFields:
+    def test_holds_what_it_was_given(self):
+        first_sent = UtcTimestamp(SENT - timedelta(seconds=2), 0)
+
+        fields = session_fields(
+            orig_sending_time=first_sent, last_msg_seq_num_processed=41
+        )
+
+        assert fields.sender_comp_id == "BUYSIDE"
+        assert fields.target_comp_id == "VENUE"
+        assert fields.msg_seq_num == 7
+        assert fields.sending_time == UtcTimestamp(SENT, 3)
+        assert fields.sending_time.precision == 3
+        assert fields.orig_sending_time == first_sent
+        assert fields.last_msg_seq_num_processed == 41
+
+    def test_the_fields_of_a_message_sent_again_are_optional(self):
+        fields = session_fields()
+
+        assert fields.orig_sending_time is None
+        assert fields.last_msg_seq_num_processed is None
+
+    def test_a_sending_time_that_is_no_timestamp_raises(self):
+        with pytest.raises(TypeError, match="sending_time takes a datetime or"):
+            session_fields(sending_time="20261202-09:30:00")
+
+    def test_a_sending_time_without_a_time_zone_raises(self):
+        with pytest.raises(WriteError) as excinfo:
+            session_fields(orig_sending_time=SENT.replace(tzinfo=None))
+
+        assert excinfo.value.tag == 122
+
+
 class TestFrame:
-    def test_frames_a_message_as_its_fields(self):
+    def test_frames_a_message_after_the_session_fields(self):
         order = NewOrderSingle(cl_ord_id="ORDER-1")
 
-        message = refix.frame("FIX.4.4", header(7), order)
+        message = refix.frame("FIX.4.4", session_fields(), order)
 
-        raw = refix.frame_raw("FIX.4.4", NewOrderSingle.MSG_TYPE, header(7), order.raw)
-        assert message.bytes == raw.bytes
         assert str(message) == (
-            "8=FIX.4.4|9=41|35=D|49=BUYSIDE|56=VENUE|34=7|11=ORDER-1|10=041"
+            "8=FIX.4.4|9=66|35=D|49=BUYSIDE|56=VENUE|34=7|52=20261202-09:30:00.250|"
+            "11=ORDER-1|10=246"
+        )
+
+    def test_marks_a_message_that_is_sent_again(self):
+        first_sent = UtcTimestamp(SENT - timedelta(seconds=2), 0)
+        fields = session_fields(
+            orig_sending_time=first_sent, last_msg_seq_num_processed=41
+        )
+
+        message = refix.frame("FIX.4.4", fields, NewOrderSingle(cl_ord_id="ORDER-1"))
+
+        assert str(message) == (
+            "8=FIX.4.4|9=100|35=D|49=BUYSIDE|56=VENUE|34=7|43=Y|52=20261202-09:30:00.250|"
+            "122=20261202-09:29:58|369=41|11=ORDER-1|10=162"
         )
 
     def test_a_message_as_it_was_received_raises(self):
         received = NewOrderSingle.from_raw(tokenize_body("35=D|11=ORDER-1|"))
 
         with pytest.raises(WriteError) as excinfo:
-            refix.frame("FIX.4.4", header(7), received)
+            refix.frame("FIX.4.4", session_fields(), received)
 
         assert excinfo.value.tag == 8
+
+    def test_an_empty_comp_id_raises(self):
+        order = NewOrderSingle(cl_ord_id="ORDER-1")
+
+        with pytest.raises(WriteError) as excinfo:
+            refix.frame("FIX.4.4", session_fields(sender_comp_id=""), order)
+
+        assert excinfo.value.tag == 49
 
 
 class TestFrameRaw:
