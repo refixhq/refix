@@ -46,27 +46,9 @@ pub(super) fn docstring(text: &str) -> String {
     format!("\"\"{}\"\"", str_literal(text))
 }
 
-/// A Python bytes literal of `value`'s UTF-8 bytes, escaping quotes,
-/// backslashes and anything outside printable ASCII.
-pub(super) fn bytes_literal(value: &str) -> String {
-    let mut literal = String::from("b\"");
-    for byte in value.bytes() {
-        match byte {
-            b'"' | b'\\' => {
-                literal.push('\\');
-                literal.push(char::from(byte));
-            }
-            b' '..=b'~' => literal.push(char::from(byte)),
-            byte => literal.push_str(&format!("\\x{byte:02x}")),
-        }
-    }
-    literal.push('"');
-    literal
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{bytes_literal, docstring, emit_enum, str_literal};
+    use super::{docstring, emit_enum, str_literal};
     use crate::python::names::Names;
     use crate::test_utils::message_with;
     use refix_dictionary::Tag;
@@ -148,11 +130,5 @@ mod tests {
             r#""""The Logon (35=A) message.""""#
         );
         assert_eq!(docstring("a\"b\\c"), r#""""a\"b\\c""""#);
-    }
-
-    #[test]
-    fn bytes_literals_escape_each_utf8_byte() {
-        assert_eq!(bytes_literal("a\"b\\c"), r#"b"a\"b\\c""#);
-        assert_eq!(bytes_literal("\u{1}\u{e9}"), r#"b"\x01\xc3\xa9""#);
     }
 }

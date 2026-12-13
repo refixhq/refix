@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 class MassQuote(fields.Message):
     """The MassQuote (35=i) message."""
 
-    MSG_TYPE: ClassVar[bytes] = b"i"
+    MSG_TYPE: ClassVar[str] = "i"
 
     class QuoteSets(fields.GroupInstance):
         class QuoteEntries(fields.GroupInstance):

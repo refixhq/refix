@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 class NewOrderSingle(fields.Message):
     """The NewOrderSingle (35=D) message."""
 
-    MSG_TYPE: ClassVar[bytes] = b"D"
+    MSG_TYPE: ClassVar[str] = "D"
 
     header = fields.View(Header)
     trailer = fields.View(Trailer)
