@@ -6,8 +6,6 @@ use refix_message::{FieldWriter, Tag, Tokenizer, WriteError, frame_raw};
 const SOH: u8 = 0x01;
 const DATA_LENGTH: Tag = Tag(95);
 const DATA: Tag = Tag(96);
-const FRAMING: [Tag; 4] = [Tag(8), Tag(9), Tag(35), Tag(10)];
-const SESSION: [Tag; 5] = [Tag(34), Tag(43), Tag(49), Tag(52), Tag(56)];
 
 /// The fields of one part and what the tokenizer should read for them.
 #[derive(Default)]
@@ -31,10 +29,10 @@ fuzz_target!(|data: &[u8]| {
         }
     }
 
-    let in_body = body.written.iter().find(|(tag, _)| SESSION.contains(tag));
+    let in_body = body.written.iter().find(|(tag, _)| tag.is_session());
     let in_body = in_body.map(|(tag, _)| *tag);
     let written = [header.written, body.written].concat();
-    let reserved = written.iter().find(|(tag, _)| FRAMING.contains(tag));
+    let reserved = written.iter().find(|(tag, _)| tag.is_framing());
     let framed = frame_raw(
         "FIX.4.4",
         "D",
