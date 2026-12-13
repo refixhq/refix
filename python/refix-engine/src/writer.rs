@@ -6,7 +6,7 @@ pub(crate) use error::Refused;
 use error::{WriteError, to_py_err};
 use pyo3::types::{PyAnyMethods, PyBool};
 use pyo3::{Bound, PyAny, PyResult, pyclass, pyfunction, pymethods};
-use refix_message::{FieldWriter as CoreFieldWriter, Tag, Time, UtcTimestamp, frame as core_frame};
+use refix_message::{FieldWriter as CoreFieldWriter, Tag, Time, UtcTimestamp, frame_raw};
 use value::time_precision;
 
 /// Writes fields and gives them back as a `RawMessage`.
@@ -187,7 +187,7 @@ pub(crate) fn frame(
     body: &Bound<'_, RawMessage>,
 ) -> PyResult<RawMessage> {
     let (header, body) = (header.get().core(), body.get().core());
-    core_frame(begin_string, msg_type, header, body)
+    frame_raw(begin_string, msg_type, header, body.clone())
         .map(RawMessage::new)
         .map_err(to_py_err)
 }

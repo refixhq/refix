@@ -6,7 +6,7 @@ use crate::message::RawField;
 use crate::{Date, Decimal, Field, MonthYear, RawMessage, Scope, Tag, Time, UtcTimestamp};
 use bytes::Bytes;
 pub use error::WriteError;
-pub use frame::frame;
+pub use frame::{frame, frame_raw};
 
 const NANOS_PER_SECOND: u64 = 1_000_000_000;
 const SECONDS_PER_DAY: u32 = 86_400;

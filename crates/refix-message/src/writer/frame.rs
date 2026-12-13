@@ -1,32 +1,50 @@
 use super::{FieldWriter, WriteError, WrittenSize};
-use crate::{RawMessage, Tag};
+use crate::{Outbound, RawMessage, Tag};
 
 /// The most bytes that `8=`, `9=` with its digits, `10=000` and their separators take.
 const FRAMING_LEN: usize = 23;
 
-/// Frames a header and a body into a whole message.
+/// Frames a message into a whole message.
 ///
-/// Writes BeginString (8), BodyLength (9) and MsgType (35), then the fields of `header` and of
-/// `body`, then CheckSum (10).
+/// Writes BeginString (8), BodyLength (9) and MsgType (35) with the type of `message`, then
+/// `session_fields` and the fields of `message`, then CheckSum (10). The errors are those of
+/// [`frame_raw`].
 ///
-/// It is an error for `header` or `body` to hold one of those four fields.
+/// # Panics
 ///
-/// It is also an error for `body` to hold a field that a session writes: MsgSeqNum (34),
+/// If the message passes 4 GiB.
+pub fn frame<'a>(
+    begin_string: &str,
+    session_fields: &RawMessage,
+    message: impl Outbound<'a>,
+) -> Result<RawMessage, WriteError> {
+    let msg_type = message.msg_type();
+    frame_fields(begin_string, msg_type, session_fields, &message.fields())
+}
+
+/// Frames the fields of a message of `msg_type` into a whole message.
+///
+/// Writes BeginString (8), BodyLength (9) and MsgType (35), then `session_fields` and `fields`,
+/// then CheckSum (10).
+///
+/// It is an error for `session_fields` or `fields` to hold one of those four fields.
+///
+/// It is also an error for `fields` to hold a field that a session writes: MsgSeqNum (34),
 /// PossDupFlag (43), SenderCompID (49), SendingTime (52), TargetCompID (56), SecureDataLen (90),
 /// SecureData (91), OrigSendingTime (122) or LastMsgSeqNumProcessed (369).
 /// `begin_string` and `msg_type` are checked as [`FieldWriter::write_str`] checks a value.
 ///
 /// ```
-/// use refix_message::{FieldWriter, Tag, frame};
+/// use refix_message::{FieldWriter, Tag, frame_raw};
 ///
-/// let mut header = FieldWriter::new();
-/// header.write_str(Tag(49), "BUYSIDE")?;
-/// header.write_str(Tag(56), "VENUE")?;
-/// header.write_int(Tag(34), 7);
-/// let mut body = FieldWriter::new();
-/// body.write_str(Tag(11), "ORDER-1")?;
+/// let mut session_fields = FieldWriter::new();
+/// session_fields.write_str(Tag(49), "BUYSIDE")?;
+/// session_fields.write_str(Tag(56), "VENUE")?;
+/// session_fields.write_int(Tag(34), 7);
+/// let mut fields = FieldWriter::new();
+/// fields.write_str(Tag(11), "ORDER-1")?;
 ///
-/// let message = frame("FIX.4.4", "D", &header.finish(), &body.finish())?;
+/// let message = frame_raw("FIX.4.4", "D", &session_fields.finish(), fields.finish())?;
 ///
 /// assert_eq!(
 ///     message.to_string(),
@@ -38,13 +56,23 @@ const FRAMING_LEN: usize = 23;
 /// # Panics
 ///
 /// If the message passes 4 GiB.
-pub fn frame(
+pub fn frame_raw(
     begin_string: &str,
     msg_type: &str,
-    header: &RawMessage,
-    body: &RawMessage,
+    session_fields: &RawMessage,
+    fields: RawMessage,
 ) -> Result<RawMessage, WriteError> {
-    for part in [header, body] {
+    frame_fields(begin_string, msg_type, session_fields, &fields)
+}
+
+/// Frames `fields` after `session_fields`, as [`frame_raw`] describes.
+fn frame_fields(
+    begin_string: &str,
+    msg_type: &str,
+    session_fields: &RawMessage,
+    fields: &RawMessage,
+) -> Result<RawMessage, WriteError> {
+    for part in [session_fields, fields] {
         if let Some(field) = part
             .raw_fields()
             .iter()
@@ -53,25 +81,25 @@ pub fn frame(
             return Err(WriteError::ReservedTag { tag: field.tag });
         }
     }
-    if let Some(field) = body
+    if let Some(field) = fields
         .raw_fields()
         .iter()
         .find(|field| field.tag.is_session())
     {
         return Err(WriteError::SessionTag { tag: field.tag });
     }
-    let header_size = WrittenSize::of(header.scope());
-    let body_size = WrittenSize::of(body.scope());
-    let counted = "35=".len() + msg_type.len() + 1 + header_size.len + body_size.len;
+    let session_size = WrittenSize::of(session_fields.scope());
+    let fields_size = WrittenSize::of(fields.scope());
+    let counted = "35=".len() + msg_type.len() + 1 + session_size.len + fields_size.len;
     let len = begin_string.len() + counted + FRAMING_LEN;
-    let fields = 4 + header.raw_fields().len() + body.raw_fields().len();
+    let field_count = 4 + session_fields.raw_fields().len() + fields.raw_fields().len();
 
-    let mut writer = FieldWriter::with_capacity(len, fields);
+    let mut writer = FieldWriter::with_capacity(len, field_count);
     writer.write_str(Tag::BEGIN_STRING, begin_string)?;
     writer.write_int(Tag::BODY_LENGTH, counted as i64);
     writer.write_str(Tag::MSG_TYPE, msg_type)?;
-    writer.append(header.scope(), &header_size);
-    writer.append(body.scope(), &body_size);
+    writer.append(session_fields.scope(), &session_size);
+    writer.append(fields.scope(), &fields_size);
     writer.check_sum();
     Ok(writer.finish())
 }
@@ -96,6 +124,30 @@ mod tests {
     use crate::Tokenizer;
     use crate::test_utils::construct_valid_frame;
     use bytes::Bytes;
+    use std::borrow::Cow;
+
+    /// An order, as a generated message holds it.
+    struct Order(RawMessage);
+
+    impl Outbound<'static> for Order {
+        fn msg_type(&self) -> &'static str {
+            "D"
+        }
+
+        fn fields(self) -> Cow<'static, RawMessage> {
+            Cow::Owned(self.0)
+        }
+    }
+
+    impl<'a> Outbound<'a> for &'a Order {
+        fn msg_type(&self) -> &'a str {
+            "D"
+        }
+
+        fn fields(self) -> Cow<'a, RawMessage> {
+            Cow::Borrowed(&self.0)
+        }
+    }
 
     fn header(seq: i64) -> RawMessage {
         let mut writer = FieldWriter::new();
@@ -120,7 +172,7 @@ mod tests {
     fn frames_with_the_body_length_and_check_sum_of_the_bytes() {
         // Enough sequence numbers to pass through every width of both.
         for seq in 1..=1_000 {
-            let message = frame("FIX.4.4", "D", &header(seq), &body()).unwrap();
+            let message = frame_raw("FIX.4.4", "D", &header(seq), body()).unwrap();
 
             let fields = format!("35=D|49=BUYSIDE|56=VENUE|34={seq}|11=ORDER-1|55=ACME|");
             let expected = construct_valid_frame("FIX.4.4", &fields);
@@ -129,11 +181,23 @@ mod tests {
     }
 
     #[test]
+    fn frames_a_message_by_value_and_by_reference_as_its_fields() {
+        let order = Order(body());
+
+        let lent = frame("FIX.4.4", &header(7), &order).unwrap();
+        let given = frame("FIX.4.4", &header(7), order).unwrap();
+
+        let raw = frame_raw("FIX.4.4", "D", &header(7), body()).unwrap();
+        assert_eq!(lent.bytes(), raw.bytes());
+        assert_eq!(given.bytes(), raw.bytes());
+    }
+
+    #[test]
     fn a_framed_message_reads_back_through_the_tokenizer() {
         let mut body = FieldWriter::new();
         body.write_str(Tag(58), "signed").unwrap();
         body.write_data(Tag(95), Tag(96), b"a\x01b=c").unwrap();
-        let message = frame("FIX.4.4", "B", &header(7), &body.finish()).unwrap();
+        let message = frame_raw("FIX.4.4", "B", &header(7), body.finish()).unwrap();
 
         let read = Tokenizer::default()
             .tokenize(message.bytes().clone())
@@ -146,7 +210,7 @@ mod tests {
 
     #[test]
     fn frames_a_message_with_no_body_fields() {
-        let message = frame("FIX.4.4", "0", &header(8), &empty()).unwrap();
+        let message = frame_raw("FIX.4.4", "0", &header(8), empty()).unwrap();
 
         assert_eq!(
             message.to_string(),
@@ -160,9 +224,9 @@ mod tests {
         let fields = Tokenizer::default().tokenize_fields(bytes, b'|');
         let read = RawMessage::new(Bytes::from_static(bytes), fields);
 
-        let message = frame("FIX.4.4", "D", &header(7), &read).unwrap();
+        let message = frame_raw("FIX.4.4", "D", &header(7), read).unwrap();
 
-        let expected = frame("FIX.4.4", "D", &header(7), &body()).unwrap();
+        let expected = frame_raw("FIX.4.4", "D", &header(7), body()).unwrap();
         assert_eq!(message.bytes(), expected.bytes());
     }
 
@@ -179,28 +243,28 @@ mod tests {
             let fields = writer.finish();
             let error = Some(WriteError::ReservedTag { tag });
 
-            assert_eq!(frame("FIX.4.4", "D", &fields, &body()).err(), error);
-            assert_eq!(frame("FIX.4.4", "D", &header(7), &fields).err(), error);
+            assert_eq!(frame_raw("FIX.4.4", "D", &fields, body()).err(), error);
+            assert_eq!(frame_raw("FIX.4.4", "D", &header(7), fields).err(), error);
         }
     }
 
     #[test]
-    fn rejects_a_field_that_a_session_writes_in_the_body() {
+    fn rejects_a_field_that_a_session_writes_among_the_fields() {
         for tag in [34, 43, 49, 52, 56, 90, 91, 122, 369].map(Tag) {
             let mut writer = FieldWriter::new();
             writer.write_str(tag, "1").unwrap();
             let fields = writer.finish();
             let error = Some(WriteError::SessionTag { tag });
 
-            assert_eq!(frame("FIX.4.4", "D", &header(7), &fields).err(), error);
-            assert!(frame("FIX.4.4", "D", &fields, &body()).is_ok());
+            assert!(frame_raw("FIX.4.4", "D", &fields, body()).is_ok());
+            assert_eq!(frame_raw("FIX.4.4", "D", &header(7), fields).err(), error);
         }
     }
 
     #[test]
     fn checks_the_begin_string_and_the_msg_type() {
-        let empty_type = frame("FIX.4.4", "", &header(7), &body());
-        let split_begin = frame("FIX\x014.4", "D", &header(7), &body());
+        let empty_type = frame_raw("FIX.4.4", "", &header(7), body());
+        let split_begin = frame_raw("FIX\x014.4", "D", &header(7), body());
 
         assert_eq!(
             empty_type.err(),

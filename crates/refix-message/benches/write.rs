@@ -1,6 +1,6 @@
-use criterion::{Criterion, criterion_group, criterion_main};
+use criterion::{BatchSize, Criterion, criterion_group, criterion_main};
 use refix_message::{
-    Date, Decimal, FieldWriter, RawMessage, Tag, TimePrecision, UtcTimestamp, frame,
+    Date, Decimal, FieldWriter, RawMessage, Tag, TimePrecision, UtcTimestamp, frame_raw,
 };
 use std::hint::black_box;
 
@@ -22,7 +22,11 @@ fn frame_message(c: &mut Criterion) {
     let (header, body) = (typed_header(), typed_body());
 
     c.bench_function("frame", |b| {
-        b.iter(|| frame("FIX.4.4", "8", black_box(&header), black_box(&body)))
+        b.iter_batched(
+            || body.clone(),
+            |body| frame_raw("FIX.4.4", "8", black_box(&header), black_box(body)),
+            BatchSize::SmallInput,
+        )
     });
 }
 
@@ -73,11 +77,11 @@ fn write_raw() -> RawMessage {
         body.write(tag, value).unwrap();
     }
 
-    frame("FIX.4.4", "8", &header.finish(), &body.finish()).unwrap()
+    frame_raw("FIX.4.4", "8", &header.finish(), body.finish()).unwrap()
 }
 
 fn write_typed() -> RawMessage {
-    frame("FIX.4.4", "8", &typed_header(), &typed_body()).unwrap()
+    frame_raw("FIX.4.4", "8", &typed_header(), typed_body()).unwrap()
 }
 
 fn typed_header() -> RawMessage {

@@ -3,7 +3,8 @@ use crate::messages::{self, GapFill, Logon, Reject, ResendRequest};
 use crate::{
     Effect, Effects, Event, MonotonicTime, Now, RejectError, RejectReason, SendError, SessionConfig,
 };
-use refix_message::{FieldWriter, RawMessage, Tag, WriteError, frame};
+use refix_message::{FieldWriter, Outbound, RawMessage, Tag, WriteError, frame, frame_raw};
+use std::borrow::Cow;
 
 /// One connection of a FIX session, from logon to logout.
 ///
@@ -213,7 +214,11 @@ impl Connection {
         header.write_str(Tag::TARGET_COMP_ID, &self.config.target_comp_id)?;
         header.write_uint(Tag::MSG_SEQ_NUM, sequence);
         header.write_utc_timestamp(Tag::SENDING_TIME, sending_time);
-        frame(&self.config.begin_string, msg_type, &header.finish(), body)
+        let message = RawOutbound {
+            msg_type,
+            fields: body,
+        };
+        frame(&self.config.begin_string, &header.finish(), message)
     }
 
     /// Answers `request` from the messages this connection sent.
@@ -259,7 +264,7 @@ impl Connection {
         let mut fields = FieldWriter::new();
         for field in sent.scope().fields() {
             match field.tag() {
-                // Written by `frame`.
+                // Written by `frame_raw`.
                 Tag::BEGIN_STRING | Tag::BODY_LENGTH | Tag::MSG_TYPE | Tag::CHECK_SUM => {}
                 // Written with SendingTime.
                 Tag::POSS_DUP_FLAG | Tag::ORIG_SENDING_TIME => {}
@@ -272,11 +277,11 @@ impl Connection {
             }
         }
         let nothing = FieldWriter::new().finish();
-        frame(
+        frame_raw(
             &self.config.begin_string,
             msg_type,
             &fields.finish(),
-            &nothing,
+            nothing,
         )
         .ok()
     }
@@ -305,12 +310,30 @@ impl Connection {
         header.write_utc_timestamp(Tag::SENDING_TIME, sending_time);
         header.write_utc_timestamp(Tag::ORIG_SENDING_TIME, sending_time);
         let gap_fill = GapFill { new_seq_no };
-        frame(
+        frame_raw(
             &self.config.begin_string,
             GapFill::MSG_TYPE,
             &header.finish(),
-            &gap_fill.body(),
+            gap_fill.body(),
         )
+    }
+}
+
+/// A message type and raw fields, framed as one message.
+struct RawOutbound<'a> {
+    /// The value of MsgType (35).
+    msg_type: &'a str,
+    /// The fields after the session's.
+    fields: &'a RawMessage,
+}
+
+impl<'a> Outbound<'a> for RawOutbound<'a> {
+    fn msg_type(&self) -> &'a str {
+        self.msg_type
+    }
+
+    fn fields(self) -> Cow<'a, RawMessage> {
+        Cow::Borrowed(self.fields)
     }
 }
 
@@ -529,7 +552,7 @@ mod tests {
         let mut header = FieldWriter::new();
         header.write_str(Tag::SENDER_COMP_ID, "VENUE").unwrap();
         let body = FieldWriter::new().finish();
-        let message = frame("FIX.4.4", "8", &header.finish(), &body).unwrap();
+        let message = frame_raw("FIX.4.4", "8", &header.finish(), body).unwrap();
 
         let effects: Vec<Effect> = connection
             .handle_message(message, at(1))
