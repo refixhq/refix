@@ -383,8 +383,32 @@ class LogReader:
 
 MALFORMED_TAG: int
 
+class SessionFields:
+    def __init__(
+        self,
+        *,
+        sender_comp_id: str,
+        target_comp_id: str,
+        msg_seq_num: int,
+        sending_time: datetime | values.UtcTimestamp,
+        orig_sending_time: datetime | values.UtcTimestamp | None = None,
+        last_msg_seq_num_processed: int | None = None,
+    ) -> None: ...
+    @property
+    def sender_comp_id(self) -> str: ...
+    @property
+    def target_comp_id(self) -> str: ...
+    @property
+    def msg_seq_num(self) -> int: ...
+    @property
+    def sending_time(self) -> values.UtcTimestamp: ...
+    @property
+    def orig_sending_time(self) -> values.UtcTimestamp | None: ...
+    @property
+    def last_msg_seq_num_processed(self) -> int | None: ...
+
 def frame(
-    begin_string: str, session_fields: RawMessage, message: Message
+    begin_string: str, session_fields: SessionFields, message: Message
 ) -> RawMessage: ...
 def frame_raw(
     begin_string: str, msg_type: str, session_fields: RawMessage, fields: RawMessage

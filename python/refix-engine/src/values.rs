@@ -19,6 +19,12 @@ impl UtcTimestamp {
     }
 }
 
+impl From<CoreUtcTimestamp> for UtcTimestamp {
+    fn from(stamp: CoreUtcTimestamp) -> Self {
+        Self(stamp)
+    }
+}
+
 #[pymethods]
 impl UtcTimestamp {
     #[new]

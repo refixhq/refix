@@ -1,4 +1,4 @@
-use super::{FieldWriter, WriteError, WrittenSize};
+use super::{FieldWriter, SessionFields, WriteError, WrittenSize};
 use crate::{Outbound, RawMessage, Tag};
 
 /// The most bytes that `8=`, `9=` with its digits, `10=000` and their separators take.
@@ -7,19 +7,24 @@ const FRAMING_LEN: usize = 23;
 /// Frames a message into a whole message.
 ///
 /// Writes BeginString (8), BodyLength (9) and MsgType (35) with the type of `message`, then
-/// `session_fields` and the fields of `message`, then CheckSum (10). The errors are those of
-/// [`frame_raw`].
+/// `session_fields` and the fields of `message`, then CheckSum (10).
+///
+/// It is an error for `message` to hold a field that framing or a session writes.
+/// `begin_string`, the type and the two CompIDs are checked as [`FieldWriter::write_str`] checks
+/// a value.
 ///
 /// # Panics
 ///
 /// If the message passes 4 GiB.
 pub fn frame<'a>(
     begin_string: &str,
-    session_fields: &RawMessage,
+    session_fields: &SessionFields<'_>,
     message: impl Outbound<'a>,
 ) -> Result<RawMessage, WriteError> {
+    let mut written = FieldWriter::new();
+    session_fields.write(&mut written)?;
     let msg_type = message.msg_type();
-    frame_fields(begin_string, msg_type, session_fields, &message.fields())
+    frame_fields(begin_string, msg_type, &written.finish(), &message.fields())
 }
 
 /// Frames the fields of a message of `msg_type` into a whole message.
@@ -121,8 +126,8 @@ impl FieldWriter {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Tokenizer;
     use crate::test_utils::construct_valid_frame;
+    use crate::{TimePrecision, Tokenizer, UtcTimestamp};
     use bytes::Bytes;
     use std::borrow::Cow;
 
@@ -146,6 +151,21 @@ mod tests {
 
         fn fields(self) -> Cow<'a, RawMessage> {
             Cow::Borrowed(&self.0)
+        }
+    }
+
+    /// 09:29:58.250123456 on 2 December 2026.
+    const FIRST_SENT: i64 = 1_796_203_798_250_123_456;
+
+    /// The fields of a session's seventh message, sent two seconds after [`FIRST_SENT`].
+    fn session_fields() -> SessionFields<'static> {
+        SessionFields {
+            sender_comp_id: "BUYSIDE",
+            target_comp_id: "VENUE",
+            msg_seq_num: 7,
+            sending_time: UtcTimestamp::new(FIRST_SENT + 2_000_000_000, TimePrecision::MILLIS),
+            orig_sending_time: None,
+            last_msg_seq_num_processed: None,
         }
     }
 
@@ -181,15 +201,56 @@ mod tests {
     }
 
     #[test]
-    fn frames_a_message_by_value_and_by_reference_as_its_fields() {
+    fn frames_a_message_by_value_and_by_reference() {
         let order = Order(body());
 
-        let lent = frame("FIX.4.4", &header(7), &order).unwrap();
-        let given = frame("FIX.4.4", &header(7), order).unwrap();
+        let lent = frame("FIX.4.4", &session_fields(), &order).unwrap();
+        let given = frame("FIX.4.4", &session_fields(), order).unwrap();
 
-        let raw = frame_raw("FIX.4.4", "D", &header(7), body()).unwrap();
-        assert_eq!(lent.bytes(), raw.bytes());
-        assert_eq!(given.bytes(), raw.bytes());
+        let expected = construct_valid_frame(
+            "FIX.4.4",
+            "35=D|49=BUYSIDE|56=VENUE|34=7|52=20261202-09:30:00.250|11=ORDER-1|55=ACME|",
+        );
+        assert_eq!(lent.bytes().as_ref(), expected);
+        assert_eq!(given.bytes().as_ref(), expected);
+    }
+
+    #[test]
+    fn marks_a_message_that_is_sent_again() {
+        let session_fields = SessionFields {
+            orig_sending_time: Some(UtcTimestamp::new(FIRST_SENT, TimePrecision::SECONDS)),
+            last_msg_seq_num_processed: Some(41),
+            ..session_fields()
+        };
+
+        let message = frame("FIX.4.4", &session_fields, Order(empty())).unwrap();
+
+        let expected = construct_valid_frame(
+            "FIX.4.4",
+            "35=D|49=BUYSIDE|56=VENUE|34=7|43=Y|52=20261202-09:30:00.250|122=20261202-09:29:58|\
+             369=41|",
+        );
+        assert_eq!(message.bytes().as_ref(), expected);
+    }
+
+    #[test]
+    fn checks_the_comp_ids() {
+        let no_sender = SessionFields {
+            sender_comp_id: "",
+            ..session_fields()
+        };
+        let split_target = SessionFields {
+            target_comp_id: "VEN\x01UE",
+            ..session_fields()
+        };
+
+        let empty = frame("FIX.4.4", &no_sender, Order(body()));
+        let split = frame("FIX.4.4", &split_target, Order(body()));
+
+        let tag = Tag::SENDER_COMP_ID;
+        assert_eq!(empty.err(), Some(WriteError::EmptyValue { tag }));
+        let tag = Tag::TARGET_COMP_ID;
+        assert_eq!(split.err(), Some(WriteError::SeparatorInValue { tag }));
     }
 
     #[test]

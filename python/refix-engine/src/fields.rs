@@ -6,6 +6,7 @@ mod field;
 mod group;
 mod view;
 
+pub(crate) use build::keyword_utc_timestamp;
 pub(crate) use field::{
     Bool, Bytes, Date, Decimal, Int, MonthYear, MultipleValues, Str, Time, TimeNs, Uint,
     UtcTimestamp, UtcTimestampNs,
