@@ -302,6 +302,38 @@ impl FieldWriter {
         Ok(())
     }
 
+    /// Writes `tag` with a count of zero, for a group whose instances are written next.
+    ///
+    /// Returns the place of the field, for [`set_count`](Self::set_count).
+    pub(crate) fn write_count(&mut self, tag: Tag) -> usize {
+        self.write_uint(tag, 0);
+        self.fields.len() - 1
+    }
+
+    /// Sets the count written at `place`, once the instances of its group are written.
+    ///
+    /// A count of zero takes the field out. A count of more than one digit moves the fields
+    /// written after it.
+    pub(crate) fn set_count(&mut self, place: usize, count: u64) {
+        let field = self.fields[place];
+        if count == 0 {
+            self.bytes.truncate(tag_start(field));
+            self.fields.truncate(place);
+            return;
+        }
+        let mut buffer = [0; 20];
+        let digits = digits(&mut buffer, count);
+        let value = field.value_start as usize..field.value_end as usize;
+        let added = (digits.len() - value.len()) as u32;
+        self.bytes.splice(value, digits.iter().copied());
+        self.fields[place].value_end += added;
+        for later in &mut self.fields[place + 1..] {
+            later.value_start += added;
+            later.value_end += added;
+        }
+        self.check_len();
+    }
+
     /// The fields written, as a message.
     pub fn finish(self) -> RawMessage {
         RawMessage::new(Bytes::from(self.bytes), self.fields)
@@ -459,6 +491,13 @@ impl WrittenSize {
         }
         Self { len, bytes_match }
     }
+}
+
+/// Where the tag of a written field starts.
+fn tag_start(field: RawField) -> usize {
+    let mut buffer = [0; 20];
+    let tag_and_equals = digits(&mut buffer, u64::from(field.tag.0)).len() + 1;
+    field.value_start as usize - tag_and_equals
 }
 
 /// The decimal digits of `number`, written at the end of `buffer`.

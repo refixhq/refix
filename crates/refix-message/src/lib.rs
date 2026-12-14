@@ -20,7 +20,7 @@ mod tokenizer;
 mod value;
 mod writer;
 
-pub use builder::MessageBuilder;
+pub use builder::{GroupBuilder, MessageBuilder};
 pub use dialect::Dialect;
 pub use group::{
     Group, GroupLayout, GroupTable, GroupTableError, Instances, KnownTags, LazyKnownTags,
