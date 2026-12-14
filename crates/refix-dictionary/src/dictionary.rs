@@ -225,7 +225,8 @@ impl<'a> Group<'a> {
     /// The field every instance starts with.
     ///
     /// That is the instance's first field after expansion, or a nested
-    /// group's count field.
+    /// group's count field. An instance cannot be without it, even when a
+    /// component that starts the instance declares it optional.
     pub fn delimiter(&self) -> &'a Field {
         &self.fields[self.resolved.delimiter_index]
     }
@@ -1271,9 +1272,10 @@ mod tests {
             assert_eq!(group.delimiter().tag, Tag(55));
             let instrument = component_at(group.members(), 0);
             assert!(instrument.is_required());
+            // The component's fields keep their flags.
             assert_eq!(
                 field_members(instrument.members()),
-                [(Tag(55), true), (Tag(48), true)]
+                [(Tag(55), false), (Tag(48), true)]
             );
         }
 

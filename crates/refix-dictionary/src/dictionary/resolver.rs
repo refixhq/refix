@@ -131,7 +131,7 @@ impl<'a> Resolver<'a> {
     /// component made up of groups alone are spliced in.
     ///
     /// In a group instance a component in first position becomes required,
-    /// so that the field every instance starts with is present.
+    /// because the instance starts with its first field.
     fn resolve_members(
         &mut self,
         members: &[spec::Member],
@@ -393,10 +393,7 @@ impl ResolvedMember {
         match self {
             ResolvedMember::Field { is_required, .. } => *is_required = true,
             ResolvedMember::Group(group) => group.is_required = true,
-            ResolvedMember::Component(component) => {
-                component.is_required = true;
-                component.members[0].require();
-            }
+            ResolvedMember::Component(component) => component.is_required = true,
         }
     }
 
@@ -547,8 +544,10 @@ fn extend_with_expansion(
     }));
 }
 
-/// Makes the first member of an instance its delimiter, required whatever
-/// its declared flag.
+/// Requires the first member of an instance and returns its delimiter.
+///
+/// A field in first position is required whatever its declared flag. The
+/// members of a component in first position keep the flags it declares.
 fn delimit(members: &mut [ResolvedMember], instance: &MemberContext) -> Result<FieldIndex, Error> {
     let Some(first) = members.first_mut() else {
         return Err(Error::EmptyGroup {
