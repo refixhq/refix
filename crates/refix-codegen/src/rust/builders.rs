@@ -7,6 +7,7 @@ use super::docs::{code, member_docs, plain};
 use super::modules::{File, Uses, emit_use};
 use super::names::Names;
 use super::naming::{builder_type_name, stage_name};
+use crate::components::components;
 use crate::conversion::Conversion;
 use crate::namespace::Owner;
 
@@ -19,27 +20,29 @@ const READY: &str = "Ready";
 /// The type that the file of the stages is named after.
 const STAGES: &str = "Stages";
 
-/// The files in `builders`: the builder of every message, then the stages they go through.
+/// The files in `builders`: the builder of every component, the builder of every message, then
+/// the stages they go through.
 ///
 /// A builder asks for the required members in the dictionary's order, one stage for each. At the
-/// last stage it takes the optional members in any order, and builds the message.
+/// last stage it takes the optional members in any order, and the builder of a message builds
+/// it.
 pub(super) fn builder_files(dictionary: &Dictionary, names: &Names) -> Vec<File> {
     let mut required = BTreeSet::new();
-    let mut files: Vec<File> = dictionary
-        .messages()
-        .map(|message| {
-            let mut imports = Imports::default();
-            let builder = emit_message_builder(message, names, &mut imports);
-            let code = format!("{}\n{builder}", imports.emit());
-            required.append(&mut imports.required);
-            File {
-                name: message.name().to_owned(),
-                owner: Owner::Message(message.name().to_owned()),
-                code,
-                uses: defining(vec![builder_type_name(message.name())]),
-            }
-        })
-        .collect();
+    let mut files = Vec::new();
+    for component in components(dictionary) {
+        let mut imports = Imports::default();
+        let builder = emit_component_builder(component, names, &mut imports);
+        let owner = Owner::Component(component.name().to_owned());
+        files.push(builder_file(component.name(), owner, &builder, &imports));
+        required.append(&mut imports.required);
+    }
+    for message in dictionary.messages() {
+        let mut imports = Imports::default();
+        let builder = emit_message_builder(message, names, &mut imports);
+        let owner = Owner::Message(message.name().to_owned());
+        files.push(builder_file(message.name(), owner, &builder, &imports));
+        required.append(&mut imports.required);
+    }
     if !files.is_empty() {
         let stages = [READY.to_owned()]
             .into_iter()
@@ -53,6 +56,43 @@ pub(super) fn builder_files(dictionary: &Dictionary, names: &Names) -> Vec<File>
         });
     }
     files
+}
+
+/// The types that the builders of `dictionary` define, with what each is named after.
+///
+/// A stage is one type for every builder that takes a member of its name, so it is listed once,
+/// after the first of those members.
+pub(super) fn builder_types(dictionary: &Dictionary) -> Vec<(String, Owner)> {
+    let components = components(dictionary).into_iter().map(|component| {
+        let owner = Owner::Component(component.name().to_owned());
+        (component.name(), owner, settable(component.members()).0)
+    });
+    let messages = dictionary.messages().map(|message| {
+        let owner = Owner::Message(message.name().to_owned());
+        (message.name(), owner, settable(message.members()).0)
+    });
+    let mut types = Vec::new();
+    let mut stages = BTreeSet::new();
+    for (name, owner, required) in components.chain(messages) {
+        types.push((builder_type_name(name), owner));
+        for member in required {
+            let stage = stage_name(member.name());
+            if stages.insert(stage.clone()) {
+                types.push((stage, member.owner()));
+            }
+        }
+    }
+    types
+}
+
+/// The file of the builder of `name`, which is the code of `builder` after its `imports`.
+fn builder_file(name: &str, owner: Owner, builder: &str, imports: &Imports) -> File {
+    File {
+        name: name.to_owned(),
+        owner,
+        code: format!("{}\n{builder}", imports.emit()),
+        uses: defining(vec![builder_type_name(name)]),
+    }
 }
 
 /// The uses of a file that defines `types` and imports for itself.
@@ -70,6 +110,8 @@ struct Imports {
     runtime: BTreeSet<&'static str>,
     /// The generated types, which the root offers.
     root: BTreeSet<String>,
+    /// The builders of the components that the file's setters take.
+    builders: BTreeSet<String>,
     /// The required members whose stages the file names.
     required: BTreeSet<String>,
 }
@@ -78,6 +120,7 @@ impl Imports {
     fn emit(&self) -> String {
         let runtime: Vec<&str> = self.runtime.iter().copied().collect();
         let root: Vec<&str> = self.root.iter().map(String::as_str).collect();
+        let builders: Vec<&str> = self.builders.iter().map(String::as_str).collect();
         let mut stages: Vec<String> = self
             .required
             .iter()
@@ -86,9 +129,10 @@ impl Imports {
         stages.push(READY.to_owned());
         let stages: Vec<&str> = stages.iter().map(String::as_str).collect();
         format!(
-            "use std::marker::PhantomData;\n\n{}\n{}{}",
+            "use std::marker::PhantomData;\n\n{}\n{}{}{}",
             emit_use("use", "refix_message", &runtime),
             emit_use("use", "super::super", &root),
+            emit_use("use", "super", &builders),
             emit_use("use", "super::stages", &stages),
         )
     }
@@ -113,88 +157,229 @@ fn emit_stages(required: &BTreeSet<String>) -> String {
         .join("\n")
 }
 
-/// A message's builder: its type, the method that starts it, the setter of a required member at
-/// each stage, and at the last the setters of the optional members and `build`.
+/// A builder's type, and how its setters reach the fields being written.
+struct Builder {
+    /// The name of the type.
+    name: String,
+    /// Whether it borrows the builder of the message it writes into, as that of a component
+    /// does.
+    borrows: bool,
+}
+
+impl Builder {
+    /// The builder of the message named `message`.
+    fn of_message(message: &str) -> Self {
+        Self {
+            name: builder_type_name(message),
+            borrows: false,
+        }
+    }
+
+    /// The builder of the component named `component`.
+    fn of_component(component: &str) -> Self {
+        Self {
+            name: builder_type_name(component),
+            borrows: true,
+        }
+    }
+
+    /// The type at `stage`, which is left out at the last, borrowing for `lifetime` when it
+    /// borrows.
+    fn at(&self, stage: &str, lifetime: &str) -> String {
+        let mut arguments = Vec::new();
+        if self.borrows {
+            arguments.push(lifetime);
+        }
+        if stage != READY {
+            arguments.push(stage);
+        }
+        if arguments.is_empty() {
+            self.name.clone()
+        } else {
+            format!("{}<{}>", self.name, arguments.join(", "))
+        }
+    }
+
+    /// The start of the impl that holds the setters at `stage`.
+    ///
+    /// The lifetime is named only where a setter returns the builder at another stage, as the
+    /// setter of an optional value names its own.
+    fn impl_at(&self, stage: &str) -> String {
+        if self.borrows && stage != READY {
+            format!("impl<{BORROWED}> {}", self.at(stage, BORROWED))
+        } else {
+            format!("impl {}", self.at(stage, "'_"))
+        }
+    }
+
+    /// How a setter takes the builder.
+    fn receiver(&self) -> &'static str {
+        if self.borrows { "self" } else { "mut self" }
+    }
+
+    /// The builder of the message, as a setter lends it to the builder of a component.
+    fn lent(&self) -> &'static str {
+        if self.borrows {
+            "&mut *self.0"
+        } else {
+            "&mut self.0"
+        }
+    }
+}
+
+/// A member that a builder has a setter for.
+#[derive(Clone, Copy)]
+enum Settable<'a> {
+    Field(&'a Field),
+    Component(dictionary::Component<'a>),
+}
+
+impl<'a> Settable<'a> {
+    /// The name of the member, which its stage is named after.
+    fn name(self) -> &'a str {
+        match self {
+            Self::Field(field) => &field.name,
+            Self::Component(component) => component.name(),
+        }
+    }
+
+    fn owner(self) -> Owner {
+        match self {
+            Self::Field(field) => Owner::Field(field.name.clone()),
+            Self::Component(component) => Owner::Component(component.name().to_owned()),
+        }
+    }
+}
+
+/// The members among `members` that a builder has a setter for: the required ones, then the
+/// optional ones, each in the dictionary's order.
+///
+/// A field that counts the bytes of a data field has none, as it is written with the data.
+fn settable<'a>(
+    members: impl Iterator<Item = dictionary::Member<'a>>,
+) -> (Vec<Settable<'a>>, Vec<Settable<'a>>) {
+    let members: Vec<dictionary::Member<'a>> = members.collect();
+    let lengths = length_tags(&members);
+    let settable = members.iter().filter_map(|member| match *member {
+        dictionary::Member::Field { field, is_required }
+            if !lengths.contains(&field.tag) && has_setter(field) =>
+        {
+            Some((Settable::Field(field), is_required))
+        }
+        dictionary::Member::Component(component) => {
+            Some((Settable::Component(component), component.is_required()))
+        }
+        _ => None,
+    });
+    let (required, optional): (Vec<_>, Vec<_>) =
+        settable.partition(|(_, is_required)| *is_required);
+    let members =
+        |listed: Vec<(Settable<'a>, bool)>| listed.into_iter().map(|(member, _)| member).collect();
+    (members(required), members(optional))
+}
+
+/// The stage that a builder with the `required` members starts at.
+fn first_stage(required: &[Settable<'_>]) -> String {
+    match required.first() {
+        Some(member) => stage_name(member.name()),
+        None => READY.to_owned(),
+    }
+}
+
+/// A message's builder: its type, the method that starts it, its setters, and `build` at the
+/// last stage.
 fn emit_message_builder(
     message: dictionary::Message<'_>,
     names: &Names,
     imports: &mut Imports,
 ) -> String {
     let name = message.name();
-    let builder = builder_type_name(name);
-    let (required, optional) = set_fields(message);
-    let stages: Vec<String> = required
-        .iter()
-        .map(|field| stage_name(&field.name))
-        .chain([READY.to_owned()])
-        .collect();
+    let builder = Builder::of_message(name);
+    let type_name = &builder.name;
+    let (required, optional) = settable(message.members());
     imports.runtime.extend(["MessageBuilder", "WriteError"]);
     imports.root.insert(name.to_owned());
-    imports
-        .required
-        .extend(required.iter().map(|field| field.name.clone()));
 
     let mut items = vec![
         format!(
-            "/// Builds the {} (35={}) message.\n///\n/// `Stage` is the required member it takes next.\npub struct {builder}<Stage = {READY}>(MessageBuilder, PhantomData<Stage>);\n",
+            "/// Builds the {} (35={}) message.\n///\n/// `Stage` is the required member it takes next.\npub struct {type_name}<Stage = {READY}>(MessageBuilder, PhantomData<Stage>);\n",
             code(name),
             plain(message.msg_type()),
         ),
         format!(
-            "impl {name} {{\n    /// Starts building the message.\n    pub fn builder() -> {} {{\n        {builder}(MessageBuilder::new(), PhantomData)\n    }}\n}}\n",
-            staged(&builder, &stages[0]),
+            "impl {name} {{\n    /// Starts building the message.\n    pub fn builder() -> {} {{\n        {type_name}(MessageBuilder::new(), PhantomData)\n    }}\n}}\n",
+            builder.at(&first_stage(&required), BORROWED),
         ),
     ];
-    for (field, stage) in required.iter().zip(stages.windows(2)) {
-        let returns = staged(&builder, &stage[1]);
-        let returned = format!("{builder}(self.0, PhantomData)");
-        let setter = emit_required_setter(field, names, &returns, &returned, imports);
-        items.push(format!("impl {builder}<{}> {{\n{setter}}}\n", stage[0]));
-    }
-    let mut last: Vec<String> = optional
-        .iter()
-        .map(|field| emit_optional_setter(field, names, imports))
-        .collect();
-    last.push(format!(
+    let build = format!(
         "    /// Returns the message, or the first value that could not be written.\n    pub fn build(self) -> Result<{name}, WriteError> {{\n        self.0.finish().map({name}::from_raw)\n    }}\n"
+    );
+    items.extend(emit_setters(
+        &builder,
+        &required,
+        &optional,
+        Some(build),
+        names,
+        imports,
     ));
-    items.push(format!("impl {builder} {{\n{}}}\n", last.join("\n")));
     items.join("\n")
 }
 
-/// The fields of `message` that its builder has a setter for: the required ones, then the
-/// optional ones, each in the dictionary's order.
-///
-/// A field that counts the bytes of a data field has none, as it is written with the data.
-fn set_fields<'a>(message: dictionary::Message<'a>) -> (Vec<&'a Field>, Vec<&'a Field>) {
-    let members: Vec<dictionary::Member<'a>> = message.members().collect();
-    let lengths = length_tags(&members);
-    let fields = members.iter().filter_map(|member| match member {
-        dictionary::Member::Field { field, is_required }
-            if !lengths.contains(&field.tag) && has_setter(field) =>
-        {
-            Some((*field, *is_required))
-        }
-        _ => None,
-    });
-    let (required, optional): (Vec<_>, Vec<_>) = fields.partition(|(_, is_required)| *is_required);
-    let fields =
-        |listed: Vec<(&'a Field, bool)>| listed.into_iter().map(|(field, _)| field).collect();
-    (fields(required), fields(optional))
+/// A component's builder: its type, which the builders beside it start, and its setters.
+fn emit_component_builder(
+    component: dictionary::Component<'_>,
+    names: &Names,
+    imports: &mut Imports,
+) -> String {
+    let name = component.name();
+    let builder = Builder::of_component(name);
+    let (required, optional) = settable(component.members());
+    imports.runtime.insert("MessageBuilder");
+
+    let mut items = vec![format!(
+        "/// Writes the {} component into the message being built.\n///\n/// `Stage` is the required member it takes next.\npub struct {}<{BORROWED}, Stage = {READY}>(\n    pub(super) &{BORROWED} mut MessageBuilder,\n    pub(super) PhantomData<Stage>,\n);\n",
+        code(name),
+        builder.name,
+    )];
+    items.extend(emit_setters(
+        &builder, &required, &optional, None, names, imports,
+    ));
+    items.join("\n")
 }
 
-/// The required fields that the builder of `message` asks for, in the dictionary's order.
-pub(super) fn staged_fields<'a>(message: dictionary::Message<'a>) -> Vec<&'a Field> {
-    set_fields(message).0
-}
-
-/// A builder's type at `stage`, which is left out at the last.
-fn staged(builder: &str, stage: &str) -> String {
-    if stage == READY {
-        builder.to_owned()
-    } else {
-        format!("{builder}<{stage}>")
+/// The impls of a builder's setters: that of a `required` member at each stage, then those of
+/// the `optional` members at the last, where `last` follows them.
+fn emit_setters(
+    builder: &Builder,
+    required: &[Settable<'_>],
+    optional: &[Settable<'_>],
+    last: Option<String>,
+    names: &Names,
+    imports: &mut Imports,
+) -> Vec<String> {
+    let stages: Vec<String> = required
+        .iter()
+        .map(|member| stage_name(member.name()))
+        .chain([READY.to_owned()])
+        .collect();
+    imports
+        .required
+        .extend(required.iter().map(|member| member.name().to_owned()));
+    let mut impls = Vec::new();
+    for (member, stage) in required.iter().zip(stages.windows(2)) {
+        let setter = emit_setter(*member, builder, Some(&stage[1]), names, imports);
+        impls.push(format!("{} {{\n{setter}}}\n", builder.impl_at(&stage[0])));
     }
+    let mut setters: Vec<String> = optional
+        .iter()
+        .map(|member| emit_setter(*member, builder, None, names, imports))
+        .collect();
+    setters.extend(last);
+    if !setters.is_empty() {
+        let setters = setters.join("\n");
+        impls.push(format!("{} {{\n{setters}}}\n", builder.impl_at(READY)));
+    }
+    impls
 }
 
 /// The tags of the fields that count the bytes of a data field among `members`.
@@ -304,57 +489,79 @@ impl Value {
     }
 }
 
-/// The docs of the setter of `field`, which is named `name`.
-fn setter_docs(field: &Field, name: &str) -> String {
-    let summary = format!("The {} ({}) field.", code(&field.name), field.tag);
-    member_docs(&summary, &field.name, name)
-}
-
-/// The setter of a required field, which writes it and gives `returned` as a `returns`.
-fn emit_required_setter(
-    field: &Field,
+/// The setter of `member` on `builder`.
+///
+/// That of a required member leads to the stage `next`. That of an optional member has none,
+/// and gives the builder back as it is.
+fn emit_setter(
+    member: Settable<'_>,
+    builder: &Builder,
+    next: Option<&str>,
     names: &Names,
-    returns: &str,
-    returned: &str,
     imports: &mut Imports,
 ) -> String {
-    let name = names.accessor(field);
-    let value = Value::of(field, names, imports);
-    let written = if value.is_enum {
-        "value.value()"
-    } else {
-        "value"
+    let (returns, returned) = match next {
+        Some(stage) => (
+            builder.at(stage, BORROWED),
+            format!("{}(self.0, PhantomData)", builder.name),
+        ),
+        None => ("Self".to_owned(), "self".to_owned()),
     };
-    format!(
-        "{}    pub fn {name}(mut self, value: {}) -> {returns} {{\n        self.0.{}({}, {written});\n        {returned}\n    }}\n",
-        setter_docs(field, name),
-        value.typed(None),
-        value.method,
-        value.tags,
-    )
-}
-
-/// The setter of an optional field, which takes the value or an `Option` of it.
-fn emit_optional_setter(field: &Field, names: &Names, imports: &mut Imports) -> String {
-    let name = names.accessor(field);
-    let value = Value::of(field, names, imports);
-    imports.runtime.insert("IntoOption");
-    let lifetime = match value.borrow {
-        Some(_) => format!("<{BORROWED}>"),
-        None => String::new(),
-    };
-    let written = if value.is_enum {
-        format!("value.into_option().map({}::value)", value.type_name)
-    } else {
-        "value".to_owned()
-    };
-    format!(
-        "{}    pub fn {name}{lifetime}(mut self, value: impl IntoOption<{}>) -> Self {{\n        self.0.{}({}, {written});\n        self\n    }}\n",
-        setter_docs(field, name),
-        value.typed(Some(BORROWED)),
-        value.method,
-        value.tags,
-    )
+    let receiver = builder.receiver();
+    match member {
+        Settable::Field(field) => {
+            let name = names.accessor(field);
+            let value = Value::of(field, names, imports);
+            let (lifetime, taken, written) = match next {
+                Some(_) => {
+                    let written = if value.is_enum {
+                        "value.value()".to_owned()
+                    } else {
+                        "value".to_owned()
+                    };
+                    (String::new(), value.typed(None), written)
+                }
+                None => {
+                    imports.runtime.insert("IntoOption");
+                    let lifetime = match value.borrow {
+                        Some(_) => format!("<{BORROWED}>"),
+                        None => String::new(),
+                    };
+                    let written = if value.is_enum {
+                        format!("value.into_option().map({}::value)", value.type_name)
+                    } else {
+                        "value".to_owned()
+                    };
+                    let taken = format!("impl IntoOption<{}>", value.typed(Some(BORROWED)));
+                    (lifetime, taken, written)
+                }
+            };
+            let summary = format!("The {} ({}) field.", code(&field.name), field.tag);
+            format!(
+                "{}    pub fn {name}{lifetime}({receiver}, value: {taken}) -> {returns} {{\n        self.0.{}({}, {written});\n        {returned}\n    }}\n",
+                member_docs(&summary, &field.name, name),
+                value.method,
+                value.tags,
+            )
+        }
+        Settable::Component(component) => {
+            let name = names.component_accessor(component);
+            let part = Builder::of_component(component.name());
+            let required = settable(component.members()).0;
+            imports.builders.insert(part.name.clone());
+            imports
+                .required
+                .extend(required.first().map(|first| first.name().to_owned()));
+            format!(
+                "    /// The {} component, whose members `fields` sets.\n    pub fn {name}(\n        {receiver},\n        fields: impl FnOnce({}) -> {},\n    ) -> {returns} {{\n        fields({}({}, PhantomData));\n        {returned}\n    }}\n",
+                code(component.name()),
+                part.at(&first_stage(&required), "'_"),
+                part.at(READY, "'_"),
+                part.name,
+                builder.lent(),
+            )
+        }
+    }
 }
 
 /// Whether a builder has a setter for `field`.
@@ -382,9 +589,11 @@ fn enum_type(field: &Field, names: &Names, imports: &mut Imports) -> String {
 mod tests {
     use refix_dictionary::quickfix;
 
-    use super::builder_files;
+    use super::{builder_files, builder_types};
+    use crate::Owner;
     use crate::rust::modules::File;
     use crate::rust::names::Names;
+    use crate::test_utils::instrument_dictionary;
 
     const XML: &str = r#"<fix type="FIX" major="4" minor="4" servicepack="0">
   <header/>
@@ -506,6 +715,89 @@ mod tests {
         assert!(stages.code.starts_with(
             "/// The stage of a builder that has every required member.\npub struct Ready;\n\n/// The stage of a builder that takes `ClOrdID` next.\npub struct NeedsClOrdID;\n"
         ));
+    }
+
+    fn code_with_components(name: &str) -> String {
+        let dictionary = instrument_dictionary();
+        let names = Names::new(&dictionary, &mut Vec::new()).unwrap();
+        let files = builder_files(&dictionary, &names);
+        let file = files.iter().find(|file| file.name == name);
+        file.unwrap().code.clone()
+    }
+
+    #[test]
+    fn a_required_component_is_a_stage_whose_setter_takes_a_closure() {
+        let code = code_with_components("NewOrderSingle");
+
+        assert!(code.contains(
+            "impl NewOrderSingleBuilder<NeedsInstrument> {\n    /// The `Instrument` component, whose members `fields` sets.\n    pub fn instrument(\n        mut self,\n        fields: impl FnOnce(InstrumentBuilder<'_, NeedsSymbol>) -> InstrumentBuilder<'_>,\n    ) -> NewOrderSingleBuilder {\n        fields(InstrumentBuilder(&mut self.0, PhantomData));\n        NewOrderSingleBuilder(self.0, PhantomData)\n    }\n}\n"
+        ));
+        assert!(code.contains(
+            "use super::{InstrumentBuilder, OrderQtyDataBuilder};\nuse super::stages::{NeedsClOrdID, NeedsInstrument, NeedsSymbol, Ready};\n"
+        ));
+    }
+
+    #[test]
+    fn an_optional_component_is_set_at_the_last_stage() {
+        let code = code_with_components("NewOrderSingle");
+
+        assert!(code.contains(
+            "impl NewOrderSingleBuilder {\n    /// The `OrderQtyData` component, whose members `fields` sets.\n    pub fn order_qty_data(\n        mut self,\n        fields: impl FnOnce(OrderQtyDataBuilder<'_>) -> OrderQtyDataBuilder<'_>,\n    ) -> Self {\n        fields(OrderQtyDataBuilder(&mut self.0, PhantomData));\n        self\n    }\n"
+        ));
+    }
+
+    #[test]
+    fn the_builder_of_a_component_borrows_that_of_the_message() {
+        let code = code_with_components("Instrument");
+
+        assert!(code.contains(
+            "pub struct InstrumentBuilder<'a, Stage = Ready>(\n    pub(super) &'a mut MessageBuilder,\n    pub(super) PhantomData<Stage>,\n);\n"
+        ));
+        assert!(code.contains(
+            "impl<'a> InstrumentBuilder<'a, NeedsSymbol> {\n    /// The `Symbol` (55) field.\n    #[doc(alias = \"Symbol\")]\n    pub fn symbol(self, value: &str) -> InstrumentBuilder<'a> {\n        self.0.write_str(Tag(55), value);\n        InstrumentBuilder(self.0, PhantomData)\n    }\n}\n"
+        ));
+    }
+
+    #[test]
+    fn a_component_lends_the_builder_of_the_message_to_a_component_it_holds() {
+        let code = code_with_components("Instrument");
+
+        assert!(code.contains(
+            "impl InstrumentBuilder<'_> {\n    /// The `SecurityXML` component, whose members `fields` sets.\n    pub fn security_xml(\n        self,\n        fields: impl FnOnce(SecurityXMLBuilder<'_>) -> SecurityXMLBuilder<'_>,\n    ) -> Self {\n        fields(SecurityXMLBuilder(&mut *self.0, PhantomData));\n        self\n    }\n}\n"
+        ));
+    }
+
+    #[test]
+    fn a_component_with_nothing_to_set_at_a_stage_has_no_impl_for_it() {
+        let code = code_with_components("OrderQtyData");
+
+        assert_eq!(code.matches("impl ").count(), 2);
+        assert!(code.contains("impl OrderQtyDataBuilder<'_> {\n"));
+    }
+
+    #[test]
+    fn the_types_of_the_builders_are_each_named_once() {
+        let types = builder_types(&instrument_dictionary());
+
+        let component = |name: &str| Owner::Component(name.to_owned());
+        assert_eq!(
+            types,
+            [
+                ("InstrumentBuilder".to_owned(), component("Instrument")),
+                ("NeedsSymbol".to_owned(), Owner::Field("Symbol".to_owned())),
+                ("SecurityXMLBuilder".to_owned(), component("SecurityXML")),
+                ("OrderQtyDataBuilder".to_owned(), component("OrderQtyData")),
+                (
+                    "NewOrderSingleBuilder".to_owned(),
+                    Owner::Message("NewOrderSingle".to_owned())
+                ),
+                (
+                    "NeedsClOrdID".to_owned(),
+                    Owner::Field("ClOrdID".to_owned())
+                ),
+                ("NeedsInstrument".to_owned(), component("Instrument")),
+            ]
+        );
     }
 
     #[test]

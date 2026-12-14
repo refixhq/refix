@@ -4,10 +4,10 @@ use refix_dictionary::spec::Field;
 use refix_dictionary::{Dictionary, MemberContext, Tag, dictionary};
 
 use super::Error;
-use super::builders::staged_fields;
+use super::builders::builder_types;
 use super::naming::{
-    builder_type_name, component_accessor_name, group_accessor_name, group_type_name, method_name,
-    numbered_variant, stage_name, variant_name,
+    component_accessor_name, group_accessor_name, group_type_name, method_name, numbered_variant,
+    variant_name,
 };
 use crate::Warning;
 use crate::components::components;
@@ -23,6 +23,7 @@ const ROOT: &[&str] = &[
     "Decimal",
     "Dialect",
     "Err",
+    "FnOnce",
     "From",
     "GroupTable",
     "Header",
@@ -120,8 +121,10 @@ impl Names {
                 .component_accessors
                 .insert(name.to_owned(), component_accessor_name(name)?);
         }
-        for message in dictionary.messages() {
-            claim_builder(message, &mut root)?;
+        // A builder's file imports the root's types beside its own, so the root may not reuse
+        // their names, though it does not offer them.
+        for (name, owner) in builder_types(dictionary) {
+            root.claim(&name, owner)?;
         }
         for section in [Section::Header, Section::Trailer] {
             names.name_accessors(
@@ -254,23 +257,6 @@ impl Names {
     pub(super) fn component_accessor(&self, component: dictionary::Component<'_>) -> &str {
         &self.component_accessors[component.name()]
     }
-}
-
-/// Takes the names of a message's builder and the stages it goes through.
-///
-/// They are taken at the root, though the root does not offer them, because a builder's file
-/// imports the root's types beside them. A stage is shared by every member of its name.
-fn claim_builder(message: dictionary::Message<'_>, root: &mut Namespace) -> Result<(), Error> {
-    let name = message.name();
-    root.claim(&builder_type_name(name), Owner::Message(name.to_owned()))?;
-    for field in staged_fields(message) {
-        let owner = Owner::Field(field.name.clone());
-        let stage = stage_name(&field.name);
-        if root.owner(&stage) != Some(&owner) {
-            root.claim(&stage, owner)?;
-        }
-    }
-    Ok(())
 }
 
 #[cfg(test)]

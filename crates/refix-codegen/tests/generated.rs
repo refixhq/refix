@@ -18,7 +18,10 @@ use std::borrow::Cow;
 #[path = "data/toy_generated/mod.rs"]
 mod toy;
 
-use toy::builders::{NeedsClOrdID, NeedsOrdType, NeedsOrigClOrdID, OrderCancelRequestBuilder};
+use toy::builders::{
+    CommissionDataBuilder, NeedsClOrdID, NeedsCommission, NeedsInstrument, NeedsOrdType,
+    NeedsOrderQtyData, NeedsOrigClOrdID, OrderCancelRequestBuilder,
+};
 use toy::{
     ExecInst, Header, Instrument, Logon, MassQuote, Message, NewOrderSingle, OrdType,
     OrderCancelRequest, PartyRole,
@@ -809,12 +812,14 @@ fn a_built_message_holds_its_required_fields_in_the_dictionary_order() {
     let request = OrderCancelRequest::builder()
         .orig_cl_ord_id("ORDER-1")
         .cl_ord_id("ORDER-2")
+        .instrument(|instrument| instrument.symbol("ACME"))
         .ord_type(OrdType::Limit)
         .build()
         .unwrap();
 
-    assert_eq!(request.to_string(), "41=ORDER-1|11=ORDER-2|40=2");
+    assert_eq!(request.to_string(), "41=ORDER-1|11=ORDER-2|55=ACME|40=2");
     assert_eq!(request.orig_cl_ord_id(), Ok("ORDER-1"));
+    assert_eq!(request.instrument().symbol(), Ok(Some("ACME")));
     assert_eq!(request.ord_type(), Ok(OrdType::Limit));
 }
 
@@ -822,8 +827,9 @@ fn a_built_message_holds_its_required_fields_in_the_dictionary_order() {
 fn a_builder_is_at_the_stage_of_the_member_it_takes_next() {
     let started: OrderCancelRequestBuilder<NeedsOrigClOrdID> = OrderCancelRequest::builder();
     let second: OrderCancelRequestBuilder<NeedsClOrdID> = started.orig_cl_ord_id("ORDER-1");
-    let third: OrderCancelRequestBuilder<NeedsOrdType> = second.cl_ord_id("ORDER-2");
-    let ready: OrderCancelRequestBuilder = third.ord_type(OrdType::Market);
+    let third: OrderCancelRequestBuilder<NeedsInstrument> = second.cl_ord_id("ORDER-2");
+    let fourth: OrderCancelRequestBuilder<NeedsOrdType> = third.instrument(|instrument| instrument);
+    let ready: OrderCancelRequestBuilder = fourth.ord_type(OrdType::Market);
 
     assert!(ready.build().is_ok());
 }
@@ -857,6 +863,79 @@ fn an_optional_setter_writes_nothing_for_none() {
     assert_eq!(order.price(), Ok(None));
 }
 
+/// An order cancel request at the stage after its required members.
+fn cancel_request() -> OrderCancelRequestBuilder {
+    OrderCancelRequest::builder()
+        .orig_cl_ord_id("ORDER-1")
+        .cl_ord_id("ORDER-2")
+        .instrument(|instrument| instrument)
+        .ord_type(OrdType::Limit)
+}
+
+#[test]
+fn a_required_component_may_be_given_no_members() {
+    let request = cancel_request().build().unwrap();
+
+    assert_eq!(request.to_string(), "41=ORDER-1|11=ORDER-2|40=2");
+}
+
+#[test]
+fn a_component_is_written_where_its_setter_is_called() {
+    let request = cancel_request()
+        .price(Decimal::new(10125, -2))
+        .order_qty_data(|quantity| quantity.order_qty(100))
+        .build()
+        .unwrap();
+
+    assert_eq!(
+        request.to_string(),
+        "41=ORDER-1|11=ORDER-2|40=2|44=101.25|38=100"
+    );
+    assert_eq!(request.order_qty_data().order_qty(), Ok(Some(100)));
+}
+
+#[test]
+fn a_component_builds_the_components_it_holds() {
+    let symbol = "ACME".to_owned();
+    let schema = Some("urn:schema".to_owned());
+
+    let request = OrderCancelRequest::builder()
+        .orig_cl_ord_id("ORDER-1")
+        .cl_ord_id("ORDER-2")
+        .instrument(|instrument| {
+            instrument
+                .symbol(&symbol)
+                .security_xml(|xml| xml.security_xml_schema(&schema))
+        })
+        .ord_type(OrdType::Limit)
+        .build()
+        .unwrap();
+
+    assert_eq!(
+        request.to_string(),
+        "41=ORDER-1|11=ORDER-2|55=ACME|1186=urn:schema|40=2"
+    );
+}
+
+#[test]
+fn a_component_asks_for_its_required_members_once_it_is_given() {
+    let request = cancel_request()
+        .commission_data(|commission: CommissionDataBuilder<'_, NeedsCommission>| {
+            let second: CommissionDataBuilder<'_, NeedsOrderQtyData> =
+                commission.commission(Decimal::new(5, 0));
+            let ready: CommissionDataBuilder<'_> =
+                second.order_qty_data(|quantity| quantity.order_qty(100));
+            ready.comm_type("3")
+        })
+        .build()
+        .unwrap();
+
+    assert_eq!(
+        request.to_string(),
+        "41=ORDER-1|11=ORDER-2|40=2|12=5|38=100|13=3"
+    );
+}
+
 #[test]
 fn a_message_with_no_required_member_builds_at_once() {
     let logon = Logon::builder().build().unwrap();
@@ -869,6 +948,7 @@ fn build_returns_the_first_value_that_could_not_be_written() {
     let built = OrderCancelRequest::builder()
         .orig_cl_ord_id("")
         .cl_ord_id("ORDER\x012")
+        .instrument(|instrument| instrument)
         .ord_type(OrdType::Limit)
         .build();
 

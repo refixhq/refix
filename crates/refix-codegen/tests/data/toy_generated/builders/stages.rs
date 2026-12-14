@@ -7,8 +7,17 @@ pub struct Ready;
 /// The stage of a builder that takes `ClOrdID` next.
 pub struct NeedsClOrdID;
 
+/// The stage of a builder that takes `Commission` next.
+pub struct NeedsCommission;
+
+/// The stage of a builder that takes `Instrument` next.
+pub struct NeedsInstrument;
+
 /// The stage of a builder that takes `OrdType` next.
 pub struct NeedsOrdType;
+
+/// The stage of a builder that takes `OrderQtyData` next.
+pub struct NeedsOrderQtyData;
 
 /// The stage of a builder that takes `OrigClOrdID` next.
 pub struct NeedsOrigClOrdID;

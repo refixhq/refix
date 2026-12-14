@@ -6,6 +6,7 @@ use std::marker::PhantomData;
 use refix_message::{Date, Decimal, IntoOption, MessageBuilder, MonthYear, Tag, Time, WriteError};
 
 use super::super::{NewOrderSingle, OrdType};
+use super::{InstrumentBuilder, OrderQtyDataBuilder};
 use super::stages::{NeedsClOrdID, Ready};
 
 /// Builds the `NewOrderSingle` (35=D) message.
@@ -30,6 +31,24 @@ impl NewOrderSingleBuilder<NeedsClOrdID> {
 }
 
 impl NewOrderSingleBuilder {
+    /// The `Instrument` component, whose members `fields` sets.
+    pub fn instrument(
+        mut self,
+        fields: impl FnOnce(InstrumentBuilder<'_>) -> InstrumentBuilder<'_>,
+    ) -> Self {
+        fields(InstrumentBuilder(&mut self.0, PhantomData));
+        self
+    }
+
+    /// The `OrderQtyData` component, whose members `fields` sets.
+    pub fn order_qty_data(
+        mut self,
+        fields: impl FnOnce(OrderQtyDataBuilder<'_>) -> OrderQtyDataBuilder<'_>,
+    ) -> Self {
+        fields(OrderQtyDataBuilder(&mut self.0, PhantomData));
+        self
+    }
+
     /// The `Price` (44) field.
     #[doc(alias = "Price")]
     pub fn price(mut self, value: impl IntoOption<Decimal>) -> Self {

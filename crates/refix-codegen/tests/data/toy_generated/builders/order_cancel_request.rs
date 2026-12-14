@@ -6,7 +6,10 @@ use std::marker::PhantomData;
 use refix_message::{Decimal, IntoOption, MessageBuilder, Tag, WriteError};
 
 use super::super::{OrdType, OrderCancelRequest};
-use super::stages::{NeedsClOrdID, NeedsOrdType, NeedsOrigClOrdID, Ready};
+use super::{CommissionDataBuilder, InstrumentBuilder, OrderQtyDataBuilder};
+use super::stages::{
+    NeedsClOrdID, NeedsCommission, NeedsInstrument, NeedsOrdType, NeedsOrigClOrdID, Ready,
+};
 
 /// Builds the `OrderCancelRequest` (35=F) message.
 ///
@@ -32,8 +35,19 @@ impl OrderCancelRequestBuilder<NeedsOrigClOrdID> {
 impl OrderCancelRequestBuilder<NeedsClOrdID> {
     /// The `ClOrdID` (11) field.
     #[doc(alias = "ClOrdID")]
-    pub fn cl_ord_id(mut self, value: &str) -> OrderCancelRequestBuilder<NeedsOrdType> {
+    pub fn cl_ord_id(mut self, value: &str) -> OrderCancelRequestBuilder<NeedsInstrument> {
         self.0.write_str(Tag(11), value);
+        OrderCancelRequestBuilder(self.0, PhantomData)
+    }
+}
+
+impl OrderCancelRequestBuilder<NeedsInstrument> {
+    /// The `Instrument` component, whose members `fields` sets.
+    pub fn instrument(
+        mut self,
+        fields: impl FnOnce(InstrumentBuilder<'_>) -> InstrumentBuilder<'_>,
+    ) -> OrderCancelRequestBuilder<NeedsOrdType> {
+        fields(InstrumentBuilder(&mut self.0, PhantomData));
         OrderCancelRequestBuilder(self.0, PhantomData)
     }
 }
@@ -48,10 +62,28 @@ impl OrderCancelRequestBuilder<NeedsOrdType> {
 }
 
 impl OrderCancelRequestBuilder {
+    /// The `OrderQtyData` component, whose members `fields` sets.
+    pub fn order_qty_data(
+        mut self,
+        fields: impl FnOnce(OrderQtyDataBuilder<'_>) -> OrderQtyDataBuilder<'_>,
+    ) -> Self {
+        fields(OrderQtyDataBuilder(&mut self.0, PhantomData));
+        self
+    }
+
     /// The `Price` (44) field.
     #[doc(alias = "Price")]
     pub fn price(mut self, value: impl IntoOption<Decimal>) -> Self {
         self.0.write_decimal(Tag(44), value);
+        self
+    }
+
+    /// The `CommissionData` component, whose members `fields` sets.
+    pub fn commission_data(
+        mut self,
+        fields: impl FnOnce(CommissionDataBuilder<'_, NeedsCommission>) -> CommissionDataBuilder<'_>,
+    ) -> Self {
+        fields(CommissionDataBuilder(&mut self.0, PhantomData));
         self
     }
 
