@@ -74,6 +74,16 @@ pub(super) fn component_accessor_name(component: &str) -> Result<String, Error> 
     })
 }
 
+/// The type that builds the message or component named `class`.
+pub(super) fn builder_type_name(class: &str) -> String {
+    format!("{class}Builder")
+}
+
+/// The type of the stage at which a builder takes the required member named `member`.
+pub(super) fn stage_name(member: &str) -> String {
+    format!("Needs{member}")
+}
+
 /// The module holding the type named `type_name`.
 ///
 /// A keyword takes a trailing underscore, so the file is named as the

@@ -3,6 +3,8 @@
 
 use refix_message::{Dialect, RawMessage, Tag};
 
+/// The builders of the messages, and the stages they go through.
+pub mod builders;
 mod components;
 mod enums;
 mod messages;
@@ -16,6 +18,7 @@ pub const DIALECT: Dialect<'static> = Dialect::new().with_extra_length_tags(&[Ta
 /// A message read as the type its MsgType names.
 pub enum Message {
     NewOrderSingle(NewOrderSingle),
+    OrderCancelRequest(OrderCancelRequest),
     Logon(Logon),
     MassQuote(MassQuote),
     Unrecognized(RawMessage),
@@ -25,6 +28,7 @@ impl Message {
     pub fn from_raw(raw: RawMessage) -> Self {
         match raw.get_str(Tag::MSG_TYPE) {
             Ok(Some(NewOrderSingle::MSG_TYPE)) => Self::NewOrderSingle(NewOrderSingle::from_raw(raw)),
+            Ok(Some(OrderCancelRequest::MSG_TYPE)) => Self::OrderCancelRequest(OrderCancelRequest::from_raw(raw)),
             Ok(Some(Logon::MSG_TYPE)) => Self::Logon(Logon::from_raw(raw)),
             Ok(Some(MassQuote::MSG_TYPE)) => Self::MassQuote(MassQuote::from_raw(raw)),
             _ => Self::Unrecognized(raw),
@@ -36,6 +40,7 @@ impl std::fmt::Debug for Message {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::NewOrderSingle(message) => std::fmt::Debug::fmt(message, f),
+            Self::OrderCancelRequest(message) => std::fmt::Debug::fmt(message, f),
             Self::Logon(message) => std::fmt::Debug::fmt(message, f),
             Self::MassQuote(message) => std::fmt::Debug::fmt(message, f),
             Self::Unrecognized(raw) => write!(f, "Unrecognized({raw})"),
@@ -47,6 +52,7 @@ impl std::fmt::Display for Message {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::NewOrderSingle(message) => std::fmt::Display::fmt(message, f),
+            Self::OrderCancelRequest(message) => std::fmt::Display::fmt(message, f),
             Self::Logon(message) => std::fmt::Display::fmt(message, f),
             Self::MassQuote(message) => std::fmt::Display::fmt(message, f),
             Self::Unrecognized(raw) => std::fmt::Display::fmt(raw, f),
@@ -58,6 +64,7 @@ impl<'a> refix_message::Outbound<'a> for &'a Message {
     fn msg_type(&self) -> &'a str {
         match *self {
             Message::NewOrderSingle(_) => NewOrderSingle::MSG_TYPE,
+            Message::OrderCancelRequest(_) => OrderCancelRequest::MSG_TYPE,
             Message::Logon(_) => Logon::MSG_TYPE,
             Message::MassQuote(_) => MassQuote::MSG_TYPE,
             Message::Unrecognized(raw) => raw.get_str(Tag::MSG_TYPE).ok().flatten().unwrap_or(""),
@@ -67,6 +74,7 @@ impl<'a> refix_message::Outbound<'a> for &'a Message {
     fn fields(self) -> std::borrow::Cow<'a, RawMessage> {
         std::borrow::Cow::Borrowed(match self {
             Message::NewOrderSingle(message) => message.raw(),
+            Message::OrderCancelRequest(message) => message.raw(),
             Message::Logon(message) => message.raw(),
             Message::MassQuote(message) => message.raw(),
             Message::Unrecognized(raw) => raw,
@@ -85,6 +93,7 @@ pub fn warm_up() {
     Instrument::known_tags().get();
     SecurityXML::known_tags().get();
     OrderQtyData::known_tags().get();
+    CommissionData::known_tags().get();
     HeaderHops::known_tags().get();
     Parties::known_tags().get();
     PtysSubGrp::known_tags().get();
@@ -93,6 +102,7 @@ pub fn warm_up() {
     MassQuoteQuoteSets::known_tags().get();
     MassQuoteQuoteSetsQuoteEntries::known_tags().get();
     NewOrderSingle::known_tags().get();
+    OrderCancelRequest::known_tags().get();
     Logon::known_tags().get();
     MassQuote::known_tags().get();
 }

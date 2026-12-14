@@ -4,6 +4,7 @@ use refix_dictionary::spec::Field;
 use refix_dictionary::{Dictionary, MemberContext, Tag, dictionary};
 
 use super::Error;
+use super::builders::builder_types;
 use super::naming::{
     component_accessor_name, group_accessor_name, group_type_name, method_name, numbered_variant,
     variant_name,
@@ -22,27 +23,33 @@ const ROOT: &[&str] = &[
     "Decimal",
     "Dialect",
     "Err",
+    "FnOnce",
     "From",
     "GroupTable",
     "Header",
     "Instances",
+    "IntoOption",
     "Invalid",
     "KnownTags",
     "LazyKnownTags",
     "Message",
+    "MessageBuilder",
     "MonthYear",
     "MultipleValues",
     "None",
     "Ok",
     "Option",
+    "PhantomData",
     "RawMessage",
     "ReadError",
+    "Ready",
     "Result",
     "Some",
     "Tag",
     "Time",
     "Trailer",
     "UtcTimestamp",
+    "WriteError",
     "bool",
     "i64",
     "refix_message",
@@ -56,6 +63,8 @@ const ROOT: &[&str] = &[
 /// The constants and methods every message defines.
 const MESSAGE: &[&str] = &[
     "MSG_TYPE",
+    "build",
+    "builder",
     "from_raw",
     "header",
     "known_tags",
@@ -111,6 +120,11 @@ impl Names {
             names
                 .component_accessors
                 .insert(name.to_owned(), component_accessor_name(name)?);
+        }
+        // A builder's file imports the root's types beside its own, so the root may not reuse
+        // their names, though it does not offer them.
+        for (name, owner) in builder_types(dictionary) {
+            root.claim(&name, owner)?;
         }
         for section in [Section::Header, Section::Trailer] {
             names.name_accessors(
@@ -465,6 +479,33 @@ mod tests {
                 first: Owner::Field("OrderQty".to_owned()),
                 second: Owner::Field("OrderQTY".to_owned()),
             }
+        );
+    }
+
+    #[test]
+    fn an_accessor_named_like_the_method_that_builds_clashes() {
+        assert_eq!(
+            clash(vec![field("Build", 9000, DataType::String)]),
+            NameClash {
+                name: "build".to_owned(),
+                first: Owner::Generated,
+                second: Owner::Field("Build".to_owned()),
+            }
+        );
+    }
+
+    #[test]
+    fn an_enum_named_like_a_builder_yields() {
+        let dictionary = message_with(vec![with_values(
+            field("NewOrderSingleBuilder", 9000, DataType::Char),
+            &[("1", "FIRST")],
+        )]);
+
+        let names = Names::new(&dictionary, &mut Vec::new()).unwrap();
+
+        assert_eq!(
+            names.enum_type(&dictionary.fields()[0]),
+            "NewOrderSingleBuilderEnum"
         );
     }
 

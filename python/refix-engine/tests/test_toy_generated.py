@@ -21,6 +21,7 @@ from toy_generated import (
     MassQuote,
     Message,
     NewOrderSingle,
+    OrderCancelRequest,
     OrderQtyData,
     OrdType,
     Parties,
@@ -193,6 +194,8 @@ class TestDispatch:
             match message:
                 case NewOrderSingle():
                     return "order"
+                case OrderCancelRequest():
+                    return "cancel"
                 case Logon():
                     return "logon"
                 case MassQuote():

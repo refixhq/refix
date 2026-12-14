@@ -4,10 +4,12 @@
 mod logon;
 mod mass_quote;
 mod new_order_single;
+mod order_cancel_request;
 
 #[allow(unused_imports)]
 pub use self::{
     logon::{Logon, LogonMsgTypes},
     mass_quote::{MassQuote, MassQuoteQuoteSets, MassQuoteQuoteSetsQuoteEntries},
     new_order_single::NewOrderSingle,
+    order_cancel_request::OrderCancelRequest,
 };
