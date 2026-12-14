@@ -863,6 +863,33 @@ fn an_optional_setter_writes_nothing_for_none() {
     assert_eq!(order.price(), Ok(None));
 }
 
+#[test]
+fn a_multiple_value_field_is_written_with_a_space_between_its_values() {
+    let handling = vec!["A", "B"];
+
+    let order = NewOrderSingle::builder()
+        .cl_ord_id("ORDER-1")
+        .exec_inst(&[ExecInst::NotHeld, ExecInst::ParticipateDontInitiate])
+        .desk_order_handling_inst(&handling)
+        .build()
+        .unwrap();
+
+    assert_eq!(order.to_string(), "11=ORDER-1|18=1 6|1035=A B");
+    let exec_inst = order.exec_inst().unwrap().unwrap();
+    assert!(exec_inst.contains(ExecInst::ParticipateDontInitiate));
+}
+
+#[test]
+fn a_value_that_holds_a_space_is_refused_among_multiple_values() {
+    let refused = NewOrderSingle::builder()
+        .cl_ord_id("ORDER-1")
+        .exec_inst(&[ExecInst::Unrecognized("1 6")])
+        .build()
+        .err();
+
+    assert_eq!(refused, Some(WriteError::SpaceInValue { tag: Tag(18) }));
+}
+
 /// An order cancel request at the stage after its required members.
 fn cancel_request() -> OrderCancelRequestBuilder {
     OrderCancelRequest::builder()

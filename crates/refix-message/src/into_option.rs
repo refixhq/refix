@@ -1,8 +1,8 @@
 /// A value for an optional member of a builder: the value, or an `Option` of it.
 ///
 /// A setter that takes `impl IntoOption<T>` writes nothing when it is given `None`. Text may also
-/// be borrowed from a `String` or an `Option<String>`, and bytes from a `Vec<u8>`, an
-/// `Option<Vec<u8>>` or an array.
+/// be borrowed from a `String` or an `Option<String>`, and a slice from a `Vec`, an `Option<Vec>`
+/// or an array.
 pub trait IntoOption<T> {
     /// Returns the value, or `None` when there is nothing to write.
     fn into_option(self) -> Option<T>;
@@ -32,20 +32,20 @@ impl<'a> IntoOption<&'a str> for &'a Option<String> {
     }
 }
 
-impl<'a> IntoOption<&'a [u8]> for &'a Vec<u8> {
-    fn into_option(self) -> Option<&'a [u8]> {
+impl<'a, T> IntoOption<&'a [T]> for &'a Vec<T> {
+    fn into_option(self) -> Option<&'a [T]> {
         Some(self)
     }
 }
 
-impl<'a> IntoOption<&'a [u8]> for &'a Option<Vec<u8>> {
-    fn into_option(self) -> Option<&'a [u8]> {
+impl<'a, T> IntoOption<&'a [T]> for &'a Option<Vec<T>> {
+    fn into_option(self) -> Option<&'a [T]> {
         self.as_deref()
     }
 }
 
-impl<'a, const N: usize> IntoOption<&'a [u8]> for &'a [u8; N] {
-    fn into_option(self) -> Option<&'a [u8]> {
+impl<'a, T, const N: usize> IntoOption<&'a [T]> for &'a [T; N] {
+    fn into_option(self) -> Option<&'a [T]> {
         Some(self)
     }
 }
@@ -63,6 +63,10 @@ mod tests {
     }
 
     fn number(value: impl IntoOption<i64>) -> Option<i64> {
+        value.into_option()
+    }
+
+    fn numbers<'a>(value: impl IntoOption<&'a [i64]>) -> Option<&'a [i64]> {
         value.into_option()
     }
 
@@ -90,12 +94,14 @@ mod tests {
     }
 
     #[test]
-    fn bytes_are_borrowed_from_what_owns_them() {
+    fn a_slice_is_borrowed_from_what_owns_it() {
         let owned = b"A".to_vec();
         let optional = Some(b"B".to_vec());
 
         assert_eq!(bytes(&owned), Some(&b"A"[..]));
         assert_eq!(bytes(&optional), Some(&b"B"[..]));
         assert_eq!(bytes(b"C"), Some(&b"C"[..]));
+        assert_eq!(numbers(&vec![1, 2]), Some(&[1, 2][..]));
+        assert_eq!(numbers(&[3]), Some(&[3][..]));
     }
 }

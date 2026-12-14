@@ -8,6 +8,8 @@ pub enum WriteError {
     EmptyValue { tag: Tag },
     /// The value holds the field separator.
     SeparatorInValue { tag: Tag },
+    /// One of the values of a multiple-value field holds a space.
+    SpaceInValue { tag: Tag },
     /// The field is one that framing writes itself.
     ReservedTag { tag: Tag },
     /// The field is one that a session writes, in a body.
@@ -21,6 +23,7 @@ impl fmt::Display for WriteError {
             WriteError::SeparatorInValue { tag } => {
                 write!(f, "separator in the value for field {tag}")
             }
+            WriteError::SpaceInValue { tag } => write!(f, "space in a value for field {tag}"),
             WriteError::ReservedTag { tag } => write!(f, "field {tag} is written by framing"),
             WriteError::SessionTag { tag } => write!(f, "field {tag} is written by the session"),
         }
@@ -43,6 +46,10 @@ mod tests {
             (
                 WriteError::SeparatorInValue { tag: Tag(58) },
                 "separator in the value for field 58",
+            ),
+            (
+                WriteError::SpaceInValue { tag: Tag(18) },
+                "space in a value for field 18",
             ),
             (
                 WriteError::ReservedTag { tag: Tag(35) },

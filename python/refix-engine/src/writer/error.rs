@@ -108,6 +108,7 @@ impl From<CoreWriteError> for Refused {
 pub(crate) fn to_py_err(error: CoreWriteError) -> PyErr {
     let (CoreWriteError::EmptyValue { tag }
     | CoreWriteError::SeparatorInValue { tag }
+    | CoreWriteError::SpaceInValue { tag }
     | CoreWriteError::ReservedTag { tag }
     | CoreWriteError::SessionTag { tag }) = error;
     WriteError::new_err((tag.0, error.to_string()))

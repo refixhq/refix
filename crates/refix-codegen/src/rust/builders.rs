@@ -261,9 +261,7 @@ fn settable<'a>(
     let members: Vec<dictionary::Member<'a>> = members.collect();
     let lengths = length_tags(&members);
     let settable = members.iter().filter_map(|member| match *member {
-        dictionary::Member::Field { field, is_required }
-            if !lengths.contains(&field.tag) && has_setter(field) =>
-        {
+        dictionary::Member::Field { field, is_required } if !lengths.contains(&field.tag) => {
             Some((Settable::Field(field), is_required))
         }
         dictionary::Member::Component(component) => {
@@ -404,12 +402,14 @@ enum Borrow {
     Parameter,
 }
 
-/// The value a setter takes, and how the builder writes it.
+/// What a setter takes, and how the builder writes it.
 struct Value {
-    /// The type, without what it borrows for.
+    /// The type of a value, without what it borrows for.
     type_name: String,
     /// How the type borrows, when it does.
     borrow: Option<Borrow>,
+    /// Whether the setter takes a slice of values, as that of a multiple-value field does.
+    is_multiple: bool,
     /// The method of `MessageBuilder` that writes the value.
     method: &'static str,
     /// The tags that the method takes.
@@ -419,14 +419,11 @@ struct Value {
 }
 
 impl Value {
-    /// The value of `field`, with its type imported.
-    ///
-    /// # Panics
-    ///
-    /// Panics when the field has no setter.
+    /// What the setter of `field` takes, with its type imported.
     fn of(field: &Field, names: &Names, imports: &mut Imports) -> Self {
+        let conversion = Conversion::of(field);
         let plain = |type_name: &str, method| (type_name.to_owned(), None, method, false);
-        let (type_name, borrow, method, is_enum) = match Conversion::of(field) {
+        let (type_name, borrow, method, is_enum) = match conversion {
             Conversion::Str => (
                 "str".to_owned(),
                 Some(Borrow::Reference),
@@ -457,9 +454,18 @@ impl Value {
                 };
                 ("[u8]".to_owned(), Some(Borrow::Reference), method, false)
             }
-            Conversion::MultipleValues | Conversion::MultipleStr => {
-                panic!("a field of several values has no setter")
-            }
+            Conversion::MultipleValues => (
+                enum_type(field, names, imports),
+                Some(Borrow::Parameter),
+                "write_multiple_values",
+                true,
+            ),
+            Conversion::MultipleStr => (
+                "str".to_owned(),
+                Some(Borrow::Reference),
+                "write_multiple_values",
+                false,
+            ),
         };
         imports.runtime.insert("Tag");
         let tag = field.tag;
@@ -470,21 +476,54 @@ impl Value {
         Self {
             type_name,
             borrow,
+            is_multiple: matches!(
+                conversion,
+                Conversion::MultipleValues | Conversion::MultipleStr
+            ),
             method,
             tags,
             is_enum,
         }
     }
 
-    /// The type, borrowing for `lifetime` when it borrows.
+    /// The type the setter takes, borrowing for `lifetime` when it borrows.
     fn typed(&self, lifetime: Option<&str>) -> String {
         let name = &self.type_name;
-        match (&self.borrow, lifetime) {
+        let one = match (&self.borrow, lifetime) {
             (None, _) => name.clone(),
             (Some(Borrow::Reference), None) => format!("&{name}"),
             (Some(Borrow::Reference), Some(lifetime)) => format!("&{lifetime} {name}"),
             (Some(Borrow::Parameter), None) => format!("{name}<'_>"),
             (Some(Borrow::Parameter), Some(lifetime)) => format!("{name}<{lifetime}>"),
+        };
+        match (self.is_multiple, lifetime) {
+            (false, _) => one,
+            (true, None) => format!("&[{one}]"),
+            (true, Some(lifetime)) => format!("&{lifetime} [{one}]"),
+        }
+    }
+
+    /// Whether the type the setter takes borrows.
+    fn borrows(&self) -> bool {
+        self.is_multiple || self.borrow.is_some()
+    }
+
+    /// The name of the setter's parameter.
+    fn parameter(&self) -> &'static str {
+        if self.is_multiple { "values" } else { "value" }
+    }
+
+    /// What the setter hands to the method that writes, from a parameter that `is_optional`.
+    ///
+    /// An enum is written as its value.
+    fn written(&self, is_optional: bool) -> String {
+        let name = &self.type_name;
+        match (self.is_multiple, self.is_enum, is_optional) {
+            (true, true, _) => format!("values, {name}::value"),
+            (true, false, _) => "values, |value| value".to_owned(),
+            (false, true, true) => format!("value.into_option().map({name}::value)"),
+            (false, true, false) => "value.value()".to_owned(),
+            (false, false, _) => "value".to_owned(),
         }
     }
 }
@@ -512,33 +551,24 @@ fn emit_setter(
         Settable::Field(field) => {
             let name = names.accessor(field);
             let value = Value::of(field, names, imports);
-            let (lifetime, taken, written) = match next {
-                Some(_) => {
-                    let written = if value.is_enum {
-                        "value.value()".to_owned()
-                    } else {
-                        "value".to_owned()
-                    };
-                    (String::new(), value.typed(None), written)
-                }
+            let (lifetime, taken) = match next {
+                Some(_) => (String::new(), value.typed(None)),
                 None => {
                     imports.runtime.insert("IntoOption");
-                    let lifetime = match value.borrow {
-                        Some(_) => format!("<{BORROWED}>"),
-                        None => String::new(),
-                    };
-                    let written = if value.is_enum {
-                        format!("value.into_option().map({}::value)", value.type_name)
+                    let lifetime = if value.borrows() {
+                        format!("<{BORROWED}>")
                     } else {
-                        "value".to_owned()
+                        String::new()
                     };
                     let taken = format!("impl IntoOption<{}>", value.typed(Some(BORROWED)));
-                    (lifetime, taken, written)
+                    (lifetime, taken)
                 }
             };
+            let parameter = value.parameter();
+            let written = value.written(next.is_none());
             let summary = format!("The {} ({}) field.", code(&field.name), field.tag);
             format!(
-                "{}    pub fn {name}{lifetime}({receiver}, value: {taken}) -> {returns} {{\n        self.0.{}({}, {written});\n        {returned}\n    }}\n",
+                "{}    pub fn {name}{lifetime}({receiver}, {parameter}: {taken}) -> {returns} {{\n        self.0.{}({}, {written});\n        {returned}\n    }}\n",
                 member_docs(&summary, &field.name, name),
                 value.method,
                 value.tags,
@@ -562,14 +592,6 @@ fn emit_setter(
             )
         }
     }
-}
-
-/// Whether a builder has a setter for `field`.
-fn has_setter(field: &Field) -> bool {
-    !matches!(
-        Conversion::of(field),
-        Conversion::MultipleValues | Conversion::MultipleStr
-    )
 }
 
 /// A type of `refix_message` that a setter takes, imported.
@@ -607,8 +629,11 @@ mod tests {
     </message>
     <message name="OrderCancelRequest" msgtype="F" msgcat="app">
       <field name="ClOrdID" required="Y"/>
+      <field name="TradeCondition" required="Y"/>
       <field name="OrdType" required="N"/>
       <field name="PartyRole" required="N"/>
+      <field name="ExecInst" required="N"/>
+      <field name="DeskOrderHandlingInst" required="N"/>
     </message>
   </messages>
   <trailer/>
@@ -626,6 +651,13 @@ mod tests {
     <field number="452" name="PartyRole" type="INT">
       <value enum="1" description="EXECUTING_FIRM"/>
     </field>
+    <field number="277" name="TradeCondition" type="MULTIPLEVALUESTRING">
+      <value enum="A" description="CASH"/>
+    </field>
+    <field number="18" name="ExecInst" type="MULTIPLEVALUESTRING">
+      <value enum="1" description="NOT_HELD"/>
+    </field>
+    <field number="1035" name="DeskOrderHandlingInst" type="MULTIPLESTRINGVALUE"/>
   </fields>
 </fix>"#;
 
@@ -685,6 +717,21 @@ mod tests {
     }
 
     #[test]
+    fn a_multiple_value_field_is_set_from_a_slice_of_its_values() {
+        let code = code_of("OrderCancelRequest");
+
+        assert!(code.contains(
+            "    pub fn trade_condition(mut self, values: &[TradeCondition<'_>]) -> OrderCancelRequestBuilder {\n        self.0.write_multiple_values(Tag(277), values, TradeCondition::value);\n"
+        ));
+        assert!(code.contains(
+            "    pub fn exec_inst<'a>(mut self, values: impl IntoOption<&'a [ExecInst<'a>]>) -> Self {\n        self.0.write_multiple_values(Tag(18), values, ExecInst::value);\n"
+        ));
+        assert!(code.contains(
+            "    pub fn desk_order_handling_inst<'a>(mut self, values: impl IntoOption<&'a [&'a str]>) -> Self {\n        self.0.write_multiple_values(Tag(1035), values, |value| value);\n"
+        ));
+    }
+
+    #[test]
     fn a_data_field_is_written_with_its_length_which_has_no_stage() {
         let code = code_of("NewOrderSingle");
 
@@ -710,7 +757,13 @@ mod tests {
 
         assert_eq!(
             stages.uses.defined,
-            ["Ready", "NeedsClOrdID", "NeedsOrderQty", "NeedsRawData"]
+            [
+                "Ready",
+                "NeedsClOrdID",
+                "NeedsOrderQty",
+                "NeedsRawData",
+                "NeedsTradeCondition"
+            ]
         );
         assert!(stages.code.starts_with(
             "/// The stage of a builder that has every required member.\npub struct Ready;\n\n/// The stage of a builder that takes `ClOrdID` next.\npub struct NeedsClOrdID;\n"

@@ -84,6 +84,37 @@ impl FieldWriter {
         self.write(tag, value.as_bytes())
     }
 
+    /// Writes a multiple-value field with `values`, a space between two of them.
+    ///
+    /// No values, an empty value, and a value that holds a space or the separator are errors.
+    /// Nothing is written for them.
+    ///
+    /// Panics as [`write`](Self::write) does.
+    pub fn write_multiple_values<'a>(
+        &mut self,
+        tag: Tag,
+        values: impl IntoIterator<Item = &'a str>,
+    ) -> Result<(), WriteError> {
+        let field_start = self.bytes.len();
+        let value_start = self.begin(tag);
+        let mut written = Err(WriteError::EmptyValue { tag });
+        for value in values {
+            written = check_one_of_multiple_values(tag, value);
+            if written.is_err() {
+                break;
+            }
+            if self.bytes.len() > value_start {
+                self.bytes.push(b' ');
+            }
+            self.bytes.extend_from_slice(value.as_bytes());
+        }
+        match written {
+            Ok(()) => self.end(tag, value_start),
+            Err(_) => self.bytes.truncate(field_start),
+        }
+        written
+    }
+
     /// Writes a field with `value` as an integer.
     ///
     /// Panics as [`write`](Self::write) does.
@@ -443,6 +474,20 @@ fn digits(buffer: &mut [u8; 20], mut number: u64) -> &[u8] {
     }
 }
 
+/// Checks one of the values of a multiple-value field, which a space parts from the next.
+fn check_one_of_multiple_values(tag: Tag, value: &str) -> Result<(), WriteError> {
+    if value.is_empty() {
+        return Err(WriteError::EmptyValue { tag });
+    }
+    if value.contains(' ') {
+        return Err(WriteError::SpaceInValue { tag });
+    }
+    if value.as_bytes().contains(&SOH) {
+        return Err(WriteError::SeparatorInValue { tag });
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -527,6 +572,41 @@ mod tests {
 
         assert_eq!(result, Err(WriteError::SeparatorInValue { tag: Tag(58) }));
         assert_eq!(writer.finish().bytes().as_ref(), b"11=ORDER-1\x01");
+    }
+
+    #[test]
+    fn writes_multiple_values_with_a_space_between_them() {
+        let mut writer = FieldWriter::new();
+        writer.write_multiple_values(Tag(18), ["1", "6"]).unwrap();
+        writer.write_multiple_values(Tag(277), ["A"]).unwrap();
+
+        let message = writer.finish();
+
+        assert_eq!(message.bytes().as_ref(), b"18=1 6\x01277=A\x01");
+        let values = message.get_multiple_values::<&str>(Tag(18)).unwrap();
+        assert_eq!(values.unwrap().iter().collect::<Vec<_>>(), ["1", "6"]);
+    }
+
+    #[test]
+    fn rejects_multiple_values_that_cannot_be_told_apart_and_writes_nothing() {
+        let cases: [(&[&str], WriteError); 4] = [
+            (&[], WriteError::EmptyValue { tag: Tag(18) }),
+            (&["1", ""], WriteError::EmptyValue { tag: Tag(18) }),
+            (&["1", "2 3"], WriteError::SpaceInValue { tag: Tag(18) }),
+            (
+                &["1", "2\x013"],
+                WriteError::SeparatorInValue { tag: Tag(18) },
+            ),
+        ];
+        for (values, refused) in cases {
+            let mut writer = FieldWriter::new();
+            writer.write_str(Tag(11), "ORDER-1").unwrap();
+
+            let result = writer.write_multiple_values(Tag(18), values.iter().copied());
+
+            assert_eq!(result, Err(refused));
+            assert_eq!(writer.finish().bytes().as_ref(), b"11=ORDER-1\x01");
+        }
     }
 
     #[test]

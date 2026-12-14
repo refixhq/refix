@@ -101,6 +101,23 @@ impl MessageBuilder {
         }
     }
 
+    /// Writes a multiple-value field with `values`, when they are given, each as the text that
+    /// `text` gives for it.
+    ///
+    /// A slice with no values is refused, as an empty value is.
+    pub fn write_multiple_values<'a, T: Copy + 'a>(
+        &mut self,
+        tag: Tag,
+        values: impl IntoOption<&'a [T]>,
+        text: impl Fn(T) -> &'a str,
+    ) {
+        if let Some(values) = values.into_option() {
+            let values = values.iter().copied().map(text);
+            let written = self.writer.write_multiple_values(tag, values);
+            self.keep(written);
+        }
+    }
+
     /// Returns the fields as a message, or the first value that could not be written.
     pub fn finish(self) -> Result<RawMessage, WriteError> {
         match self.refused {
@@ -142,6 +159,30 @@ mod tests {
         let refused = builder.finish().err();
 
         assert_eq!(refused, Some(WriteError::EmptyValue { tag: Tag(55) }));
+    }
+
+    #[test]
+    fn writes_multiple_values_as_the_text_of_each() {
+        let mut builder = MessageBuilder::new();
+        builder.write_multiple_values(Tag(18), &[1_u8, 6], |value| match value {
+            1 => "one",
+            _ => "other",
+        });
+        builder.write_multiple_values(Tag(277), None::<&[&str]>, |value| value);
+
+        let message = builder.finish().unwrap();
+
+        assert_eq!(message.to_string(), "18=one other");
+    }
+
+    #[test]
+    fn finishes_with_the_error_of_no_values() {
+        let mut builder = MessageBuilder::new();
+        builder.write_multiple_values(Tag(18), &[] as &[&str], |value| value);
+
+        let refused = builder.finish().err();
+
+        assert_eq!(refused, Some(WriteError::EmptyValue { tag: Tag(18) }));
     }
 
     #[test]

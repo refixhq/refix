@@ -5,7 +5,7 @@ use std::marker::PhantomData;
 
 use refix_message::{Date, Decimal, IntoOption, MessageBuilder, MonthYear, Tag, Time, WriteError};
 
-use super::super::{NewOrderSingle, OrdType};
+use super::super::{ExecInst, NewOrderSingle, OrdType};
 use super::{InstrumentBuilder, OrderQtyDataBuilder};
 use super::stages::{NeedsClOrdID, Ready};
 
@@ -88,6 +88,20 @@ impl NewOrderSingleBuilder {
     #[doc(alias = "OrdType")]
     pub fn ord_type<'a>(mut self, value: impl IntoOption<OrdType<'a>>) -> Self {
         self.0.write_str(Tag(40), value.into_option().map(OrdType::value));
+        self
+    }
+
+    /// The `ExecInst` (18) field.
+    #[doc(alias = "ExecInst")]
+    pub fn exec_inst<'a>(mut self, values: impl IntoOption<&'a [ExecInst<'a>]>) -> Self {
+        self.0.write_multiple_values(Tag(18), values, ExecInst::value);
+        self
+    }
+
+    /// The `DeskOrderHandlingInst` (1035) field.
+    #[doc(alias = "DeskOrderHandlingInst")]
+    pub fn desk_order_handling_inst<'a>(mut self, values: impl IntoOption<&'a [&'a str]>) -> Self {
+        self.0.write_multiple_values(Tag(1035), values, |value| value);
         self
     }
 
