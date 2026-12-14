@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0](https://github.com/refixhq/refix/compare/refix-codegen-v0.10.1...refix-codegen-v0.11.0) - 2026-12-14
+
+### Added
+
+- *(codegen)* [**breaking**] build a message with a staged builder ([#268](https://github.com/refixhq/refix/pull/268))
+- *(message)* [**breaking**] frame a typed message ([#266](https://github.com/refixhq/refix/pull/266))
+- *(session)* [**breaking**] send a typed message ([#265](https://github.com/refixhq/refix/pull/265))
+
 ## [0.10.1](https://github.com/refixhq/refix/compare/refix-codegen-v0.10.0...refix-codegen-v0.10.1) - 2026-12-11
 
 ### Added
