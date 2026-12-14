@@ -3,7 +3,7 @@
 
 use refix_message::{Decimal, Invalid, LazyKnownTags, RawMessage, ReadError, Tag};
 
-use super::super::components::{Header, Instrument, OrderQtyData, Trailer};
+use super::super::components::{CommissionData, Header, Instrument, OrderQtyData, Trailer};
 use super::super::enums::OrdType;
 
 /// The `OrderCancelRequest` (35=F) message.
@@ -17,7 +17,7 @@ impl OrderCancelRequest {
             &[Tag(41), Tag(11), Tag(40), Tag(44)],
             &[
                 Header::known_tags(), Trailer::known_tags(), Instrument::known_tags(),
-                OrderQtyData::known_tags(),
+                OrderQtyData::known_tags(), CommissionData::known_tags(),
             ],
         );
         &TAGS
@@ -83,6 +83,11 @@ impl OrderCancelRequest {
             Ok(value) => Ok(value),
             Err(_) => Err(Invalid),
         }
+    }
+
+    /// The `CommissionData` component.
+    pub fn commission_data(&self) -> CommissionData<'_> {
+        CommissionData(self.0.scope())
     }
 }
 

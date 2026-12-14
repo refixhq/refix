@@ -93,6 +93,7 @@ pub fn warm_up() {
     Instrument::known_tags().get();
     SecurityXML::known_tags().get();
     OrderQtyData::known_tags().get();
+    CommissionData::known_tags().get();
     HeaderHops::known_tags().get();
     Parties::known_tags().get();
     PtysSubGrp::known_tags().get();

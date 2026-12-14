@@ -10,6 +10,7 @@ if tuple(map(int, refix.__version__.split(".")[:2])) < (0, 15):
 
 from refix import Codec, Dialect, RawMessage
 
+from .components import CommissionData as CommissionData
 from .components import Header as Header
 from .components import Instrument as Instrument
 from .components import OrderQtyData as OrderQtyData

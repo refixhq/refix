@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, ClassVar
 
 from refix import fields
 
+from ..components.commission_data import CommissionData
 from ..components.header import Header
 from ..components.instrument import Instrument
 from ..components.order_qty_data import OrderQtyData
@@ -30,6 +31,7 @@ class OrderCancelRequest(fields.Message):
     ord_type = fields.Str(40, OrdType, required=True)
     order_qty_data = fields.View(OrderQtyData)
     price = fields.Decimal(44)
+    commission_data = fields.View(CommissionData)
 
     if TYPE_CHECKING:
         def __init__(
@@ -41,4 +43,5 @@ class OrderCancelRequest(fields.Message):
             ord_type: OrdType | Unrecognized[str],
             order_qty_data: OrderQtyData | None = None,
             price: Decimal | int | None = None,
+            commission_data: CommissionData | None = None,
         ) -> None: ...
