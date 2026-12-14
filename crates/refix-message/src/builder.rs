@@ -1,5 +1,6 @@
 use crate::{
-    Date, Decimal, FieldWriter, MonthYear, RawMessage, Tag, Time, UtcTimestamp, WriteError,
+    Date, Decimal, FieldWriter, IntoOption, MonthYear, RawMessage, Tag, Time, UtcTimestamp,
+    WriteError,
 };
 
 /// Writes the fields of a message for a generated builder.
@@ -20,62 +21,84 @@ impl MessageBuilder {
         Self::default()
     }
 
-    /// Writes a field with `value` as it is.
-    pub fn write(&mut self, tag: Tag, value: &[u8]) {
-        let written = self.writer.write(tag, value);
-        self.keep(written);
+    /// Writes a field with `value` as it is, when there is one.
+    pub fn write<'a>(&mut self, tag: Tag, value: impl IntoOption<&'a [u8]>) {
+        if let Some(value) = value.into_option() {
+            let written = self.writer.write(tag, value);
+            self.keep(written);
+        }
     }
 
-    /// Writes a field with `value` as text.
-    pub fn write_str(&mut self, tag: Tag, value: &str) {
-        let written = self.writer.write_str(tag, value);
-        self.keep(written);
+    /// Writes a field with `value` as text, when there is one.
+    pub fn write_str<'a>(&mut self, tag: Tag, value: impl IntoOption<&'a str>) {
+        if let Some(value) = value.into_option() {
+            let written = self.writer.write_str(tag, value);
+            self.keep(written);
+        }
     }
 
-    /// Writes a field with `value` as an integer.
-    pub fn write_int(&mut self, tag: Tag, value: i64) {
-        self.writer.write_int(tag, value);
+    /// Writes a field with `value` as an integer, when there is one.
+    pub fn write_int(&mut self, tag: Tag, value: impl IntoOption<i64>) {
+        if let Some(value) = value.into_option() {
+            self.writer.write_int(tag, value);
+        }
     }
 
-    /// Writes a field with `value` as an integer that is not negative.
-    pub fn write_uint(&mut self, tag: Tag, value: u64) {
-        self.writer.write_uint(tag, value);
+    /// Writes a field with `value` as an integer that is not negative, when there is one.
+    pub fn write_uint(&mut self, tag: Tag, value: impl IntoOption<u64>) {
+        if let Some(value) = value.into_option() {
+            self.writer.write_uint(tag, value);
+        }
     }
 
-    /// Writes a field with `value` as `Y` or `N`.
-    pub fn write_bool(&mut self, tag: Tag, value: bool) {
-        self.writer.write_bool(tag, value);
+    /// Writes a field with `value` as `Y` or `N`, when there is one.
+    pub fn write_bool(&mut self, tag: Tag, value: impl IntoOption<bool>) {
+        if let Some(value) = value.into_option() {
+            self.writer.write_bool(tag, value);
+        }
     }
 
-    /// Writes a field with `value` as a decimal.
-    pub fn write_decimal(&mut self, tag: Tag, value: Decimal) {
-        self.writer.write_decimal(tag, value);
+    /// Writes a field with `value` as a decimal, when there is one.
+    pub fn write_decimal(&mut self, tag: Tag, value: impl IntoOption<Decimal>) {
+        if let Some(value) = value.into_option() {
+            self.writer.write_decimal(tag, value);
+        }
     }
 
-    /// Writes a field with `value` as a date.
-    pub fn write_date(&mut self, tag: Tag, value: Date) {
-        self.writer.write_date(tag, value);
+    /// Writes a field with `value` as a date, when there is one.
+    pub fn write_date(&mut self, tag: Tag, value: impl IntoOption<Date>) {
+        if let Some(value) = value.into_option() {
+            self.writer.write_date(tag, value);
+        }
     }
 
-    /// Writes a field with `value` as a time of day.
-    pub fn write_time(&mut self, tag: Tag, value: Time) {
-        self.writer.write_time(tag, value);
+    /// Writes a field with `value` as a time of day, when there is one.
+    pub fn write_time(&mut self, tag: Tag, value: impl IntoOption<Time>) {
+        if let Some(value) = value.into_option() {
+            self.writer.write_time(tag, value);
+        }
     }
 
-    /// Writes a field with `value` as a UTC timestamp.
-    pub fn write_utc_timestamp(&mut self, tag: Tag, value: UtcTimestamp) {
-        self.writer.write_utc_timestamp(tag, value);
+    /// Writes a field with `value` as a UTC timestamp, when there is one.
+    pub fn write_utc_timestamp(&mut self, tag: Tag, value: impl IntoOption<UtcTimestamp>) {
+        if let Some(value) = value.into_option() {
+            self.writer.write_utc_timestamp(tag, value);
+        }
     }
 
-    /// Writes a field with `value` as a month and year.
-    pub fn write_month_year(&mut self, tag: Tag, value: MonthYear) {
-        self.writer.write_month_year(tag, value);
+    /// Writes a field with `value` as a month and year, when there is one.
+    pub fn write_month_year(&mut self, tag: Tag, value: impl IntoOption<MonthYear>) {
+        if let Some(value) = value.into_option() {
+            self.writer.write_month_year(tag, value);
+        }
     }
 
-    /// Writes `value` as a data field, after the field that counts its bytes.
-    pub fn write_data(&mut self, length_tag: Tag, tag: Tag, value: &[u8]) {
-        let written = self.writer.write_data(length_tag, tag, value);
-        self.keep(written);
+    /// Writes `value` as a data field, after the field that counts its bytes, when there is one.
+    pub fn write_data<'a>(&mut self, length_tag: Tag, tag: Tag, value: impl IntoOption<&'a [u8]>) {
+        if let Some(value) = value.into_option() {
+            let written = self.writer.write_data(length_tag, tag, value);
+            self.keep(written);
+        }
     }
 
     /// Returns the fields as a message, or the first value that could not be written.
@@ -119,5 +142,18 @@ mod tests {
         let refused = builder.finish().err();
 
         assert_eq!(refused, Some(WriteError::EmptyValue { tag: Tag(55) }));
+    }
+
+    #[test]
+    fn writes_nothing_for_none() {
+        let mut builder = MessageBuilder::new();
+        builder.write_str(Tag(11), "ORDER-1");
+        builder.write_str(Tag(1), None);
+        builder.write_int(Tag(38), None);
+        builder.write_int(Tag(111), Some(50));
+
+        let message = builder.finish().unwrap();
+
+        assert_eq!(message.to_string(), "11=ORDER-1|111=50");
     }
 }

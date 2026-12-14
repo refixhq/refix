@@ -5,6 +5,7 @@ mod dialect;
 pub mod framing;
 pub mod group;
 mod interop;
+mod into_option;
 mod length_tags;
 pub mod log;
 mod message;
@@ -25,6 +26,7 @@ pub use group::{
     Group, GroupLayout, GroupTable, GroupTableError, Instances, KnownTags, LazyKnownTags,
     OwnedGroupTable,
 };
+pub use into_option::IntoOption;
 pub use log::LogReader;
 pub use message::{Field, RawMessage, Scope, Slot};
 pub use multiple_values::MultipleValues;

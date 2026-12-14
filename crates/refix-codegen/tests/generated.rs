@@ -829,6 +829,35 @@ fn a_builder_is_at_the_stage_of_the_member_it_takes_next() {
 }
 
 #[test]
+fn optional_fields_follow_the_required_ones_in_the_order_they_are_given() {
+    let order = NewOrderSingle::builder()
+        .cl_ord_id("ORDER-1")
+        .ord_type(OrdType::Limit)
+        .price(Decimal::new(10125, -2))
+        .locate_reqd(true)
+        .build()
+        .unwrap();
+
+    assert_eq!(order.to_string(), "11=ORDER-1|40=2|44=101.25|114=Y");
+}
+
+#[test]
+fn an_optional_setter_writes_nothing_for_none() {
+    let limit: Option<Decimal> = None;
+
+    let order = NewOrderSingle::builder()
+        .cl_ord_id("ORDER-1")
+        .price(limit)
+        .ord_type(Some(OrdType::Market))
+        .settl_date(None)
+        .build()
+        .unwrap();
+
+    assert_eq!(order.to_string(), "11=ORDER-1|40=1");
+    assert_eq!(order.price(), Ok(None));
+}
+
+#[test]
 fn a_message_with_no_required_member_builds_at_once() {
     let logon = Logon::builder().build().unwrap();
 

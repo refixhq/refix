@@ -21,8 +21,8 @@ const STAGES: &str = "Stages";
 
 /// The files in `builders`: the builder of every message, then the stages they go through.
 ///
-/// A builder asks for the required members in the dictionary's order, one stage for each, and
-/// builds the message at the last stage.
+/// A builder asks for the required members in the dictionary's order, one stage for each. At the
+/// last stage it takes the optional members in any order, and builds the message.
 pub(super) fn builder_files(dictionary: &Dictionary, names: &Names) -> Vec<File> {
     let mut required = BTreeSet::new();
     let mut files: Vec<File> = dictionary
@@ -113,8 +113,8 @@ fn emit_stages(required: &BTreeSet<String>) -> String {
         .join("\n")
 }
 
-/// A message's builder: its type, the method that starts it, a setter at each stage, and
-/// `build` at the last.
+/// A message's builder: its type, the method that starts it, the setter of a required member at
+/// each stage, and at the last the setters of the optional members and `build`.
 fn emit_message_builder(
     message: dictionary::Message<'_>,
     names: &Names,
@@ -122,7 +122,7 @@ fn emit_message_builder(
 ) -> String {
     let name = message.name();
     let builder = builder_type_name(name);
-    let required = staged_fields(message);
+    let (required, optional) = set_fields(message);
     let stages: Vec<String> = required
         .iter()
         .map(|field| stage_name(&field.name))
@@ -147,38 +147,45 @@ fn emit_message_builder(
     ];
     for (field, stage) in required.iter().zip(stages.windows(2)) {
         let returns = staged(&builder, &stage[1]);
-        let setter = emit_setter(
-            field,
-            names,
-            &returns,
-            &format!("{builder}(self.0, PhantomData)"),
-            imports,
-        );
+        let returned = format!("{builder}(self.0, PhantomData)");
+        let setter = emit_required_setter(field, names, &returns, &returned, imports);
         items.push(format!("impl {builder}<{}> {{\n{setter}}}\n", stage[0]));
     }
-    items.push(format!(
-        "impl {builder} {{\n    /// Returns the message, or the first value that could not be written.\n    pub fn build(self) -> Result<{name}, WriteError> {{\n        self.0.finish().map({name}::from_raw)\n    }}\n}}\n"
+    let mut last: Vec<String> = optional
+        .iter()
+        .map(|field| emit_optional_setter(field, names, imports))
+        .collect();
+    last.push(format!(
+        "    /// Returns the message, or the first value that could not be written.\n    pub fn build(self) -> Result<{name}, WriteError> {{\n        self.0.finish().map({name}::from_raw)\n    }}\n"
     ));
+    items.push(format!("impl {builder} {{\n{}}}\n", last.join("\n")));
     items.join("\n")
 }
 
-/// The required fields that the builder of `message` asks for, in the dictionary's order.
+/// The fields of `message` that its builder has a setter for: the required ones, then the
+/// optional ones, each in the dictionary's order.
 ///
-/// A field that counts the bytes of a data field is not asked for, as it is written with the
-/// data.
-pub(super) fn staged_fields<'a>(message: dictionary::Message<'a>) -> Vec<&'a Field> {
+/// A field that counts the bytes of a data field has none, as it is written with the data.
+fn set_fields<'a>(message: dictionary::Message<'a>) -> (Vec<&'a Field>, Vec<&'a Field>) {
     let members: Vec<dictionary::Member<'a>> = message.members().collect();
     let lengths = length_tags(&members);
-    members
-        .iter()
-        .filter_map(|member| match member {
-            dictionary::Member::Field {
-                field,
-                is_required: true,
-            } if !lengths.contains(&field.tag) && has_setter(field) => Some(*field),
-            _ => None,
-        })
-        .collect()
+    let fields = members.iter().filter_map(|member| match member {
+        dictionary::Member::Field { field, is_required }
+            if !lengths.contains(&field.tag) && has_setter(field) =>
+        {
+            Some((*field, *is_required))
+        }
+        _ => None,
+    });
+    let (required, optional): (Vec<_>, Vec<_>) = fields.partition(|(_, is_required)| *is_required);
+    let fields =
+        |listed: Vec<(&'a Field, bool)>| listed.into_iter().map(|(field, _)| field).collect();
+    (fields(required), fields(optional))
+}
+
+/// The required fields that the builder of `message` asks for, in the dictionary's order.
+pub(super) fn staged_fields<'a>(message: dictionary::Message<'a>) -> Vec<&'a Field> {
+    set_fields(message).0
 }
 
 /// A builder's type at `stage`, which is left out at the last.
@@ -201,8 +208,110 @@ fn length_tags(members: &[dictionary::Member<'_>]) -> Vec<Tag> {
         .collect()
 }
 
-/// The setter of a field, which writes it and gives `returned` as a `returns`.
-fn emit_setter(
+/// The lifetime an optional setter names for a value that borrows.
+const BORROWED: &str = "'a";
+
+/// How the value of a setter borrows.
+enum Borrow {
+    /// It is a reference.
+    Reference,
+    /// Its type has a lifetime.
+    Parameter,
+}
+
+/// The value a setter takes, and how the builder writes it.
+struct Value {
+    /// The type, without what it borrows for.
+    type_name: String,
+    /// How the type borrows, when it does.
+    borrow: Option<Borrow>,
+    /// The method of `MessageBuilder` that writes the value.
+    method: &'static str,
+    /// The tags that the method takes.
+    tags: String,
+    /// Whether the type is an enum, which is written as its value.
+    is_enum: bool,
+}
+
+impl Value {
+    /// The value of `field`, with its type imported.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the field has no setter.
+    fn of(field: &Field, names: &Names, imports: &mut Imports) -> Self {
+        let plain = |type_name: &str, method| (type_name.to_owned(), None, method, false);
+        let (type_name, borrow, method, is_enum) = match Conversion::of(field) {
+            Conversion::Str => (
+                "str".to_owned(),
+                Some(Borrow::Reference),
+                "write_str",
+                false,
+            ),
+            Conversion::Int => plain("i64", "write_int"),
+            Conversion::Uint => plain("u64", "write_uint"),
+            Conversion::Bool => plain("bool", "write_bool"),
+            Conversion::Decimal => plain(runtime_type("Decimal", imports), "write_decimal"),
+            Conversion::Date => plain(runtime_type("Date", imports), "write_date"),
+            Conversion::MonthYear => plain(runtime_type("MonthYear", imports), "write_month_year"),
+            Conversion::Time => plain(runtime_type("Time", imports), "write_time"),
+            Conversion::UtcTimestamp => {
+                plain(runtime_type("UtcTimestamp", imports), "write_utc_timestamp")
+            }
+            Conversion::StrEnum => (
+                enum_type(field, names, imports),
+                Some(Borrow::Parameter),
+                "write_str",
+                true,
+            ),
+            Conversion::IntEnum => (enum_type(field, names, imports), None, "write_int", true),
+            Conversion::Bytes | Conversion::Raw => {
+                let method = match field.length_tag {
+                    Some(_) => "write_data",
+                    None => "write",
+                };
+                ("[u8]".to_owned(), Some(Borrow::Reference), method, false)
+            }
+            Conversion::MultipleValues | Conversion::MultipleStr => {
+                panic!("a field of several values has no setter")
+            }
+        };
+        imports.runtime.insert("Tag");
+        let tag = field.tag;
+        let tags = match field.length_tag {
+            Some(length) => format!("Tag({length}), Tag({tag})"),
+            None => format!("Tag({tag})"),
+        };
+        Self {
+            type_name,
+            borrow,
+            method,
+            tags,
+            is_enum,
+        }
+    }
+
+    /// The type, borrowing for `lifetime` when it borrows.
+    fn typed(&self, lifetime: Option<&str>) -> String {
+        let name = &self.type_name;
+        match (&self.borrow, lifetime) {
+            (None, _) => name.clone(),
+            (Some(Borrow::Reference), None) => format!("&{name}"),
+            (Some(Borrow::Reference), Some(lifetime)) => format!("&{lifetime} {name}"),
+            (Some(Borrow::Parameter), None) => format!("{name}<'_>"),
+            (Some(Borrow::Parameter), Some(lifetime)) => format!("{name}<{lifetime}>"),
+        }
+    }
+}
+
+/// The docs of the setter of `field`, which is named `name`.
+fn setter_docs(field: &Field, name: &str) -> String {
+    let summary = format!("The {} ({}) field.", code(&field.name), field.tag);
+    member_docs(&summary, &field.name, name)
+}
+
+/// The setter of a required field, which writes it and gives `returned` as a `returns`.
+fn emit_required_setter(
     field: &Field,
     names: &Names,
     returns: &str,
@@ -210,54 +319,41 @@ fn emit_setter(
     imports: &mut Imports,
 ) -> String {
     let name = names.accessor(field);
-    let tag = field.tag;
-    let (value_type, write) = match Conversion::of(field) {
-        Conversion::Str => ("&str".to_owned(), format!("write_str(Tag({tag}), value)")),
-        Conversion::Int => ("i64".to_owned(), format!("write_int(Tag({tag}), value)")),
-        Conversion::Uint => ("u64".to_owned(), format!("write_uint(Tag({tag}), value)")),
-        Conversion::Bool => ("bool".to_owned(), format!("write_bool(Tag({tag}), value)")),
-        Conversion::Decimal => (
-            runtime_type("Decimal", imports),
-            format!("write_decimal(Tag({tag}), value)"),
-        ),
-        Conversion::Date => (
-            runtime_type("Date", imports),
-            format!("write_date(Tag({tag}), value)"),
-        ),
-        Conversion::MonthYear => (
-            runtime_type("MonthYear", imports),
-            format!("write_month_year(Tag({tag}), value)"),
-        ),
-        Conversion::Time => (
-            runtime_type("Time", imports),
-            format!("write_time(Tag({tag}), value)"),
-        ),
-        Conversion::UtcTimestamp => (
-            runtime_type("UtcTimestamp", imports),
-            format!("write_utc_timestamp(Tag({tag}), value)"),
-        ),
-        Conversion::StrEnum => (
-            format!("{}<'_>", enum_type(field, names, imports)),
-            format!("write_str(Tag({tag}), value.value())"),
-        ),
-        Conversion::IntEnum => (
-            enum_type(field, names, imports),
-            format!("write_int(Tag({tag}), value.value())"),
-        ),
-        Conversion::Bytes | Conversion::Raw => match field.length_tag {
-            Some(length) => (
-                "&[u8]".to_owned(),
-                format!("write_data(Tag({length}), Tag({tag}), value)"),
-            ),
-            None => ("&[u8]".to_owned(), format!("write(Tag({tag}), value)")),
-        },
-        Conversion::MultipleValues | Conversion::MultipleStr => return String::new(),
+    let value = Value::of(field, names, imports);
+    let written = if value.is_enum {
+        "value.value()"
+    } else {
+        "value"
     };
-    imports.runtime.insert("Tag");
-    let summary = format!("The {} ({tag}) field.", code(&field.name));
     format!(
-        "{}    pub fn {name}(mut self, value: {value_type}) -> {returns} {{\n        self.0.{write};\n        {returned}\n    }}\n",
-        member_docs(&summary, &field.name, name)
+        "{}    pub fn {name}(mut self, value: {}) -> {returns} {{\n        self.0.{}({}, {written});\n        {returned}\n    }}\n",
+        setter_docs(field, name),
+        value.typed(None),
+        value.method,
+        value.tags,
+    )
+}
+
+/// The setter of an optional field, which takes the value or an `Option` of it.
+fn emit_optional_setter(field: &Field, names: &Names, imports: &mut Imports) -> String {
+    let name = names.accessor(field);
+    let value = Value::of(field, names, imports);
+    imports.runtime.insert("IntoOption");
+    let lifetime = match value.borrow {
+        Some(_) => format!("<{BORROWED}>"),
+        None => String::new(),
+    };
+    let written = if value.is_enum {
+        format!("value.into_option().map({}::value)", value.type_name)
+    } else {
+        "value".to_owned()
+    };
+    format!(
+        "{}    pub fn {name}{lifetime}(mut self, value: impl IntoOption<{}>) -> Self {{\n        self.0.{}({}, {written});\n        self\n    }}\n",
+        setter_docs(field, name),
+        value.typed(Some(BORROWED)),
+        value.method,
+        value.tags,
     )
 }
 
@@ -270,9 +366,9 @@ fn has_setter(field: &Field) -> bool {
 }
 
 /// A type of `refix_message` that a setter takes, imported.
-fn runtime_type(name: &'static str, imports: &mut Imports) -> String {
+fn runtime_type(name: &'static str, imports: &mut Imports) -> &'static str {
     imports.runtime.insert(name);
-    name.to_owned()
+    name
 }
 
 /// The enum of a field, imported.
@@ -302,6 +398,8 @@ mod tests {
     </message>
     <message name="OrderCancelRequest" msgtype="F" msgcat="app">
       <field name="ClOrdID" required="Y"/>
+      <field name="OrdType" required="N"/>
+      <field name="PartyRole" required="N"/>
     </message>
   </messages>
   <trailer/>
@@ -312,6 +410,13 @@ mod tests {
     <field number="95" name="RawDataLength" type="LENGTH"/>
     <field number="96" name="RawData" type="DATA"/>
     <field number="38" name="OrderQty" type="QTY"/>
+    <field number="40" name="OrdType" type="CHAR">
+      <value enum="1" description="MARKET"/>
+      <value enum="2" description="LIMIT"/>
+    </field>
+    <field number="452" name="PartyRole" type="INT">
+      <value enum="1" description="EXECUTING_FIRM"/>
+    </field>
   </fields>
 </fix>"#;
 
@@ -345,7 +450,28 @@ mod tests {
             "    pub fn order_qty(mut self, value: Decimal) -> NewOrderSingleBuilder {\n"
         ));
         assert!(code.contains(
-            "impl NewOrderSingleBuilder {\n    /// Returns the message, or the first value that could not be written.\n    pub fn build(self) -> Result<NewOrderSingle, WriteError> {\n"
+            "    /// Returns the message, or the first value that could not be written.\n    pub fn build(self) -> Result<NewOrderSingle, WriteError> {\n"
+        ));
+    }
+
+    #[test]
+    fn an_optional_field_is_set_at_the_last_stage_from_a_value_or_an_option() {
+        let code = code_of("NewOrderSingle");
+
+        assert!(code.contains(
+            "impl NewOrderSingleBuilder {\n    /// The `Account` (1) field.\n    #[doc(alias = \"Account\")]\n    pub fn account<'a>(mut self, value: impl IntoOption<&'a str>) -> Self {\n        self.0.write_str(Tag(1), value);\n        self\n    }\n\n"
+        ));
+    }
+
+    #[test]
+    fn an_optional_enum_is_written_as_its_value() {
+        let code = code_of("OrderCancelRequest");
+
+        assert!(code.contains(
+            "    pub fn ord_type<'a>(mut self, value: impl IntoOption<OrdType<'a>>) -> Self {\n        self.0.write_str(Tag(40), value.into_option().map(OrdType::value));\n        self\n    }\n"
+        ));
+        assert!(code.contains(
+            "    pub fn party_role(mut self, value: impl IntoOption<PartyRole>) -> Self {\n        self.0.write_int(Tag(452), value.into_option().map(PartyRole::value));\n        self\n    }\n"
         ));
     }
 
@@ -364,7 +490,7 @@ mod tests {
         let code = code_of("NewOrderSingle");
 
         assert!(code.starts_with(
-            "use std::marker::PhantomData;\n\nuse refix_message::{Decimal, MessageBuilder, Tag, WriteError};\n\nuse super::super::NewOrderSingle;\nuse super::stages::{NeedsClOrdID, NeedsOrderQty, NeedsRawData, Ready};\n\n"
+            "use std::marker::PhantomData;\n\nuse refix_message::{Decimal, IntoOption, MessageBuilder, Tag, WriteError};\n\nuse super::super::NewOrderSingle;\nuse super::stages::{NeedsClOrdID, NeedsOrderQty, NeedsRawData, Ready};\n\n"
         ));
     }
 

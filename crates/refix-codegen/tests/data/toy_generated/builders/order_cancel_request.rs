@@ -3,7 +3,7 @@
 
 use std::marker::PhantomData;
 
-use refix_message::{MessageBuilder, Tag, WriteError};
+use refix_message::{Decimal, IntoOption, MessageBuilder, Tag, WriteError};
 
 use super::super::{OrdType, OrderCancelRequest};
 use super::stages::{NeedsClOrdID, NeedsOrdType, NeedsOrigClOrdID, Ready};
@@ -48,6 +48,13 @@ impl OrderCancelRequestBuilder<NeedsOrdType> {
 }
 
 impl OrderCancelRequestBuilder {
+    /// The `Price` (44) field.
+    #[doc(alias = "Price")]
+    pub fn price(mut self, value: impl IntoOption<Decimal>) -> Self {
+        self.0.write_decimal(Tag(44), value);
+        self
+    }
+
     /// Returns the message, or the first value that could not be written.
     pub fn build(self) -> Result<OrderCancelRequest, WriteError> {
         self.0.finish().map(OrderCancelRequest::from_raw)

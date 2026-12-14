@@ -538,9 +538,9 @@ pub use self::{
 
 use std::marker::PhantomData;
 
-use refix_message::{MessageBuilder, Tag, WriteError};
+use refix_message::{IntoOption, MessageBuilder, Tag, WriteError};
 
-use super::super::NewOrderSingle;
+use super::super::{NewOrderSingle, OrdType};
 use super::stages::{NeedsClOrdID, Ready};
 
 /// Builds the `NewOrderSingle` (35=D) message.
@@ -565,6 +565,27 @@ impl NewOrderSingleBuilder<NeedsClOrdID> {
 }
 
 impl NewOrderSingleBuilder {
+    /// The `OrderQty` (38) field.
+    #[doc(alias = "OrderQty")]
+    pub fn order_qty(mut self, value: impl IntoOption<i64>) -> Self {
+        self.0.write_int(Tag(38), value);
+        self
+    }
+
+    /// The `Price` (44) field.
+    #[doc(alias = "Price")]
+    pub fn price_raw<'a>(mut self, value: impl IntoOption<&'a [u8]>) -> Self {
+        self.0.write(Tag(44), value);
+        self
+    }
+
+    /// The `OrdType` (40) field.
+    #[doc(alias = "OrdType")]
+    pub fn ord_type<'a>(mut self, value: impl IntoOption<OrdType<'a>>) -> Self {
+        self.0.write_str(Tag(40), value.into_option().map(OrdType::value));
+        self
+    }
+
     /// Returns the message, or the first value that could not be written.
     pub fn build(self) -> Result<NewOrderSingle, WriteError> {
         self.0.finish().map(NewOrderSingle::from_raw)

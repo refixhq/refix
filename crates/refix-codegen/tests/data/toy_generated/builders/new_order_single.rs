@@ -3,9 +3,9 @@
 
 use std::marker::PhantomData;
 
-use refix_message::{MessageBuilder, Tag, WriteError};
+use refix_message::{Date, Decimal, IntoOption, MessageBuilder, MonthYear, Tag, Time, WriteError};
 
-use super::super::NewOrderSingle;
+use super::super::{NewOrderSingle, OrdType};
 use super::stages::{NeedsClOrdID, Ready};
 
 /// Builds the `NewOrderSingle` (35=D) message.
@@ -30,6 +30,48 @@ impl NewOrderSingleBuilder<NeedsClOrdID> {
 }
 
 impl NewOrderSingleBuilder {
+    /// The `Price` (44) field.
+    #[doc(alias = "Price")]
+    pub fn price(mut self, value: impl IntoOption<Decimal>) -> Self {
+        self.0.write_decimal(Tag(44), value);
+        self
+    }
+
+    /// The `SettlDate` (64) field.
+    #[doc(alias = "SettlDate")]
+    pub fn settl_date(mut self, value: impl IntoOption<Date>) -> Self {
+        self.0.write_date(Tag(64), value);
+        self
+    }
+
+    /// The `MaturityMonthYear` (200) field.
+    #[doc(alias = "MaturityMonthYear")]
+    pub fn maturity_month_year(mut self, value: impl IntoOption<MonthYear>) -> Self {
+        self.0.write_month_year(Tag(200), value);
+        self
+    }
+
+    /// The `LocateReqd` (114) field.
+    #[doc(alias = "LocateReqd")]
+    pub fn locate_reqd(mut self, value: impl IntoOption<bool>) -> Self {
+        self.0.write_bool(Tag(114), value);
+        self
+    }
+
+    /// The `MDEntryTime` (273) field.
+    #[doc(alias = "MDEntryTime")]
+    pub fn md_entry_time(mut self, value: impl IntoOption<Time>) -> Self {
+        self.0.write_time(Tag(273), value);
+        self
+    }
+
+    /// The `OrdType` (40) field.
+    #[doc(alias = "OrdType")]
+    pub fn ord_type<'a>(mut self, value: impl IntoOption<OrdType<'a>>) -> Self {
+        self.0.write_str(Tag(40), value.into_option().map(OrdType::value));
+        self
+    }
+
     /// Returns the message, or the first value that could not be written.
     pub fn build(self) -> Result<NewOrderSingle, WriteError> {
         self.0.finish().map(NewOrderSingle::from_raw)
