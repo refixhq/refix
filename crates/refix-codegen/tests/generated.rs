@@ -9,7 +9,7 @@ use refix_codegen::rust::generate;
 use refix_dictionary::quickfix;
 use refix_message::{
     Date, Decimal, Invalid, MonthYear, Outbound, RawMessage, ReadError, Required, Tag, Time,
-    TimePrecision, Tokenizer, UtcTimestamp,
+    TimePrecision, Tokenizer, UtcTimestamp, WriteError,
 };
 use std::borrow::Cow;
 
@@ -18,8 +18,10 @@ use std::borrow::Cow;
 #[path = "data/toy_generated/mod.rs"]
 mod toy;
 
+use toy::builders::{NeedsClOrdID, NeedsOrdType, NeedsOrigClOrdID, OrderCancelRequestBuilder};
 use toy::{
-    ExecInst, Header, Instrument, Logon, MassQuote, Message, NewOrderSingle, OrdType, PartyRole,
+    ExecInst, Header, Instrument, Logon, MassQuote, Message, NewOrderSingle, OrdType,
+    OrderCancelRequest, PartyRole,
 };
 
 const TOY_XML: &str = include_str!("data/toy.xml");
@@ -28,7 +30,7 @@ const TOY_XML: &str = include_str!("data/toy.xml");
 fn checked_in() -> BTreeMap<PathBuf, String> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/toy_generated");
     let mut files = BTreeMap::new();
-    for folder in ["", "components", "messages"] {
+    for folder in ["", "builders", "components", "messages"] {
         for entry in std::fs::read_dir(root.join(folder)).unwrap() {
             let path = entry.unwrap().path();
             if path.extension().is_some_and(|extension| extension == "rs") {
@@ -800,4 +802,47 @@ fn badly_spaced_multiple_values_are_an_error() {
     let order = NewOrderSingle::from_raw(raw);
 
     assert_eq!(order.exec_inst().unwrap_err(), Invalid);
+}
+
+#[test]
+fn a_built_message_holds_its_required_fields_in_the_dictionary_order() {
+    let request = OrderCancelRequest::builder()
+        .orig_cl_ord_id("ORDER-1")
+        .cl_ord_id("ORDER-2")
+        .ord_type(OrdType::Limit)
+        .build()
+        .unwrap();
+
+    assert_eq!(request.to_string(), "41=ORDER-1|11=ORDER-2|40=2");
+    assert_eq!(request.orig_cl_ord_id(), Ok("ORDER-1"));
+    assert_eq!(request.ord_type(), Ok(OrdType::Limit));
+}
+
+#[test]
+fn a_builder_is_at_the_stage_of_the_member_it_takes_next() {
+    let started: OrderCancelRequestBuilder<NeedsOrigClOrdID> = OrderCancelRequest::builder();
+    let second: OrderCancelRequestBuilder<NeedsClOrdID> = started.orig_cl_ord_id("ORDER-1");
+    let third: OrderCancelRequestBuilder<NeedsOrdType> = second.cl_ord_id("ORDER-2");
+    let ready: OrderCancelRequestBuilder = third.ord_type(OrdType::Market);
+
+    assert!(ready.build().is_ok());
+}
+
+#[test]
+fn a_message_with_no_required_member_builds_at_once() {
+    let logon = Logon::builder().build().unwrap();
+
+    assert!(logon.raw().bytes().is_empty());
+}
+
+#[test]
+fn build_returns_the_first_value_that_could_not_be_written() {
+    let built = OrderCancelRequest::builder()
+        .orig_cl_ord_id("")
+        .cl_ord_id("ORDER\x012")
+        .ord_type(OrdType::Limit)
+        .build();
+
+    let tag = Tag(41);
+    assert_eq!(built.err(), Some(WriteError::EmptyValue { tag }));
 }

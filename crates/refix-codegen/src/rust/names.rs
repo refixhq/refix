@@ -4,9 +4,10 @@ use refix_dictionary::spec::Field;
 use refix_dictionary::{Dictionary, MemberContext, Tag, dictionary};
 
 use super::Error;
+use super::builders::staged_fields;
 use super::naming::{
-    component_accessor_name, group_accessor_name, group_type_name, method_name, numbered_variant,
-    variant_name,
+    builder_type_name, component_accessor_name, group_accessor_name, group_type_name, method_name,
+    numbered_variant, stage_name, variant_name,
 };
 use crate::Warning;
 use crate::components::components;
@@ -30,19 +31,23 @@ const ROOT: &[&str] = &[
     "KnownTags",
     "LazyKnownTags",
     "Message",
+    "MessageBuilder",
     "MonthYear",
     "MultipleValues",
     "None",
     "Ok",
     "Option",
+    "PhantomData",
     "RawMessage",
     "ReadError",
+    "Ready",
     "Result",
     "Some",
     "Tag",
     "Time",
     "Trailer",
     "UtcTimestamp",
+    "WriteError",
     "bool",
     "i64",
     "refix_message",
@@ -56,6 +61,8 @@ const ROOT: &[&str] = &[
 /// The constants and methods every message defines.
 const MESSAGE: &[&str] = &[
     "MSG_TYPE",
+    "build",
+    "builder",
     "from_raw",
     "header",
     "known_tags",
@@ -111,6 +118,9 @@ impl Names {
             names
                 .component_accessors
                 .insert(name.to_owned(), component_accessor_name(name)?);
+        }
+        for message in dictionary.messages() {
+            claim_builder(message, &mut root)?;
         }
         for section in [Section::Header, Section::Trailer] {
             names.name_accessors(
@@ -243,6 +253,23 @@ impl Names {
     pub(super) fn component_accessor(&self, component: dictionary::Component<'_>) -> &str {
         &self.component_accessors[component.name()]
     }
+}
+
+/// Takes the names of a message's builder and the stages it goes through.
+///
+/// They are taken at the root, though the root does not offer them, because a builder's file
+/// imports the root's types beside them. A stage is shared by every member of its name.
+fn claim_builder(message: dictionary::Message<'_>, root: &mut Namespace) -> Result<(), Error> {
+    let name = message.name();
+    root.claim(&builder_type_name(name), Owner::Message(name.to_owned()))?;
+    for field in staged_fields(message) {
+        let owner = Owner::Field(field.name.clone());
+        let stage = stage_name(&field.name);
+        if root.owner(&stage) != Some(&owner) {
+            root.claim(&stage, owner)?;
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -465,6 +492,33 @@ mod tests {
                 first: Owner::Field("OrderQty".to_owned()),
                 second: Owner::Field("OrderQTY".to_owned()),
             }
+        );
+    }
+
+    #[test]
+    fn an_accessor_named_like_the_method_that_builds_clashes() {
+        assert_eq!(
+            clash(vec![field("Build", 9000, DataType::String)]),
+            NameClash {
+                name: "build".to_owned(),
+                first: Owner::Generated,
+                second: Owner::Field("Build".to_owned()),
+            }
+        );
+    }
+
+    #[test]
+    fn an_enum_named_like_a_builder_yields() {
+        let dictionary = message_with(vec![with_values(
+            field("NewOrderSingleBuilder", 9000, DataType::Char),
+            &[("1", "FIRST")],
+        )]);
+
+        let names = Names::new(&dictionary, &mut Vec::new()).unwrap();
+
+        assert_eq!(
+            names.enum_type(&dictionary.fields()[0]),
+            "NewOrderSingleBuilderEnum"
         );
     }
 

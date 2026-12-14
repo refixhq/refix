@@ -1,5 +1,6 @@
 #![doc = include_str!("../README.md")]
 
+mod builder;
 mod dialect;
 pub mod framing;
 pub mod group;
@@ -18,6 +19,7 @@ mod tokenizer;
 mod value;
 mod writer;
 
+pub use builder::MessageBuilder;
 pub use dialect::Dialect;
 pub use group::{
     Group, GroupLayout, GroupTable, GroupTableError, Instances, KnownTags, LazyKnownTags,

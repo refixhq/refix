@@ -3,6 +3,8 @@
 
 use refix_message::{Dialect, RawMessage, Tag};
 
+/// The builders of the messages, and the stages they go through.
+pub mod builders;
 mod components;
 mod enums;
 mod messages;
