@@ -4,11 +4,14 @@ use refix_dictionary::spec::Field;
 use refix_dictionary::{Dictionary, Tag, dictionary};
 
 use super::docs::{code, member_docs, plain};
+use super::groups::{instance_groups, shared_groups};
+use super::messages::message_groups;
 use super::modules::{File, Uses, emit_use};
 use super::names::Names;
-use super::naming::{builder_type_name, stage_name};
+use super::naming::{builder_type_name, instances_builder_type_name, stage_name};
 use crate::components::components;
 use crate::conversion::Conversion;
+use crate::groups::instance_context;
 use crate::namespace::Owner;
 
 /// The module of the builders, which the root offers as it is.
@@ -20,27 +23,41 @@ const READY: &str = "Ready";
 /// The type that the file of the stages is named after.
 const STAGES: &str = "Stages";
 
-/// The files in `builders`: the builder of every component, the builder of every message, then
-/// the stages they go through.
+/// The files in `builders`: the builders of every group that a component declares, the builder
+/// of every component, the builder of every message, then the stages they go through.
 ///
 /// A builder asks for the required members in the dictionary's order, one stage for each. At the
 /// last stage it takes the optional members in any order, and the builder of a message builds
-/// it.
+/// it. The builders of a group that a message declares follow the builder of the message.
 pub(super) fn builder_files(dictionary: &Dictionary, names: &Names) -> Vec<File> {
     let mut required = BTreeSet::new();
     let mut files = Vec::new();
+    for group in shared_groups(dictionary) {
+        let mut imports = Imports::default();
+        let builders = emit_group_builders(group, names, &mut imports);
+        let name = names.group_type(group);
+        let owner = Owner::Group(instance_context(group));
+        let types = group_builder_types(group, names);
+        files.push(builder_file(name, owner, types, &builders, &imports));
+        required.append(&mut imports.required);
+    }
     for component in components(dictionary) {
+        let name = component.name();
         let mut imports = Imports::default();
         let builder = emit_component_builder(component, names, &mut imports);
-        let owner = Owner::Component(component.name().to_owned());
-        files.push(builder_file(component.name(), owner, &builder, &imports));
+        let owner = Owner::Component(name.to_owned());
+        let types = vec![builder_type_name(name)];
+        files.push(builder_file(name, owner, types, &builder, &imports));
         required.append(&mut imports.required);
     }
     for message in dictionary.messages() {
+        let name = message.name();
         let mut imports = Imports::default();
         let builder = emit_message_builder(message, names, &mut imports);
-        let owner = Owner::Message(message.name().to_owned());
-        files.push(builder_file(message.name(), owner, &builder, &imports));
+        let owner = Owner::Message(name.to_owned());
+        let mut types = vec![builder_type_name(name)];
+        types.extend(message_groups(message).flat_map(|group| group_builder_types(group, names)));
+        files.push(builder_file(name, owner, types, &builder, &imports));
         required.append(&mut imports.required);
     }
     if !files.is_empty() {
@@ -62,36 +79,90 @@ pub(super) fn builder_files(dictionary: &Dictionary, names: &Names) -> Vec<File>
 ///
 /// A stage is one type for every builder that takes a member of its name, so it is listed once,
 /// after the first of those members.
-pub(super) fn builder_types(dictionary: &Dictionary) -> Vec<(String, Owner)> {
-    let components = components(dictionary).into_iter().map(|component| {
+pub(super) fn builder_types(dictionary: &Dictionary, names: &Names) -> Vec<(String, Owner)> {
+    let mut types = Types::default();
+    for group in shared_groups(dictionary) {
+        types.add_group(group, names);
+    }
+    for component in components(dictionary) {
         let owner = Owner::Component(component.name().to_owned());
-        (component.name(), owner, settable(component.members()).0)
-    });
-    let messages = dictionary.messages().map(|message| {
+        types.add(builder_type_name(component.name()), owner);
+        types.add_stages(component.members());
+    }
+    for message in dictionary.messages() {
         let owner = Owner::Message(message.name().to_owned());
-        (message.name(), owner, settable(message.members()).0)
-    });
-    let mut types = Vec::new();
-    let mut stages = BTreeSet::new();
-    for (name, owner, required) in components.chain(messages) {
-        types.push((builder_type_name(name), owner));
-        for member in required {
+        types.add(builder_type_name(message.name()), owner);
+        types.add_stages(message.members());
+        for group in message_groups(message) {
+            types.add_group(group, names);
+        }
+    }
+    types.named
+}
+
+/// The types that builders define, as they are found.
+#[derive(Default)]
+struct Types {
+    /// Each type, with what it is named after.
+    named: Vec<(String, Owner)>,
+    /// The stages among them.
+    stages: BTreeSet<String>,
+}
+
+impl Types {
+    fn add(&mut self, name: String, owner: Owner) {
+        self.named.push((name, owner));
+    }
+
+    /// Adds the stages of the required ones among `members`, each unless it is there.
+    fn add_stages<'a>(&mut self, members: impl Iterator<Item = dictionary::Member<'a>>) {
+        for member in settable(members).0 {
             let stage = stage_name(member.name());
-            if stages.insert(stage.clone()) {
-                types.push((stage, member.owner()));
+            if self.stages.insert(stage.clone()) {
+                self.add(stage, member.owner());
             }
         }
     }
+
+    /// Adds the builders of `group` and of the groups that its instances declare.
+    fn add_group(&mut self, group: dictionary::Group<'_>, names: &Names) {
+        let instance = names.group_type(group);
+        let owner = || Owner::Group(instance_context(group));
+        self.add(instances_builder_type_name(instance), owner());
+        self.add(builder_type_name(instance), owner());
+        self.add_stages(group.members());
+        for nested in instance_groups(group) {
+            self.add_group(nested, names);
+        }
+    }
+}
+
+/// The builders that the file of `group` defines: its own, then those of the groups that its
+/// instances declare.
+fn group_builder_types(group: dictionary::Group<'_>, names: &Names) -> Vec<String> {
+    let instance = names.group_type(group);
+    let mut types = vec![
+        instances_builder_type_name(instance),
+        builder_type_name(instance),
+    ];
+    types.extend(instance_groups(group).flat_map(|nested| group_builder_types(nested, names)));
     types
 }
 
-/// The file of the builder of `name`, which is the code of `builder` after its `imports`.
-fn builder_file(name: &str, owner: Owner, builder: &str, imports: &Imports) -> File {
+/// The file named `name` that defines the builders `types`, which is the code of `builders`
+/// after its `imports`.
+fn builder_file(
+    name: &str,
+    owner: Owner,
+    types: Vec<String>,
+    builders: &str,
+    imports: &Imports,
+) -> File {
     File {
         name: name.to_owned(),
         owner,
-        code: format!("{}\n{builder}", imports.emit()),
-        uses: defining(vec![builder_type_name(name)]),
+        code: format!("{}\n{builders}", imports.emit()),
+        uses: defining(types),
     }
 }
 
@@ -161,8 +232,8 @@ fn emit_stages(required: &BTreeSet<String>) -> String {
 struct Builder {
     /// The name of the type.
     name: String,
-    /// Whether it borrows the builder of the message it writes into, as that of a component
-    /// does.
+    /// Whether it borrows the builder of the message it writes into, as that of a component or
+    /// of a group instance does.
     borrows: bool,
 }
 
@@ -175,10 +246,10 @@ impl Builder {
         }
     }
 
-    /// The builder of the component named `component`.
-    fn of_component(component: &str) -> Self {
+    /// The builder of the component or group instance named `part`.
+    fn of_part(part: &str) -> Self {
         Self {
-            name: builder_type_name(component),
+            name: builder_type_name(part),
             borrows: true,
         }
     }
@@ -320,6 +391,7 @@ fn emit_message_builder(
         names,
         imports,
     ));
+    items.extend(message_groups(message).map(|group| emit_group_builders(group, names, imports)));
     items.join("\n")
 }
 
@@ -330,7 +402,7 @@ fn emit_component_builder(
     imports: &mut Imports,
 ) -> String {
     let name = component.name();
-    let builder = Builder::of_component(name);
+    let builder = Builder::of_part(name);
     let (required, optional) = settable(component.members());
     imports.runtime.insert("MessageBuilder");
 
@@ -342,6 +414,46 @@ fn emit_component_builder(
     items.extend(emit_setters(
         &builder, &required, &optional, None, names, imports,
     ));
+    items.join("\n")
+}
+
+/// The builders of a group.
+fn emit_group_builders(
+    group: dictionary::Group<'_>,
+    names: &Names,
+    imports: &mut Imports,
+) -> String {
+    let instance = names.group_type(group);
+    let instances = instances_builder_type_name(instance);
+    let builder = Builder::of_part(instance);
+    let (required, optional) = settable(group.members());
+    let started = builder.at(&first_stage(&required), "'_");
+    let ready = builder.at(READY, "'_");
+    let begun = format!("{}(self.0.begin_instance(), PhantomData)", builder.name);
+    let count_field = group.count_field();
+    let group_docs = format!(
+        "the {} ({}) group",
+        code(&count_field.name),
+        count_field.tag
+    );
+    imports.runtime.extend(["GroupBuilder", "MessageBuilder"]);
+
+    let mut items = vec![
+        format!(
+            "/// Adds the instances of {group_docs} to the message being built.\npub struct {instances}<{BORROWED}>(pub(super) GroupBuilder<{BORROWED}>);\n"
+        ),
+        format!(
+            "impl {instances}<'_> {{\n    /// Adds an instance, whose members `fields` sets.\n    pub fn instance(\n        mut self,\n        fields: impl FnOnce({started}) -> {ready},\n    ) -> Self {{\n        fields({begun});\n        self\n    }}\n\n    /// Adds an instance for each of the `items`, whose members `fields` sets from the item.\n    pub fn instances<T>(\n        mut self,\n        items: impl IntoIterator<Item = T>,\n        mut fields: impl FnMut({started}, T) -> {ready},\n    ) -> Self {{\n        for item in items {{\n            fields({begun}, item);\n        }}\n        self\n    }}\n}}\n"
+        ),
+        format!(
+            "/// Writes an instance of {group_docs} into the message being built.\n///\n/// `Stage` is the required member it takes next.\npub struct {}<{BORROWED}, Stage = {READY}>(\n    pub(super) &{BORROWED} mut MessageBuilder,\n    pub(super) PhantomData<Stage>,\n);\n",
+            builder.name,
+        ),
+    ];
+    items.extend(emit_setters(
+        &builder, &required, &optional, None, names, imports,
+    ));
+    items.extend(instance_groups(group).map(|nested| emit_group_builders(nested, names, imports)));
     items.join("\n")
 }
 
@@ -576,7 +688,7 @@ fn emit_setter(
         }
         Settable::Component(component) => {
             let name = names.component_accessor(component);
-            let part = Builder::of_component(component.name());
+            let part = Builder::of_part(component.name());
             let required = settable(component.members()).0;
             imports.builders.insert(part.name.clone());
             imports
@@ -609,7 +721,7 @@ fn enum_type(field: &Field, names: &Names, imports: &mut Imports) -> String {
 
 #[cfg(test)]
 mod tests {
-    use refix_dictionary::quickfix;
+    use refix_dictionary::{MemberContext, quickfix};
 
     use super::{builder_files, builder_types};
     use crate::Owner;
@@ -635,6 +747,14 @@ mod tests {
       <field name="ExecInst" required="N"/>
       <field name="DeskOrderHandlingInst" required="N"/>
     </message>
+    <message name="News" msgtype="B" msgcat="app">
+      <group name="NoLinesOfText" required="N">
+        <field name="Text" required="N"/>
+        <group name="NoRoutingIDs" required="N">
+          <field name="RoutingID" required="N"/>
+        </group>
+      </group>
+    </message>
   </messages>
   <trailer/>
   <components/>
@@ -658,6 +778,10 @@ mod tests {
       <value enum="1" description="NOT_HELD"/>
     </field>
     <field number="1035" name="DeskOrderHandlingInst" type="MULTIPLESTRINGVALUE"/>
+    <field number="33" name="NoLinesOfText" type="NUMINGROUP"/>
+    <field number="58" name="Text" type="STRING"/>
+    <field number="215" name="NoRoutingIDs" type="NUMINGROUP"/>
+    <field number="217" name="RoutingID" type="STRING"/>
   </fields>
 </fix>"#;
 
@@ -762,6 +886,8 @@ mod tests {
                 "NeedsClOrdID",
                 "NeedsOrderQty",
                 "NeedsRawData",
+                "NeedsRoutingID",
+                "NeedsText",
                 "NeedsTradeCondition"
             ]
         );
@@ -829,13 +955,78 @@ mod tests {
     }
 
     #[test]
+    fn a_group_has_a_builder_that_adds_its_instances() {
+        let code = code_with_components("SecAltIDGrp");
+
+        assert!(code.contains(
+            "/// Adds the instances of the `NoSecurityAltID` (454) group to the message being built.\npub struct SecAltIDGrpInstancesBuilder<'a>(pub(super) GroupBuilder<'a>);\n"
+        ));
+        assert!(code.contains(
+            "    pub fn instance(\n        mut self,\n        fields: impl FnOnce(SecAltIDGrpBuilder<'_, NeedsSecurityAltID>) -> SecAltIDGrpBuilder<'_>,\n    ) -> Self {\n        fields(SecAltIDGrpBuilder(self.0.begin_instance(), PhantomData));\n        self\n    }\n"
+        ));
+        assert!(code.contains(
+            "    pub fn instances<T>(\n        mut self,\n        items: impl IntoIterator<Item = T>,\n        mut fields: impl FnMut(SecAltIDGrpBuilder<'_, NeedsSecurityAltID>, T) -> SecAltIDGrpBuilder<'_>,\n    ) -> Self {\n        for item in items {\n            fields(SecAltIDGrpBuilder(self.0.begin_instance(), PhantomData), item);\n        }\n        self\n    }\n"
+        ));
+    }
+
+    #[test]
+    fn an_instance_starts_at_the_stage_of_its_first_field_whatever_its_flag() {
+        let code = code_with_components("SecAltIDGrp");
+
+        assert!(code.contains(
+            "pub struct SecAltIDGrpBuilder<'a, Stage = Ready>(\n    pub(super) &'a mut MessageBuilder,\n    pub(super) PhantomData<Stage>,\n);\n"
+        ));
+        assert!(code.contains(
+            "impl<'a> SecAltIDGrpBuilder<'a, NeedsSecurityAltID> {\n    /// The `SecurityAltID` (455) field.\n    #[doc(alias = \"SecurityAltID\")]\n    pub fn security_alt_id(self, value: &str) -> SecAltIDGrpBuilder<'a> {\n"
+        ));
+    }
+
+    #[test]
+    fn the_builders_of_a_group_that_a_message_declares_follow_its_builder() {
+        let files = files();
+        let news = files.iter().find(|file| file.name == "News").unwrap();
+
+        assert_eq!(
+            news.uses.defined,
+            [
+                "NewsBuilder",
+                "NewsLinesOfTextInstancesBuilder",
+                "NewsLinesOfTextBuilder",
+                "NewsLinesOfTextRoutingIDsInstancesBuilder",
+                "NewsLinesOfTextRoutingIDsBuilder",
+            ]
+        );
+        let builder = news.code.find("pub struct NewsBuilder<").unwrap();
+        let lines = news
+            .code
+            .find("pub struct NewsLinesOfTextBuilder<")
+            .unwrap();
+        let routing_ids = news
+            .code
+            .find("pub struct NewsLinesOfTextRoutingIDsBuilder<");
+        assert!(builder < lines && lines < routing_ids.unwrap());
+    }
+
+    #[test]
     fn the_types_of_the_builders_are_each_named_once() {
-        let types = builder_types(&instrument_dictionary());
+        let dictionary = instrument_dictionary();
+        let names = Names::new(&dictionary, &mut Vec::new()).unwrap();
+
+        let types = builder_types(&dictionary, &names);
 
         let component = |name: &str| Owner::Component(name.to_owned());
+        let group = Owner::Group(
+            MemberContext::Component("SecAltIDGrp".to_owned()).group("NoSecurityAltID"),
+        );
         assert_eq!(
             types,
             [
+                ("SecAltIDGrpInstancesBuilder".to_owned(), group.clone()),
+                ("SecAltIDGrpBuilder".to_owned(), group),
+                (
+                    "NeedsSecurityAltID".to_owned(),
+                    Owner::Field("SecurityAltID".to_owned())
+                ),
                 ("InstrumentBuilder".to_owned(), component("Instrument")),
                 ("NeedsSymbol".to_owned(), Owner::Field("Symbol".to_owned())),
                 ("SecurityXMLBuilder".to_owned(), component("SecurityXML")),

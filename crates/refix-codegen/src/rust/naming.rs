@@ -74,9 +74,14 @@ pub(super) fn component_accessor_name(component: &str) -> Result<String, Error> 
     })
 }
 
-/// The type that builds the message or component named `class`.
+/// The type that builds the message, component or group instance named `class`.
 pub(super) fn builder_type_name(class: &str) -> String {
     format!("{class}Builder")
+}
+
+/// The type that adds the instances of a group, which are of the type named `instance`.
+pub(super) fn instances_builder_type_name(instance: &str) -> String {
+    format!("{instance}InstancesBuilder")
 }
 
 /// The type of the stage at which a builder takes the required member named `member`.

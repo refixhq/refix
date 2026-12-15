@@ -8,6 +8,9 @@ mod mass_quote;
 mod new_order_single;
 mod order_cancel_request;
 mod order_qty_data;
+mod parties;
+mod ptys_sub_grp;
+mod sec_alt_id_grp;
 mod security_xml;
 mod stages;
 
@@ -15,14 +18,21 @@ mod stages;
 pub use self::{
     commission_data::CommissionDataBuilder,
     instrument::InstrumentBuilder,
-    logon::LogonBuilder,
-    mass_quote::MassQuoteBuilder,
+    logon::{LogonBuilder, LogonMsgTypesBuilder, LogonMsgTypesInstancesBuilder},
+    mass_quote::{
+        MassQuoteBuilder, MassQuoteQuoteSetsBuilder, MassQuoteQuoteSetsInstancesBuilder,
+        MassQuoteQuoteSetsQuoteEntriesBuilder, MassQuoteQuoteSetsQuoteEntriesInstancesBuilder,
+    },
     new_order_single::NewOrderSingleBuilder,
     order_cancel_request::OrderCancelRequestBuilder,
     order_qty_data::OrderQtyDataBuilder,
+    parties::{PartiesBuilder, PartiesInstancesBuilder},
+    ptys_sub_grp::{PtysSubGrpBuilder, PtysSubGrpInstancesBuilder},
+    sec_alt_id_grp::{SecAltIDGrpBuilder, SecAltIDGrpInstancesBuilder},
     security_xml::SecurityXMLBuilder,
     stages::{
         NeedsClOrdID, NeedsCommission, NeedsInstrument, NeedsOrdType, NeedsOrderQtyData,
-        NeedsOrigClOrdID, NeedsQuoteID, Ready,
+        NeedsOrigClOrdID, NeedsPartyID, NeedsPartySubID, NeedsQuoteEntryID, NeedsQuoteID,
+        NeedsQuoteSetID, NeedsRefMsgType, NeedsSecurityAltID, Ready,
     },
 };

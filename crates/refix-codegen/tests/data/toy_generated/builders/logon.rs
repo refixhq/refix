@@ -3,10 +3,10 @@
 
 use std::marker::PhantomData;
 
-use refix_message::{MessageBuilder, WriteError};
+use refix_message::{GroupBuilder, MessageBuilder, Tag, WriteError};
 
 use super::super::Logon;
-use super::stages::Ready;
+use super::stages::{NeedsRefMsgType, Ready};
 
 /// Builds the `Logon` (35=A) message.
 ///
@@ -24,5 +24,48 @@ impl LogonBuilder {
     /// Returns the message, or the first value that could not be written.
     pub fn build(self) -> Result<Logon, WriteError> {
         self.0.finish().map(Logon::from_raw)
+    }
+}
+
+/// Adds the instances of the `NoMsgTypes` (384) group to the message being built.
+pub struct LogonMsgTypesInstancesBuilder<'a>(pub(super) GroupBuilder<'a>);
+
+impl LogonMsgTypesInstancesBuilder<'_> {
+    /// Adds an instance, whose members `fields` sets.
+    pub fn instance(
+        mut self,
+        fields: impl FnOnce(LogonMsgTypesBuilder<'_, NeedsRefMsgType>) -> LogonMsgTypesBuilder<'_>,
+    ) -> Self {
+        fields(LogonMsgTypesBuilder(self.0.begin_instance(), PhantomData));
+        self
+    }
+
+    /// Adds an instance for each of the `items`, whose members `fields` sets from the item.
+    pub fn instances<T>(
+        mut self,
+        items: impl IntoIterator<Item = T>,
+        mut fields: impl FnMut(LogonMsgTypesBuilder<'_, NeedsRefMsgType>, T) -> LogonMsgTypesBuilder<'_>,
+    ) -> Self {
+        for item in items {
+            fields(LogonMsgTypesBuilder(self.0.begin_instance(), PhantomData), item);
+        }
+        self
+    }
+}
+
+/// Writes an instance of the `NoMsgTypes` (384) group into the message being built.
+///
+/// `Stage` is the required member it takes next.
+pub struct LogonMsgTypesBuilder<'a, Stage = Ready>(
+    pub(super) &'a mut MessageBuilder,
+    pub(super) PhantomData<Stage>,
+);
+
+impl<'a> LogonMsgTypesBuilder<'a, NeedsRefMsgType> {
+    /// The `RefMsgType` (372) field.
+    #[doc(alias = "RefMsgType")]
+    pub fn ref_msg_type(self, value: &str) -> LogonMsgTypesBuilder<'a> {
+        self.0.write_str(Tag(372), value);
+        LogonMsgTypesBuilder(self.0, PhantomData)
     }
 }
