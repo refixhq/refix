@@ -7,7 +7,7 @@ use refix_message::{GroupBuilder, IntoOption, MessageBuilder, Tag, WriteError};
 
 use super::super::MassQuote;
 use super::InstrumentBuilder;
-use super::stages::{NeedsQuoteEntryID, NeedsQuoteID, NeedsQuoteSetID, Ready};
+use super::stages::{NeedsQuoteEntryID, NeedsQuoteID, NeedsQuoteSetID, NeedsQuoteSets, Ready};
 
 /// Builds the `MassQuote` (35=i) message.
 ///
@@ -24,8 +24,20 @@ impl MassQuote {
 impl MassQuoteBuilder<NeedsQuoteID> {
     /// The `QuoteID` (117) field.
     #[doc(alias = "QuoteID")]
-    pub fn quote_id(mut self, value: &str) -> MassQuoteBuilder {
+    pub fn quote_id(mut self, value: &str) -> MassQuoteBuilder<NeedsQuoteSets> {
         self.0.write_str(Tag(117), value);
+        MassQuoteBuilder(self.0, PhantomData)
+    }
+}
+
+impl MassQuoteBuilder<NeedsQuoteSets> {
+    /// The `NoQuoteSets` (296) group, whose instances `instances` adds.
+    #[doc(alias = "NoQuoteSets")]
+    pub fn quote_sets(
+        mut self,
+        instances: impl FnOnce(MassQuoteQuoteSetsInstancesBuilder<'_>) -> MassQuoteQuoteSetsInstancesBuilder<'_>,
+    ) -> MassQuoteBuilder {
+        instances(MassQuoteQuoteSetsInstancesBuilder(self.0.begin_group(Tag(296)))).0.finish();
         MassQuoteBuilder(self.0, PhantomData)
     }
 }
@@ -77,6 +89,18 @@ impl<'a> MassQuoteQuoteSetsBuilder<'a, NeedsQuoteSetID> {
     pub fn quote_set_id(self, value: &str) -> MassQuoteQuoteSetsBuilder<'a> {
         self.0.write_str(Tag(302), value);
         MassQuoteQuoteSetsBuilder(self.0, PhantomData)
+    }
+}
+
+impl MassQuoteQuoteSetsBuilder<'_> {
+    /// The `NoQuoteEntries` (295) group, whose instances `instances` adds.
+    #[doc(alias = "NoQuoteEntries")]
+    pub fn quote_entries(
+        self,
+        instances: impl FnOnce(MassQuoteQuoteSetsQuoteEntriesInstancesBuilder<'_>) -> MassQuoteQuoteSetsQuoteEntriesInstancesBuilder<'_>,
+    ) -> Self {
+        instances(MassQuoteQuoteSetsQuoteEntriesInstancesBuilder(self.0.begin_group(Tag(295)))).0.finish();
+        self
     }
 }
 

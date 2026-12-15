@@ -6,6 +6,7 @@ use std::marker::PhantomData;
 use refix_message::{GroupBuilder, IntoOption, MessageBuilder, Tag};
 
 use super::super::PartyRole;
+use super::PtysSubGrpInstancesBuilder;
 use super::stages::{NeedsPartyID, Ready};
 
 /// Adds the instances of the `NoPartyIDs` (453) group to the message being built.
@@ -56,6 +57,16 @@ impl PartiesBuilder<'_> {
     #[doc(alias = "PartyRole")]
     pub fn party_role(self, value: impl IntoOption<PartyRole>) -> Self {
         self.0.write_int(Tag(452), value.into_option().map(PartyRole::value));
+        self
+    }
+
+    /// The `NoPartySubIDs` (802) group, whose instances `instances` adds.
+    #[doc(alias = "NoPartySubIDs")]
+    pub fn party_sub_ids(
+        self,
+        instances: impl FnOnce(PtysSubGrpInstancesBuilder<'_>) -> PtysSubGrpInstancesBuilder<'_>,
+    ) -> Self {
+        instances(PtysSubGrpInstancesBuilder(self.0.begin_group(Tag(802)))).0.finish();
         self
     }
 }

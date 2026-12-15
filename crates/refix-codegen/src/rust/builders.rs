@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use refix_dictionary::spec::Field;
-use refix_dictionary::{Dictionary, Tag, dictionary};
+use refix_dictionary::{Dictionary, MemberContext, Tag, dictionary};
 
 use super::docs::{code, member_docs, plain};
 use super::groups::{instance_groups, shared_groups};
@@ -13,6 +13,7 @@ use crate::components::components;
 use crate::conversion::Conversion;
 use crate::groups::instance_context;
 use crate::namespace::Owner;
+use crate::naming::group_member_name;
 
 /// The module of the builders, which the root offers as it is.
 pub(super) const BUILDERS: &str = "builders";
@@ -181,7 +182,7 @@ struct Imports {
     runtime: BTreeSet<&'static str>,
     /// The generated types, which the root offers.
     root: BTreeSet<String>,
-    /// The builders of the components that the file's setters take.
+    /// The builders from other files that the file's setters take.
     builders: BTreeSet<String>,
     /// The required members whose stages the file names.
     required: BTreeSet<String>,
@@ -303,6 +304,7 @@ impl Builder {
 enum Settable<'a> {
     Field(&'a Field),
     Component(dictionary::Component<'a>),
+    Group(dictionary::Group<'a>),
 }
 
 impl<'a> Settable<'a> {
@@ -311,6 +313,7 @@ impl<'a> Settable<'a> {
         match self {
             Self::Field(field) => &field.name,
             Self::Component(component) => component.name(),
+            Self::Group(group) => group_member_name(group),
         }
     }
 
@@ -318,6 +321,7 @@ impl<'a> Settable<'a> {
         match self {
             Self::Field(field) => Owner::Field(field.name.clone()),
             Self::Component(component) => Owner::Component(component.name().to_owned()),
+            Self::Group(group) => Owner::Group(instance_context(group)),
         }
     }
 }
@@ -338,7 +342,8 @@ fn settable<'a>(
         dictionary::Member::Component(component) => {
             Some((Settable::Component(component), component.is_required()))
         }
-        _ => None,
+        dictionary::Member::Group(group) => Some((Settable::Group(group), group.is_required())),
+        dictionary::Member::Field { .. } => None,
     });
     let (required, optional): (Vec<_>, Vec<_>) =
         settable.partition(|(_, is_required)| *is_required);
@@ -703,6 +708,26 @@ fn emit_setter(
                 builder.lent(),
             )
         }
+        Settable::Group(group) => {
+            let name = names.group_accessor(group);
+            let instances = instances_builder_type_name(names.group_type(group));
+            // The builders of a group that a component declares are in a file of their own.
+            if matches!(group.declared_in(), MemberContext::Component(_)) {
+                imports.builders.insert(instances.clone());
+            }
+            imports.runtime.insert("Tag");
+            let count_field = group.count_field();
+            let summary = format!(
+                "The {} ({}) group, whose instances `instances` adds.",
+                code(&count_field.name),
+                count_field.tag
+            );
+            format!(
+                "{}    pub fn {name}(\n        {receiver},\n        instances: impl FnOnce({instances}<'_>) -> {instances}<'_>,\n    ) -> {returns} {{\n        instances({instances}(self.0.begin_group(Tag({})))).0.finish();\n        {returned}\n    }}\n",
+                member_docs(&summary, &count_field.name, name),
+                count_field.tag,
+            )
+        }
     }
 }
 
@@ -748,7 +773,7 @@ mod tests {
       <field name="DeskOrderHandlingInst" required="N"/>
     </message>
     <message name="News" msgtype="B" msgcat="app">
-      <group name="NoLinesOfText" required="N">
+      <group name="NoLinesOfText" required="Y">
         <field name="Text" required="N"/>
         <group name="NoRoutingIDs" required="N">
           <field name="RoutingID" required="N"/>
@@ -884,6 +909,7 @@ mod tests {
             [
                 "Ready",
                 "NeedsClOrdID",
+                "NeedsLinesOfText",
                 "NeedsOrderQty",
                 "NeedsRawData",
                 "NeedsRoutingID",
@@ -942,7 +968,7 @@ mod tests {
         let code = code_with_components("Instrument");
 
         assert!(code.contains(
-            "impl InstrumentBuilder<'_> {\n    /// The `SecurityXML` component, whose members `fields` sets.\n    pub fn security_xml(\n        self,\n        fields: impl FnOnce(SecurityXMLBuilder<'_>) -> SecurityXMLBuilder<'_>,\n    ) -> Self {\n        fields(SecurityXMLBuilder(&mut *self.0, PhantomData));\n        self\n    }\n}\n"
+            "    /// The `SecurityXML` component, whose members `fields` sets.\n    pub fn security_xml(\n        self,\n        fields: impl FnOnce(SecurityXMLBuilder<'_>) -> SecurityXMLBuilder<'_>,\n    ) -> Self {\n        fields(SecurityXMLBuilder(&mut *self.0, PhantomData));\n        self\n    }\n}\n"
         ));
     }
 
@@ -1005,6 +1031,35 @@ mod tests {
             .code
             .find("pub struct NewsLinesOfTextRoutingIDsBuilder<");
         assert!(builder < lines && lines < routing_ids.unwrap());
+    }
+
+    #[test]
+    fn an_optional_group_is_set_at_the_last_stage_through_the_builder_of_its_instances() {
+        let code = code_with_components("Instrument");
+
+        assert!(code.contains(
+            "impl InstrumentBuilder<'_> {\n    /// The `NoSecurityAltID` (454) group, whose instances `instances` adds.\n    #[doc(alias = \"NoSecurityAltID\")]\n    pub fn security_alt_id(\n        self,\n        instances: impl FnOnce(SecAltIDGrpInstancesBuilder<'_>) -> SecAltIDGrpInstancesBuilder<'_>,\n    ) -> Self {\n        instances(SecAltIDGrpInstancesBuilder(self.0.begin_group(Tag(454)))).0.finish();\n        self\n    }\n"
+        ));
+        assert!(code.contains("use super::{SecAltIDGrpInstancesBuilder, SecurityXMLBuilder};\n"));
+    }
+
+    #[test]
+    fn a_required_group_is_a_stage() {
+        let code = code_of("News");
+
+        assert!(code.contains(
+            "impl NewsBuilder<NeedsLinesOfText> {\n    /// The `NoLinesOfText` (33) group, whose instances `instances` adds.\n    #[doc(alias = \"NoLinesOfText\")]\n    pub fn lines_of_text(\n        mut self,\n        instances: impl FnOnce(NewsLinesOfTextInstancesBuilder<'_>) -> NewsLinesOfTextInstancesBuilder<'_>,\n    ) -> NewsBuilder {\n        instances(NewsLinesOfTextInstancesBuilder(self.0.begin_group(Tag(33)))).0.finish();\n        NewsBuilder(self.0, PhantomData)\n    }\n}\n"
+        ));
+    }
+
+    #[test]
+    fn a_builder_does_not_import_the_builders_its_own_file_defines() {
+        let code = code_of("News");
+
+        assert!(code.contains(
+            "use super::super::News;\nuse super::stages::{NeedsLinesOfText, NeedsRoutingID, NeedsText, Ready};\n\n"
+        ));
+        assert!(code.contains("    pub fn routing_ids(\n        self,\n"));
     }
 
     #[test]

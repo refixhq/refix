@@ -37,6 +37,9 @@ pub struct NeedsQuoteID;
 /// The stage of a builder that takes `QuoteSetID` next.
 pub struct NeedsQuoteSetID;
 
+/// The stage of a builder that takes `QuoteSets` next.
+pub struct NeedsQuoteSets;
+
 /// The stage of a builder that takes `RefMsgType` next.
 pub struct NeedsRefMsgType;
 

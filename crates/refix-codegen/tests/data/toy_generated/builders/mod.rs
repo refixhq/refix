@@ -33,6 +33,6 @@ pub use self::{
     stages::{
         NeedsClOrdID, NeedsCommission, NeedsInstrument, NeedsOrdType, NeedsOrderQtyData,
         NeedsOrigClOrdID, NeedsPartyID, NeedsPartySubID, NeedsQuoteEntryID, NeedsQuoteID,
-        NeedsQuoteSetID, NeedsRefMsgType, NeedsSecurityAltID, Ready,
+        NeedsQuoteSetID, NeedsQuoteSets, NeedsRefMsgType, NeedsSecurityAltID, Ready,
     },
 };

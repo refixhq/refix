@@ -6,7 +6,7 @@ use std::marker::PhantomData;
 use refix_message::{Date, Decimal, IntoOption, MessageBuilder, MonthYear, Tag, Time, WriteError};
 
 use super::super::{ExecInst, NewOrderSingle, OrdType};
-use super::{InstrumentBuilder, OrderQtyDataBuilder};
+use super::{InstrumentBuilder, OrderQtyDataBuilder, PartiesInstancesBuilder};
 use super::stages::{NeedsClOrdID, Ready};
 
 /// Builds the `NewOrderSingle` (35=D) message.
@@ -31,6 +31,16 @@ impl NewOrderSingleBuilder<NeedsClOrdID> {
 }
 
 impl NewOrderSingleBuilder {
+    /// The `NoPartyIDs` (453) group, whose instances `instances` adds.
+    #[doc(alias = "NoPartyIDs")]
+    pub fn party_ids(
+        mut self,
+        instances: impl FnOnce(PartiesInstancesBuilder<'_>) -> PartiesInstancesBuilder<'_>,
+    ) -> Self {
+        instances(PartiesInstancesBuilder(self.0.begin_group(Tag(453)))).0.finish();
+        self
+    }
+
     /// The `Instrument` component, whose members `fields` sets.
     pub fn instrument(
         mut self,

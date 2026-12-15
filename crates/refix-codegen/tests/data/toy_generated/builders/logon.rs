@@ -21,6 +21,16 @@ impl Logon {
 }
 
 impl LogonBuilder {
+    /// The `NoMsgTypes` (384) group, whose instances `instances` adds.
+    #[doc(alias = "NoMsgTypes")]
+    pub fn msg_types(
+        mut self,
+        instances: impl FnOnce(LogonMsgTypesInstancesBuilder<'_>) -> LogonMsgTypesInstancesBuilder<'_>,
+    ) -> Self {
+        instances(LogonMsgTypesInstancesBuilder(self.0.begin_group(Tag(384)))).0.finish();
+        self
+    }
+
     /// Returns the message, or the first value that could not be written.
     pub fn build(self) -> Result<Logon, WriteError> {
         self.0.finish().map(Logon::from_raw)

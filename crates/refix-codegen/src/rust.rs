@@ -1239,6 +1239,7 @@ use std::marker::PhantomData;
 
 use refix_message::{GroupBuilder, MessageBuilder, Tag};
 
+use super::PtysSubGrpInstancesBuilder;
 use super::stages::{NeedsPartyID, Ready};
 
 /// Adds the instances of the `NoPartyIDs` (453) group to the message being built.
@@ -1281,6 +1282,18 @@ impl<'a> PartiesBuilder<'a, NeedsPartyID> {
     pub fn party_id(self, value: &str) -> PartiesBuilder<'a> {
         self.0.write_str(Tag(448), value);
         PartiesBuilder(self.0, PhantomData)
+    }
+}
+
+impl PartiesBuilder<'_> {
+    /// The `NoPartySubIDs` (802) group, whose instances `instances` adds.
+    #[doc(alias = "NoPartySubIDs")]
+    pub fn party_sub_ids(
+        self,
+        instances: impl FnOnce(PtysSubGrpInstancesBuilder<'_>) -> PtysSubGrpInstancesBuilder<'_>,
+    ) -> Self {
+        instances(PtysSubGrpInstancesBuilder(self.0.begin_group(Tag(802)))).0.finish();
+        self
     }
 }
 === builders/ptys_sub_grp.rs
@@ -1341,9 +1354,10 @@ impl<'a> PtysSubGrpBuilder<'a, NeedsPartySubID> {
 
 use std::marker::PhantomData;
 
-use refix_message::{MessageBuilder, WriteError};
+use refix_message::{MessageBuilder, Tag, WriteError};
 
 use super::super::NewOrderSingle;
+use super::PartiesInstancesBuilder;
 use super::stages::Ready;
 
 /// Builds the `NewOrderSingle` (35=D) message.
@@ -1359,6 +1373,16 @@ impl NewOrderSingle {
 }
 
 impl NewOrderSingleBuilder {
+    /// The `NoPartyIDs` (453) group, whose instances `instances` adds.
+    #[doc(alias = "NoPartyIDs")]
+    pub fn party_ids(
+        mut self,
+        instances: impl FnOnce(PartiesInstancesBuilder<'_>) -> PartiesInstancesBuilder<'_>,
+    ) -> Self {
+        instances(PartiesInstancesBuilder(self.0.begin_group(Tag(453)))).0.finish();
+        self
+    }
+
     /// Returns the message, or the first value that could not be written.
     pub fn build(self) -> Result<NewOrderSingle, WriteError> {
         self.0.finish().map(NewOrderSingle::from_raw)
