@@ -11,7 +11,7 @@ use super::names::Names;
 use super::naming::{builder_type_name, instances_builder_type_name, stage_name};
 use crate::components::components;
 use crate::conversion::Conversion;
-use crate::groups::instance_context;
+use crate::groups::{declared_groups, instance_context};
 use crate::namespace::Owner;
 use crate::naming::group_member_name;
 
@@ -27,10 +27,9 @@ const STAGES: &str = "Stages";
 /// The files in `builders`: the builders of every group that a component declares, the builder
 /// of every component, the builder of every message, then the stages they go through.
 ///
-/// A builder asks for the required members in the dictionary's order, one stage for each. At the
-/// last stage it takes the optional members in any order, and the builder of a message builds
-/// it. The builders of a group that a message declares follow the builder of the message.
+/// The builders of a group that a message declares follow the builder of the message.
 pub(super) fn builder_files(dictionary: &Dictionary, names: &Names) -> Vec<File> {
+    let starters = starters(dictionary);
     let mut required = BTreeSet::new();
     let mut files = Vec::new();
     for group in shared_groups(dictionary) {
@@ -45,7 +44,8 @@ pub(super) fn builder_files(dictionary: &Dictionary, names: &Names) -> Vec<File>
     for component in components(dictionary) {
         let name = component.name();
         let mut imports = Imports::default();
-        let builder = emit_component_builder(component, names, &mut imports);
+        let starts_instance = starters.contains(name);
+        let builder = emit_component_builder(component, starts_instance, names, &mut imports);
         let owner = Owner::Component(name.to_owned());
         let types = vec![builder_type_name(name)];
         files.push(builder_file(name, owner, types, &builder, &imports));
@@ -81,6 +81,7 @@ pub(super) fn builder_files(dictionary: &Dictionary, names: &Names) -> Vec<File>
 /// A stage is one type for every builder that takes a member of its name, so it is listed once,
 /// after the first of those members.
 pub(super) fn builder_types(dictionary: &Dictionary, names: &Names) -> Vec<(String, Owner)> {
+    let starters = starters(dictionary);
     let mut types = Types::default();
     for group in shared_groups(dictionary) {
         types.add_group(group, names);
@@ -88,6 +89,9 @@ pub(super) fn builder_types(dictionary: &Dictionary, names: &Names) -> Vec<(Stri
     for component in components(dictionary) {
         let owner = Owner::Component(component.name().to_owned());
         types.add(builder_type_name(component.name()), owner);
+        if starters.contains(component.name()) {
+            types.add_stage(starting(Settable::Component(component)));
+        }
         types.add_stages(component.members());
     }
     for message in dictionary.messages() {
@@ -115,13 +119,18 @@ impl Types {
         self.named.push((name, owner));
     }
 
-    /// Adds the stages of the required ones among `members`, each unless it is there.
+    /// Adds the stage of `member`, unless it is there.
+    fn add_stage(&mut self, member: Settable<'_>) {
+        let stage = stage_name(member.name());
+        if self.stages.insert(stage.clone()) {
+            self.add(stage, member.owner());
+        }
+    }
+
+    /// Adds the stages of the required ones among `members`.
     fn add_stages<'a>(&mut self, members: impl Iterator<Item = dictionary::Member<'a>>) {
         for member in settable(members).0 {
-            let stage = stage_name(member.name());
-            if self.stages.insert(stage.clone()) {
-                self.add(stage, member.owner());
-            }
+            self.add_stage(member);
         }
     }
 
@@ -326,13 +335,13 @@ impl<'a> Settable<'a> {
     }
 }
 
-/// The members among `members` that a builder has a setter for: the required ones, then the
-/// optional ones, each in the dictionary's order.
+/// The members among `members` that a builder has a setter for, in the dictionary's order, each
+/// with whether it is required.
 ///
 /// A field that counts the bytes of a data field has none, as it is written with the data.
-fn settable<'a>(
+fn settable_in_order<'a>(
     members: impl Iterator<Item = dictionary::Member<'a>>,
-) -> (Vec<Settable<'a>>, Vec<Settable<'a>>) {
+) -> Vec<(Settable<'a>, bool)> {
     let members: Vec<dictionary::Member<'a>> = members.collect();
     let lengths = length_tags(&members);
     let settable = members.iter().filter_map(|member| match *member {
@@ -345,11 +354,53 @@ fn settable<'a>(
         dictionary::Member::Group(group) => Some((Settable::Group(group), group.is_required())),
         dictionary::Member::Field { .. } => None,
     });
-    let (required, optional): (Vec<_>, Vec<_>) =
-        settable.partition(|(_, is_required)| *is_required);
+    settable.collect()
+}
+
+/// The members among `members` that a builder has a setter for: the required ones, then the
+/// optional ones, each in the dictionary's order.
+fn settable<'a>(
+    members: impl Iterator<Item = dictionary::Member<'a>>,
+) -> (Vec<Settable<'a>>, Vec<Settable<'a>>) {
+    let (required, optional): (Vec<_>, Vec<_>) = settable_in_order(members)
+        .into_iter()
+        .partition(|(_, is_required)| *is_required);
     let members =
         |listed: Vec<(Settable<'a>, bool)>| listed.into_iter().map(|(member, _)| member).collect();
     (members(required), members(optional))
+}
+
+/// The first of `members` that a builder has a setter for, with whether it is required.
+fn first_settable<'a>(
+    members: impl Iterator<Item = dictionary::Member<'a>>,
+) -> Option<(Settable<'a>, bool)> {
+    settable_in_order(members).into_iter().next()
+}
+
+/// The member that a group instance starts with when `member` is in first position: `member`,
+/// or what a component starts with.
+fn starting(member: Settable<'_>) -> Settable<'_> {
+    let Settable::Component(component) = member else {
+        return member;
+    };
+    match first_settable(component.members()) {
+        Some((first, _)) => starting(first),
+        None => member,
+    }
+}
+
+/// The components that start a group instance: each is in first position in an instance, or in
+/// a component that starts one.
+fn starters(dictionary: &Dictionary) -> BTreeSet<&str> {
+    let mut starters = BTreeSet::new();
+    for group in declared_groups(dictionary) {
+        let mut first = first_settable(group.members());
+        while let Some((Settable::Component(component), _)) = first {
+            starters.insert(component.name());
+            first = first_settable(component.members());
+        }
+    }
+    starters
 }
 
 /// The stage that a builder with the `required` members starts at.
@@ -393,6 +444,7 @@ fn emit_message_builder(
         &required,
         &optional,
         Some(build),
+        None,
         names,
         imports,
     ));
@@ -401,8 +453,11 @@ fn emit_message_builder(
 }
 
 /// A component's builder: its type, which the builders beside it start, and its setters.
+///
+/// One that `starts_instance` can take its first member before the others.
 fn emit_component_builder(
     component: dictionary::Component<'_>,
+    starts_instance: bool,
     names: &Names,
     imports: &mut Imports,
 ) -> String {
@@ -416,10 +471,42 @@ fn emit_component_builder(
         code(name),
         builder.name,
     )];
+    if starts_instance {
+        items.extend(emit_instance_start(
+            component, &builder, &required, names, imports,
+        ));
+    }
     items.extend(emit_setters(
-        &builder, &required, &optional, None, names, imports,
+        &builder, &required, &optional, None, None, names, imports,
     ));
     items.join("\n")
+}
+
+/// The impl of the stage at which the builder of a `component` that starts a group instance
+/// takes its first member, which leads to the stages of its `required` members.
+///
+/// A component whose first member is a required field has none, as it starts at the stage of
+/// that field wherever it is.
+fn emit_instance_start(
+    component: dictionary::Component<'_>,
+    builder: &Builder,
+    required: &[Settable<'_>],
+    names: &Names,
+    imports: &mut Imports,
+) -> Option<String> {
+    let (first, is_required) = first_settable(component.members())?;
+    if is_required && matches!(first, Settable::Field(_)) {
+        return None;
+    }
+    let start = starting(first).name();
+    // A required first member is the first of `required`, and the stages of the rest follow.
+    let next = first_stage(&required[usize::from(is_required)..]);
+    let setter = emit_setter(first, builder, Some(&next), Some(start), names, imports);
+    imports.required.insert(start.to_owned());
+    Some(format!(
+        "{} {{\n{setter}}}\n",
+        builder.impl_at(&stage_name(start))
+    ))
 }
 
 /// The builders of a group.
@@ -432,6 +519,11 @@ fn emit_group_builders(
     let instances = instances_builder_type_name(instance);
     let builder = Builder::of_part(instance);
     let (required, optional) = settable(group.members());
+    // An instance that starts with a component starts with what the component starts with.
+    let start = match required.first() {
+        Some(&first @ Settable::Component(_)) => Some(starting(first).name()),
+        _ => None,
+    };
     let started = builder.at(&first_stage(&required), "'_");
     let ready = builder.at(READY, "'_");
     let begun = format!("{}(self.0.begin_instance(), PhantomData)", builder.name);
@@ -456,7 +548,7 @@ fn emit_group_builders(
         ),
     ];
     items.extend(emit_setters(
-        &builder, &required, &optional, None, names, imports,
+        &builder, &required, &optional, None, start, names, imports,
     ));
     items.extend(instance_groups(group).map(|nested| emit_group_builders(nested, names, imports)));
     items.join("\n")
@@ -464,11 +556,15 @@ fn emit_group_builders(
 
 /// The impls of a builder's setters: that of a `required` member at each stage, then those of
 /// the `optional` members at the last, where `last` follows them.
+///
+/// `start` is the member that a group instance starts with, for the builder of an instance
+/// whose first member is a component.
 fn emit_setters(
     builder: &Builder,
     required: &[Settable<'_>],
     optional: &[Settable<'_>],
     last: Option<String>,
+    start: Option<&str>,
     names: &Names,
     imports: &mut Imports,
 ) -> Vec<String> {
@@ -481,13 +577,14 @@ fn emit_setters(
         .required
         .extend(required.iter().map(|member| member.name().to_owned()));
     let mut impls = Vec::new();
-    for (member, stage) in required.iter().zip(stages.windows(2)) {
-        let setter = emit_setter(*member, builder, Some(&stage[1]), names, imports);
+    for (index, (member, stage)) in required.iter().zip(stages.windows(2)).enumerate() {
+        let start = start.filter(|_| index == 0);
+        let setter = emit_setter(*member, builder, Some(&stage[1]), start, names, imports);
         impls.push(format!("{} {{\n{setter}}}\n", builder.impl_at(&stage[0])));
     }
     let mut setters: Vec<String> = optional
         .iter()
-        .map(|member| emit_setter(*member, builder, None, names, imports))
+        .map(|member| emit_setter(*member, builder, None, None, names, imports))
         .collect();
     setters.extend(last);
     if !setters.is_empty() {
@@ -649,10 +746,14 @@ impl Value {
 ///
 /// That of a required member leads to the stage `next`. That of an optional member has none,
 /// and gives the builder back as it is.
+///
+/// `start` is set where a group instance starts with a component: it is the member that the
+/// instance starts with, which the builder of the component takes first.
 fn emit_setter(
     member: Settable<'_>,
     builder: &Builder,
     next: Option<&str>,
+    start: Option<&str>,
     names: &Names,
     imports: &mut Imports,
 ) -> String {
@@ -683,7 +784,11 @@ fn emit_setter(
             };
             let parameter = value.parameter();
             let written = value.written(next.is_none());
-            let summary = format!("The {} ({}) field.", code(&field.name), field.tag);
+            let starts = match start {
+                Some(_) => ", which starts a group instance",
+                None => "",
+            };
+            let summary = format!("The {} ({}) field{starts}.", code(&field.name), field.tag);
             format!(
                 "{}    pub fn {name}{lifetime}({receiver}, {parameter}: {taken}) -> {returns} {{\n        self.0.{}({}, {written});\n        {returned}\n    }}\n",
                 member_docs(&summary, &field.name, name),
@@ -695,14 +800,14 @@ fn emit_setter(
             let name = names.component_accessor(component);
             let part = Builder::of_part(component.name());
             let required = settable(component.members()).0;
+            // The member that the builder of the component takes first.
+            let first = start.or_else(|| required.first().map(|first| first.name()));
             imports.builders.insert(part.name.clone());
-            imports
-                .required
-                .extend(required.first().map(|first| first.name().to_owned()));
+            imports.required.extend(first.map(str::to_owned));
             format!(
                 "    /// The {} component, whose members `fields` sets.\n    pub fn {name}(\n        {receiver},\n        fields: impl FnOnce({}) -> {},\n    ) -> {returns} {{\n        fields({}({}, PhantomData));\n        {returned}\n    }}\n",
                 code(component.name()),
-                part.at(&first_stage(&required), "'_"),
+                part.at(&first.map_or_else(|| READY.to_owned(), stage_name), "'_"),
                 part.at(READY, "'_"),
                 part.name,
                 builder.lent(),
@@ -780,9 +885,28 @@ mod tests {
         </group>
       </group>
     </message>
+    <message name="MarketDataRequest" msgtype="V" msgcat="app">
+      <group name="NoRelatedSym" required="N">
+        <component name="Instrument" required="N"/>
+      </group>
+    </message>
+    <message name="SecurityDefinition" msgtype="d" msgcat="app">
+      <group name="NoLegs" required="N">
+        <component name="InstrumentLeg" required="N"/>
+      </group>
+    </message>
   </messages>
   <trailer/>
-  <components/>
+  <components>
+    <component name="Instrument">
+      <field name="Symbol" required="N"/>
+      <field name="SecurityID" required="Y"/>
+    </component>
+    <component name="InstrumentLeg">
+      <component name="Instrument" required="N"/>
+      <field name="LegSide" required="N"/>
+    </component>
+  </components>
   <fields>
     <field number="11" name="ClOrdID" type="STRING"/>
     <field number="1" name="Account" type="STRING"/>
@@ -807,6 +931,11 @@ mod tests {
     <field number="58" name="Text" type="STRING"/>
     <field number="215" name="NoRoutingIDs" type="NUMINGROUP"/>
     <field number="217" name="RoutingID" type="STRING"/>
+    <field number="146" name="NoRelatedSym" type="NUMINGROUP"/>
+    <field number="555" name="NoLegs" type="NUMINGROUP"/>
+    <field number="55" name="Symbol" type="STRING"/>
+    <field number="48" name="SecurityID" type="STRING"/>
+    <field number="624" name="LegSide" type="CHAR"/>
   </fields>
 </fix>"#;
 
@@ -909,10 +1038,14 @@ mod tests {
             [
                 "Ready",
                 "NeedsClOrdID",
+                "NeedsInstrument",
+                "NeedsInstrumentLeg",
                 "NeedsLinesOfText",
                 "NeedsOrderQty",
                 "NeedsRawData",
                 "NeedsRoutingID",
+                "NeedsSecurityID",
+                "NeedsSymbol",
                 "NeedsText",
                 "NeedsTradeCondition"
             ]
@@ -1060,6 +1193,33 @@ mod tests {
             "use super::super::News;\nuse super::stages::{NeedsLinesOfText, NeedsRoutingID, NeedsText, Ready};\n\n"
         ));
         assert!(code.contains("    pub fn routing_ids(\n        self,\n"));
+    }
+
+    #[test]
+    fn an_instance_that_starts_with_a_component_hands_its_builder_over_at_the_first_field() {
+        let code = code_of("MarketDataRequest");
+
+        assert!(code.contains(
+            "impl<'a> MarketDataRequestRelatedSymBuilder<'a, NeedsInstrument> {\n    /// The `Instrument` component, whose members `fields` sets.\n    pub fn instrument(\n        self,\n        fields: impl FnOnce(InstrumentBuilder<'_, NeedsSymbol>) -> InstrumentBuilder<'_>,\n    ) -> MarketDataRequestRelatedSymBuilder<'a> {\n"
+        ));
+    }
+
+    #[test]
+    fn a_component_that_starts_an_instance_takes_its_first_field_before_its_required_members() {
+        let code = code_of("Instrument");
+
+        assert!(code.contains(
+            "impl<'a> InstrumentBuilder<'a, NeedsSymbol> {\n    /// The `Symbol` (55) field, which starts a group instance.\n    #[doc(alias = \"Symbol\")]\n    pub fn symbol(self, value: &str) -> InstrumentBuilder<'a, NeedsSecurityID> {\n        self.0.write_str(Tag(55), value);\n        InstrumentBuilder(self.0, PhantomData)\n    }\n}\n\nimpl<'a> InstrumentBuilder<'a, NeedsSecurityID> {\n"
+        ));
+    }
+
+    #[test]
+    fn a_component_that_starts_an_instance_with_a_component_hands_its_builder_over_likewise() {
+        let code = code_of("InstrumentLeg");
+
+        assert!(code.contains(
+            "impl<'a> InstrumentLegBuilder<'a, NeedsSymbol> {\n    /// The `Instrument` component, whose members `fields` sets.\n    pub fn instrument(\n        self,\n        fields: impl FnOnce(InstrumentBuilder<'_, NeedsSymbol>) -> InstrumentBuilder<'_>,\n    ) -> InstrumentLegBuilder<'a> {\n"
+        ));
     }
 
     #[test]

@@ -13,6 +13,7 @@ mod ptys_sub_grp;
 mod sec_alt_id_grp;
 mod security_xml;
 mod stages;
+mod underlying_instrument;
 
 #[allow(unused_imports)]
 pub use self::{
@@ -23,7 +24,10 @@ pub use self::{
         MassQuoteBuilder, MassQuoteQuoteSetsBuilder, MassQuoteQuoteSetsInstancesBuilder,
         MassQuoteQuoteSetsQuoteEntriesBuilder, MassQuoteQuoteSetsQuoteEntriesInstancesBuilder,
     },
-    new_order_single::NewOrderSingleBuilder,
+    new_order_single::{
+        NewOrderSingleBuilder, NewOrderSingleUnderlyingsBuilder,
+        NewOrderSingleUnderlyingsInstancesBuilder,
+    },
     order_cancel_request::OrderCancelRequestBuilder,
     order_qty_data::OrderQtyDataBuilder,
     parties::{PartiesBuilder, PartiesInstancesBuilder},
@@ -33,6 +37,8 @@ pub use self::{
     stages::{
         NeedsClOrdID, NeedsCommission, NeedsInstrument, NeedsOrdType, NeedsOrderQtyData,
         NeedsOrigClOrdID, NeedsPartyID, NeedsPartySubID, NeedsQuoteEntryID, NeedsQuoteID,
-        NeedsQuoteSetID, NeedsQuoteSets, NeedsRefMsgType, NeedsSecurityAltID, Ready,
+        NeedsQuoteSetID, NeedsQuoteSets, NeedsRefMsgType, NeedsSecurityAltID,
+        NeedsUnderlyingInstrument, NeedsUnderlyingSymbol, Ready,
     },
+    underlying_instrument::UnderlyingInstrumentBuilder,
 };

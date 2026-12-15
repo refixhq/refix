@@ -45,3 +45,9 @@ pub struct NeedsRefMsgType;
 
 /// The stage of a builder that takes `SecurityAltID` next.
 pub struct NeedsSecurityAltID;
+
+/// The stage of a builder that takes `UnderlyingInstrument` next.
+pub struct NeedsUnderlyingInstrument;
+
+/// The stage of a builder that takes `UnderlyingSymbol` next.
+pub struct NeedsUnderlyingSymbol;

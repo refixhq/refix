@@ -20,7 +20,8 @@ mod toy;
 
 use toy::builders::{
     CommissionDataBuilder, MassQuoteBuilder, NeedsClOrdID, NeedsCommission, NeedsInstrument,
-    NeedsOrdType, NeedsOrderQtyData, NeedsOrigClOrdID, NeedsQuoteSets, OrderCancelRequestBuilder,
+    NeedsOrdType, NeedsOrderQtyData, NeedsOrigClOrdID, NeedsQuoteSets, NeedsUnderlyingSymbol,
+    OrderCancelRequestBuilder, UnderlyingInstrumentBuilder,
 };
 use toy::{
     ExecInst, Header, Instrument, Logon, MassQuote, Message, NewOrderSingle, OrdType,
@@ -994,6 +995,30 @@ fn a_group_is_built_from_single_instances_and_from_a_collection() {
     assert_eq!(last.party_id(), Ok("CLIENT-2"));
     let sub_ids = last.party_sub_ids().unwrap();
     assert_eq!(sub_ids.get(0).unwrap().party_sub_id(), Ok("DESK-2"));
+}
+
+#[test]
+fn an_instance_that_starts_with_a_component_takes_the_first_field_of_the_component_first() {
+    let order = NewOrderSingle::builder()
+        .cl_ord_id("ORDER-1")
+        .underlyings(|underlyings| {
+            underlyings.instance(|underlying| {
+                underlying.underlying_instrument(
+                    |instrument: UnderlyingInstrumentBuilder<'_, NeedsUnderlyingSymbol>| {
+                        instrument
+                            .underlying_symbol("ACME")
+                            .underlying_security_id("US0000000001")
+                    },
+                )
+            })
+        })
+        .build()
+        .unwrap();
+
+    assert_eq!(
+        order.to_string(),
+        "11=ORDER-1|711=1|311=ACME|309=US0000000001"
+    );
 }
 
 #[test]

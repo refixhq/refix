@@ -16,6 +16,9 @@
       <field name="ClOrdID" required="Y"/>
       <component name="Parties" required="N"/>
       <component name="Instrument" required="N"/>
+      <group name="NoUnderlyings" required="N">
+        <component name="UnderlyingInstrument" required="N"/>
+      </group>
       <component name="OrderQtyData" required="N"/>
       <field name="Price" required="N"/>
       <field name="SettlDate" required="N"/>
@@ -83,6 +86,10 @@
     <component name="SecurityXML">
       <field name="SecurityXMLSchema" required="N"/>
     </component>
+    <component name="UnderlyingInstrument">
+      <field name="UnderlyingSymbol" required="N"/>
+      <field name="UnderlyingSecurityID" required="N"/>
+    </component>
     <component name="OrderQtyData">
       <field name="OrderQty" required="N"/>
     </component>
@@ -146,5 +153,8 @@
     <field number="302" name="QuoteSetID" type="STRING"/>
     <field number="295" name="NoQuoteEntries" type="NUMINGROUP"/>
     <field number="299" name="QuoteEntryID" type="STRING"/>
+    <field number="711" name="NoUnderlyings" type="NUMINGROUP"/>
+    <field number="311" name="UnderlyingSymbol" type="STRING"/>
+    <field number="309" name="UnderlyingSecurityID" type="STRING"/>
   </fields>
 </fix>
