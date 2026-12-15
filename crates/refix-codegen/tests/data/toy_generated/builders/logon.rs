@@ -27,7 +27,7 @@ impl LogonBuilder {
         mut self,
         instances: impl FnOnce(LogonMsgTypesInstancesBuilder<'_>) -> LogonMsgTypesInstancesBuilder<'_>,
     ) -> Self {
-        instances(LogonMsgTypesInstancesBuilder(self.0.begin_group(Tag(384)))).0.finish();
+        instances(LogonMsgTypesInstancesBuilder::begin(&mut self.0)).0.finish();
         self
     }
 
@@ -40,7 +40,12 @@ impl LogonBuilder {
 /// Adds the instances of the `NoMsgTypes` (384) group to the message being built.
 pub struct LogonMsgTypesInstancesBuilder<'a>(pub(super) GroupBuilder<'a>);
 
-impl LogonMsgTypesInstancesBuilder<'_> {
+impl<'a> LogonMsgTypesInstancesBuilder<'a> {
+    /// Starts the group in the message being built.
+    pub(super) fn begin(builder: &'a mut MessageBuilder) -> Self {
+        Self(builder.begin_group(Tag(384)))
+    }
+
     /// Adds an instance, whose members `fields` sets.
     pub fn instance(
         mut self,

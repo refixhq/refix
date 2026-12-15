@@ -10,7 +10,12 @@ use super::stages::{NeedsPartySubID, Ready};
 /// Adds the instances of the `NoPartySubIDs` (802) group to the message being built.
 pub struct PtysSubGrpInstancesBuilder<'a>(pub(super) GroupBuilder<'a>);
 
-impl PtysSubGrpInstancesBuilder<'_> {
+impl<'a> PtysSubGrpInstancesBuilder<'a> {
+    /// Starts the group in the message being built.
+    pub(super) fn begin(builder: &'a mut MessageBuilder) -> Self {
+        Self(builder.begin_group(Tag(802)))
+    }
+
     /// Adds an instance, whose members `fields` sets.
     pub fn instance(
         mut self,

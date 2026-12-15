@@ -37,7 +37,7 @@ impl MassQuoteBuilder<NeedsQuoteSets> {
         mut self,
         instances: impl FnOnce(MassQuoteQuoteSetsInstancesBuilder<'_>) -> MassQuoteQuoteSetsInstancesBuilder<'_>,
     ) -> MassQuoteBuilder {
-        instances(MassQuoteQuoteSetsInstancesBuilder(self.0.begin_group(Tag(296)))).0.finish();
+        instances(MassQuoteQuoteSetsInstancesBuilder::begin(&mut self.0)).0.finish();
         MassQuoteBuilder(self.0, PhantomData)
     }
 }
@@ -52,7 +52,12 @@ impl MassQuoteBuilder {
 /// Adds the instances of the `NoQuoteSets` (296) group to the message being built.
 pub struct MassQuoteQuoteSetsInstancesBuilder<'a>(pub(super) GroupBuilder<'a>);
 
-impl MassQuoteQuoteSetsInstancesBuilder<'_> {
+impl<'a> MassQuoteQuoteSetsInstancesBuilder<'a> {
+    /// Starts the group in the message being built.
+    pub(super) fn begin(builder: &'a mut MessageBuilder) -> Self {
+        Self(builder.begin_group(Tag(296)))
+    }
+
     /// Adds an instance, whose members `fields` sets.
     pub fn instance(
         mut self,
@@ -99,7 +104,7 @@ impl MassQuoteQuoteSetsBuilder<'_> {
         self,
         instances: impl FnOnce(MassQuoteQuoteSetsQuoteEntriesInstancesBuilder<'_>) -> MassQuoteQuoteSetsQuoteEntriesInstancesBuilder<'_>,
     ) -> Self {
-        instances(MassQuoteQuoteSetsQuoteEntriesInstancesBuilder(self.0.begin_group(Tag(295)))).0.finish();
+        instances(MassQuoteQuoteSetsQuoteEntriesInstancesBuilder::begin(&mut *self.0)).0.finish();
         self
     }
 }
@@ -107,7 +112,12 @@ impl MassQuoteQuoteSetsBuilder<'_> {
 /// Adds the instances of the `NoQuoteEntries` (295) group to the message being built.
 pub struct MassQuoteQuoteSetsQuoteEntriesInstancesBuilder<'a>(pub(super) GroupBuilder<'a>);
 
-impl MassQuoteQuoteSetsQuoteEntriesInstancesBuilder<'_> {
+impl<'a> MassQuoteQuoteSetsQuoteEntriesInstancesBuilder<'a> {
+    /// Starts the group in the message being built.
+    pub(super) fn begin(builder: &'a mut MessageBuilder) -> Self {
+        Self(builder.begin_group(Tag(295)))
+    }
+
     /// Adds an instance, whose members `fields` sets.
     pub fn instance(
         mut self,

@@ -298,7 +298,7 @@ impl Builder {
         if self.borrows { "self" } else { "mut self" }
     }
 
-    /// The builder of the message, as a setter lends it to the builder of a component.
+    /// The builder of the message, as a setter lends it to the builder of a component or group.
     fn lent(&self) -> &'static str {
         if self.borrows {
             "&mut *self.0"
@@ -533,14 +533,17 @@ fn emit_group_builders(
         code(&count_field.name),
         count_field.tag
     );
-    imports.runtime.extend(["GroupBuilder", "MessageBuilder"]);
+    imports
+        .runtime
+        .extend(["GroupBuilder", "MessageBuilder", "Tag"]);
 
     let mut items = vec![
         format!(
             "/// Adds the instances of {group_docs} to the message being built.\npub struct {instances}<{BORROWED}>(pub(super) GroupBuilder<{BORROWED}>);\n"
         ),
         format!(
-            "impl {instances}<'_> {{\n    /// Adds an instance, whose members `fields` sets.\n    pub fn instance(\n        mut self,\n        fields: impl FnOnce({started}) -> {ready},\n    ) -> Self {{\n        fields({begun});\n        self\n    }}\n\n    /// Adds an instance for each of the `items`, whose members `fields` sets from the item.\n    pub fn instances<T>(\n        mut self,\n        items: impl IntoIterator<Item = T>,\n        mut fields: impl FnMut({started}, T) -> {ready},\n    ) -> Self {{\n        for item in items {{\n            fields({begun}, item);\n        }}\n        self\n    }}\n}}\n"
+            "impl<{BORROWED}> {instances}<{BORROWED}> {{\n    /// Starts the group in the message being built.\n    pub(super) fn begin(builder: &{BORROWED} mut MessageBuilder) -> Self {{\n        Self(builder.begin_group(Tag({})))\n    }}\n\n    /// Adds an instance, whose members `fields` sets.\n    pub fn instance(\n        mut self,\n        fields: impl FnOnce({started}) -> {ready},\n    ) -> Self {{\n        fields({begun});\n        self\n    }}\n\n    /// Adds an instance for each of the `items`, whose members `fields` sets from the item.\n    pub fn instances<T>(\n        mut self,\n        items: impl IntoIterator<Item = T>,\n        mut fields: impl FnMut({started}, T) -> {ready},\n    ) -> Self {{\n        for item in items {{\n            fields({begun}, item);\n        }}\n        self\n    }}\n}}\n",
+            count_field.tag,
         ),
         format!(
             "/// Writes an instance of {group_docs} into the message being built.\n///\n/// `Stage` is the required member it takes next.\npub struct {}<{BORROWED}, Stage = {READY}>(\n    pub(super) &{BORROWED} mut MessageBuilder,\n    pub(super) PhantomData<Stage>,\n);\n",
@@ -820,7 +823,6 @@ fn emit_setter(
             if matches!(group.declared_in(), MemberContext::Component(_)) {
                 imports.builders.insert(instances.clone());
             }
-            imports.runtime.insert("Tag");
             let count_field = group.count_field();
             let summary = format!(
                 "The {} ({}) group, whose instances `instances` adds.",
@@ -828,9 +830,9 @@ fn emit_setter(
                 count_field.tag
             );
             format!(
-                "{}    pub fn {name}(\n        {receiver},\n        instances: impl FnOnce({instances}<'_>) -> {instances}<'_>,\n    ) -> {returns} {{\n        instances({instances}(self.0.begin_group(Tag({})))).0.finish();\n        {returned}\n    }}\n",
+                "{}    pub fn {name}(\n        {receiver},\n        instances: impl FnOnce({instances}<'_>) -> {instances}<'_>,\n    ) -> {returns} {{\n        instances({instances}::begin({})).0.finish();\n        {returned}\n    }}\n",
                 member_docs(&summary, &count_field.name, name),
-                count_field.tag,
+                builder.lent(),
             )
         }
     }
@@ -1171,7 +1173,7 @@ mod tests {
         let code = code_with_components("Instrument");
 
         assert!(code.contains(
-            "impl InstrumentBuilder<'_> {\n    /// The `NoSecurityAltID` (454) group, whose instances `instances` adds.\n    #[doc(alias = \"NoSecurityAltID\")]\n    pub fn security_alt_id(\n        self,\n        instances: impl FnOnce(SecAltIDGrpInstancesBuilder<'_>) -> SecAltIDGrpInstancesBuilder<'_>,\n    ) -> Self {\n        instances(SecAltIDGrpInstancesBuilder(self.0.begin_group(Tag(454)))).0.finish();\n        self\n    }\n"
+            "impl InstrumentBuilder<'_> {\n    /// The `NoSecurityAltID` (454) group, whose instances `instances` adds.\n    #[doc(alias = \"NoSecurityAltID\")]\n    pub fn security_alt_id(\n        self,\n        instances: impl FnOnce(SecAltIDGrpInstancesBuilder<'_>) -> SecAltIDGrpInstancesBuilder<'_>,\n    ) -> Self {\n        instances(SecAltIDGrpInstancesBuilder::begin(&mut *self.0)).0.finish();\n        self\n    }\n"
         ));
         assert!(code.contains("use super::{SecAltIDGrpInstancesBuilder, SecurityXMLBuilder};\n"));
     }
@@ -1181,7 +1183,7 @@ mod tests {
         let code = code_of("News");
 
         assert!(code.contains(
-            "impl NewsBuilder<NeedsLinesOfText> {\n    /// The `NoLinesOfText` (33) group, whose instances `instances` adds.\n    #[doc(alias = \"NoLinesOfText\")]\n    pub fn lines_of_text(\n        mut self,\n        instances: impl FnOnce(NewsLinesOfTextInstancesBuilder<'_>) -> NewsLinesOfTextInstancesBuilder<'_>,\n    ) -> NewsBuilder {\n        instances(NewsLinesOfTextInstancesBuilder(self.0.begin_group(Tag(33)))).0.finish();\n        NewsBuilder(self.0, PhantomData)\n    }\n}\n"
+            "impl NewsBuilder<NeedsLinesOfText> {\n    /// The `NoLinesOfText` (33) group, whose instances `instances` adds.\n    #[doc(alias = \"NoLinesOfText\")]\n    pub fn lines_of_text(\n        mut self,\n        instances: impl FnOnce(NewsLinesOfTextInstancesBuilder<'_>) -> NewsLinesOfTextInstancesBuilder<'_>,\n    ) -> NewsBuilder {\n        instances(NewsLinesOfTextInstancesBuilder::begin(&mut self.0)).0.finish();\n        NewsBuilder(self.0, PhantomData)\n    }\n}\n"
         ));
     }
 

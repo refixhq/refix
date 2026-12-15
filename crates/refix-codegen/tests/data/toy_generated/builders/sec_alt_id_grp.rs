@@ -10,7 +10,12 @@ use super::stages::{NeedsSecurityAltID, Ready};
 /// Adds the instances of the `NoSecurityAltID` (454) group to the message being built.
 pub struct SecAltIDGrpInstancesBuilder<'a>(pub(super) GroupBuilder<'a>);
 
-impl SecAltIDGrpInstancesBuilder<'_> {
+impl<'a> SecAltIDGrpInstancesBuilder<'a> {
+    /// Starts the group in the message being built.
+    pub(super) fn begin(builder: &'a mut MessageBuilder) -> Self {
+        Self(builder.begin_group(Tag(454)))
+    }
+
     /// Adds an instance, whose members `fields` sets.
     pub fn instance(
         mut self,

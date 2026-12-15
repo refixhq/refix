@@ -30,7 +30,7 @@ impl InstrumentBuilder<'_> {
         self,
         instances: impl FnOnce(SecAltIDGrpInstancesBuilder<'_>) -> SecAltIDGrpInstancesBuilder<'_>,
     ) -> Self {
-        instances(SecAltIDGrpInstancesBuilder(self.0.begin_group(Tag(454)))).0.finish();
+        instances(SecAltIDGrpInstancesBuilder::begin(&mut *self.0)).0.finish();
         self
     }
 

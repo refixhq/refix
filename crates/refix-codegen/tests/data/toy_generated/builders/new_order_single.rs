@@ -41,7 +41,7 @@ impl NewOrderSingleBuilder {
         mut self,
         instances: impl FnOnce(PartiesInstancesBuilder<'_>) -> PartiesInstancesBuilder<'_>,
     ) -> Self {
-        instances(PartiesInstancesBuilder(self.0.begin_group(Tag(453)))).0.finish();
+        instances(PartiesInstancesBuilder::begin(&mut self.0)).0.finish();
         self
     }
 
@@ -60,7 +60,7 @@ impl NewOrderSingleBuilder {
         mut self,
         instances: impl FnOnce(NewOrderSingleUnderlyingsInstancesBuilder<'_>) -> NewOrderSingleUnderlyingsInstancesBuilder<'_>,
     ) -> Self {
-        instances(NewOrderSingleUnderlyingsInstancesBuilder(self.0.begin_group(Tag(711)))).0.finish();
+        instances(NewOrderSingleUnderlyingsInstancesBuilder::begin(&mut self.0)).0.finish();
         self
     }
 
@@ -138,7 +138,12 @@ impl NewOrderSingleBuilder {
 /// Adds the instances of the `NoUnderlyings` (711) group to the message being built.
 pub struct NewOrderSingleUnderlyingsInstancesBuilder<'a>(pub(super) GroupBuilder<'a>);
 
-impl NewOrderSingleUnderlyingsInstancesBuilder<'_> {
+impl<'a> NewOrderSingleUnderlyingsInstancesBuilder<'a> {
+    /// Starts the group in the message being built.
+    pub(super) fn begin(builder: &'a mut MessageBuilder) -> Self {
+        Self(builder.begin_group(Tag(711)))
+    }
+
     /// Adds an instance, whose members `fields` sets.
     pub fn instance(
         mut self,

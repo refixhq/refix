@@ -1245,7 +1245,12 @@ use super::stages::{NeedsPartyID, Ready};
 /// Adds the instances of the `NoPartyIDs` (453) group to the message being built.
 pub struct PartiesInstancesBuilder<'a>(pub(super) GroupBuilder<'a>);
 
-impl PartiesInstancesBuilder<'_> {
+impl<'a> PartiesInstancesBuilder<'a> {
+    /// Starts the group in the message being built.
+    pub(super) fn begin(builder: &'a mut MessageBuilder) -> Self {
+        Self(builder.begin_group(Tag(453)))
+    }
+
     /// Adds an instance, whose members `fields` sets.
     pub fn instance(
         mut self,
@@ -1292,7 +1297,7 @@ impl PartiesBuilder<'_> {
         self,
         instances: impl FnOnce(PtysSubGrpInstancesBuilder<'_>) -> PtysSubGrpInstancesBuilder<'_>,
     ) -> Self {
-        instances(PtysSubGrpInstancesBuilder(self.0.begin_group(Tag(802)))).0.finish();
+        instances(PtysSubGrpInstancesBuilder::begin(&mut *self.0)).0.finish();
         self
     }
 }
@@ -1309,7 +1314,12 @@ use super::stages::{NeedsPartySubID, Ready};
 /// Adds the instances of the `NoPartySubIDs` (802) group to the message being built.
 pub struct PtysSubGrpInstancesBuilder<'a>(pub(super) GroupBuilder<'a>);
 
-impl PtysSubGrpInstancesBuilder<'_> {
+impl<'a> PtysSubGrpInstancesBuilder<'a> {
+    /// Starts the group in the message being built.
+    pub(super) fn begin(builder: &'a mut MessageBuilder) -> Self {
+        Self(builder.begin_group(Tag(802)))
+    }
+
     /// Adds an instance, whose members `fields` sets.
     pub fn instance(
         mut self,
@@ -1354,7 +1364,7 @@ impl<'a> PtysSubGrpBuilder<'a, NeedsPartySubID> {
 
 use std::marker::PhantomData;
 
-use refix_message::{MessageBuilder, Tag, WriteError};
+use refix_message::{MessageBuilder, WriteError};
 
 use super::super::NewOrderSingle;
 use super::PartiesInstancesBuilder;
@@ -1379,7 +1389,7 @@ impl NewOrderSingleBuilder {
         mut self,
         instances: impl FnOnce(PartiesInstancesBuilder<'_>) -> PartiesInstancesBuilder<'_>,
     ) -> Self {
-        instances(PartiesInstancesBuilder(self.0.begin_group(Tag(453)))).0.finish();
+        instances(PartiesInstancesBuilder::begin(&mut self.0)).0.finish();
         self
     }
 
