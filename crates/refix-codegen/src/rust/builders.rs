@@ -92,7 +92,7 @@ pub(super) fn builder_types(dictionary: &Dictionary, names: &Names) -> Vec<(Stri
         types.add(builder_type_name(component.name()), owner);
         if starters.contains(component.name()) {
             let member = dictionary::Member::Component(component);
-            types.add_stage(starting(SettableMember(member)));
+            types.add_stage(find_delimiter_member(SettableMember(member)));
         }
         types.add_stages(component.members());
     }
@@ -131,7 +131,7 @@ impl Types {
 
     /// Adds the stages of the required ones among `members`.
     fn add_stages<'a>(&mut self, members: impl Iterator<Item = dictionary::Member<'a>>) {
-        for member in required_and_optional(members).0 {
+        for member in split_into_required_and_optional(members).0 {
             self.add_stage(member);
         }
     }
@@ -362,7 +362,7 @@ fn settable_members<'a>(
 
 /// The members among `members` that a builder has a setter for: the required ones, then the
 /// optional ones.
-fn required_and_optional<'a>(
+fn split_into_required_and_optional<'a>(
     members: impl Iterator<Item = dictionary::Member<'a>>,
 ) -> (Vec<SettableMember<'a>>, Vec<SettableMember<'a>>) {
     let members = settable_members(members).into_iter();
@@ -376,14 +376,16 @@ fn first_settable_member<'a>(
     settable_members(members).into_iter().next()
 }
 
-/// The member that a group instance starts with when `member` is in first position: `member`,
-/// or what a component starts with.
-fn starting(member: SettableMember<'_>) -> SettableMember<'_> {
+/// The member whose setter writes the delimiter of a group instance that starts with `member`.
+///
+/// That is `member` itself, unless it is a component. A component passes the question on to
+/// its first member with a setter.
+fn find_delimiter_member(member: SettableMember<'_>) -> SettableMember<'_> {
     let dictionary::Member::Component(component) = member.0 else {
         return member;
     };
     match first_settable_member(component.members()) {
-        Some(first) => starting(first),
+        Some(first) => find_delimiter_member(first),
         None => member,
     }
 }
@@ -420,7 +422,7 @@ fn emit_message_builder(
     let name = message.name();
     let builder = Builder::of_message(name);
     let type_name = &builder.name;
-    let (required, optional) = required_and_optional(message.members());
+    let (required, optional) = split_into_required_and_optional(message.members());
     imports.runtime.extend(["MessageBuilder", "WriteError"]);
     imports.root.insert(name.to_owned());
 
@@ -462,7 +464,7 @@ fn emit_component_builder(
 ) -> String {
     let name = component.name();
     let builder = Builder::of_part(name);
-    let (required, optional) = required_and_optional(component.members());
+    let (required, optional) = split_into_required_and_optional(component.members());
     imports.runtime.insert("MessageBuilder");
 
     let mut items = vec![format!(
@@ -498,7 +500,7 @@ fn emit_instance_start(
     if first.is_required() && is_field {
         return None;
     }
-    let start = starting(first).name();
+    let start = find_delimiter_member(first).name();
     // A required first member is the first of `required`, and the stages of the rest follow.
     let next = first_stage(&required[usize::from(first.is_required())..]);
     let setter = emit_setter(first, builder, Some(&next), Some(start), names, imports);
@@ -518,11 +520,11 @@ fn emit_group_builders(
     let instance = names.group_type(group);
     let instances = instances_builder_type_name(instance);
     let builder = Builder::of_part(instance);
-    let (required, optional) = required_and_optional(group.members());
+    let (required, optional) = split_into_required_and_optional(group.members());
     // An instance that starts with a component starts with what the component starts with.
     let start = match required.first() {
         Some(&first @ SettableMember(dictionary::Member::Component(_))) => {
-            Some(starting(first).name())
+            Some(find_delimiter_member(first).name())
         }
         _ => None,
     };
@@ -810,7 +812,7 @@ fn emit_setter(
         dictionary::Member::Component(component) => {
             let name = names.component_accessor(component);
             let part = Builder::of_part(component.name());
-            let required = required_and_optional(component.members()).0;
+            let required = split_into_required_and_optional(component.members()).0;
             // The member that the builder of the component takes first.
             let first = start.or_else(|| required.first().map(|first| first.name()));
             imports.builders.insert(part.name.clone());
