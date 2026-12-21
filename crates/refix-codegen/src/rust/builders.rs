@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use refix_dictionary::spec::Field;
-use refix_dictionary::{Dictionary, MemberContext, Tag, dictionary};
+use refix_dictionary::{Dictionary, MemberContext, dictionary};
 
 use super::docs::{code, member_docs, plain};
 use super::groups::{instance_groups, shared_groups};
@@ -15,6 +15,7 @@ use crate::components::components;
 use crate::conversion::Conversion;
 use crate::envelope::Section;
 use crate::groups::{declared_groups, instance_context, member_tags};
+use crate::members::members_given_by_application;
 use crate::namespace::Owner;
 use crate::naming::group_member_name;
 
@@ -389,24 +390,12 @@ impl<'a> SettableMember<'a> {
 
 /// The members among `members` that a builder has a setter for, in the dictionary's order.
 ///
-/// Three kinds of field have none:
-///
-/// - the length of a data field, which the data's setter writes,
-/// - a field that framing writes,
-/// - a field that a session writes.
+/// They are the members that an application gives.
 fn settable_members<'a>(
     members: impl Iterator<Item = dictionary::Member<'a>>,
 ) -> Vec<SettableMember<'a>> {
-    let members: Vec<dictionary::Member<'a>> = members.collect();
-    let lengths = length_tags(&members);
-    let is_written_elsewhere =
-        |tag: Tag| lengths.contains(&tag) || tag.is_framing() || tag.is_session();
-    let has_setter = |member: &dictionary::Member<'a>| match member {
-        dictionary::Member::Field { field, .. } => !is_written_elsewhere(field.tag),
-        _ => true,
-    };
-    let settable = members.into_iter().filter(has_setter);
-    settable.map(SettableMember).collect()
+    let given = members_given_by_application(members).into_iter();
+    given.map(SettableMember).collect()
 }
 
 /// The members among `members` that a builder has a setter for: the required ones, then the
@@ -707,17 +696,6 @@ fn emit_setters(
         impls.push(format!("{} {{\n{setters}}}\n", builder.impl_at(READY)));
     }
     impls
-}
-
-/// The tags of the fields that count the bytes of a data field among `members`.
-fn length_tags(members: &[dictionary::Member<'_>]) -> Vec<Tag> {
-    members
-        .iter()
-        .filter_map(|member| match member {
-            dictionary::Member::Field { field, .. } => field.length_tag,
-            _ => None,
-        })
-        .collect()
 }
 
 /// The lifetime an optional setter names for a value that borrows.
