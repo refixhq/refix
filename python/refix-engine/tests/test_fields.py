@@ -536,6 +536,27 @@ class TestBuild:
 
         assert str(Signed(signature=b"abc").raw) == "93=3|89=abc"
 
+    @pytest.mark.parametrize("keyword", ["begin_string", "msg_seq_num"])
+    def test_a_field_that_framing_or_a_session_writes_has_no_keyword(
+        self, keyword: str
+    ):
+        class Routed(fields.Message):
+            begin_string = fields.Str(8)
+            msg_seq_num = fields.Uint(34)
+            on_behalf_of_comp_id = fields.Str(115)
+
+        expected = f"Routed\\(\\) got an unexpected keyword argument '{keyword}'"
+
+        with pytest.raises(TypeError, match=expected):
+            Routed(**{keyword: None})
+
+    def test_a_required_field_that_a_session_writes_is_not_missed(self):
+        class Routed(fields.Message):
+            msg_seq_num = fields.Uint(34, required=True)
+            on_behalf_of_comp_id = fields.Str(115)
+
+        assert str(Routed(on_behalf_of_comp_id="DESK").raw) == "115=DESK"
+
     def test_bytes_are_written(self):
         message = NewOrderSingle(raw_data=b"\xff\xfe")
 

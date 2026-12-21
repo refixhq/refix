@@ -85,9 +85,11 @@ impl DeclaredKeywords {
             }
         }
 
-        // The length of a data field is written with the data, so it has no keyword of its own.
+        // A field that is written elsewhere has no keyword.
         let lengths: Vec<Tag> = keywords.iter().filter_map(Keyword::length).collect();
-        keywords.retain(|keyword| keyword.tag().is_none_or(|tag| !lengths.contains(&tag)));
+        let is_written_elsewhere =
+            |tag: Tag| lengths.contains(&tag) || tag.is_framing() || tag.is_session();
+        keywords.retain(|keyword| !keyword.tag().is_some_and(is_written_elsewhere));
 
         let places = PyDict::new(py);
         for (place, keyword) in keywords.iter().enumerate() {
