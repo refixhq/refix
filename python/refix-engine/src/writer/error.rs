@@ -110,6 +110,8 @@ pub(crate) fn to_py_err(error: CoreWriteError) -> PyErr {
     | CoreWriteError::SeparatorInValue { tag }
     | CoreWriteError::SpaceInValue { tag }
     | CoreWriteError::ReservedTag { tag }
-    | CoreWriteError::SessionTag { tag }) = error;
+    | CoreWriteError::SessionTag { tag }
+    | CoreWriteError::MissingDelimiter { tag }
+    | CoreWriteError::RepeatedDelimiter { tag }) = error;
     WriteError::new_err((tag.0, error.to_string()))
 }

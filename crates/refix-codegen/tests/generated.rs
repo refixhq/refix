@@ -1045,6 +1045,27 @@ fn the_members_of_an_instance_are_written_in_the_order_of_the_dictionary() {
 }
 
 #[test]
+fn an_instance_that_is_given_its_first_field_twice_is_refused() {
+    let built = NewOrderSingle::builder()
+        .cl_ord_id("ORDER-1")
+        .underlyings(|underlyings| {
+            underlyings.instance(|underlying| {
+                underlying.underlying_instrument(|instrument| {
+                    instrument
+                        .underlying_symbol("ACME")
+                        .underlying_symbol("INIT")
+                })
+            })
+        })
+        .build();
+
+    assert_eq!(
+        built.err(),
+        Some(WriteError::RepeatedDelimiter { tag: Tag(311) })
+    );
+}
+
+#[test]
 fn a_group_with_no_instances_is_left_out() {
     let none: [&str; 0] = [];
 

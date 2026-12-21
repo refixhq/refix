@@ -123,8 +123,17 @@ impl MessageBuilder {
     /// The instances are written through the [`GroupBuilder`], which writes the count when it is
     /// finished.
     ///
-    /// `order` lists the tags of an instance, in the order they are written in.
+    /// `order` lists the tags of an instance, in the order they are written in. The first of them
+    /// is the delimiter, which starts an instance.
+    ///
+    /// # Panics
+    ///
+    /// If `order` is empty.
     pub fn begin_group(&mut self, count_tag: Tag, order: &'static [Tag]) -> GroupBuilder<'_> {
+        assert!(
+            !order.is_empty(),
+            "a group's order starts with its delimiter"
+        );
         let count_place = self.writer.write_count(count_tag);
         GroupBuilder {
             builder: self,
@@ -154,7 +163,8 @@ impl MessageBuilder {
 /// Writes the instances of a group for a generated builder, and counts them.
 ///
 /// The fields of an instance may be written in any order. They are put in the order of the
-/// group when the next instance begins, or when the group is finished.
+/// group when the next instance begins, or when the group is finished. An instance that does
+/// not hold the delimiter once is refused then.
 #[derive(Debug)]
 #[must_use = "the count is written by `finish`"]
 pub struct GroupBuilder<'a> {
@@ -184,11 +194,25 @@ impl GroupBuilder<'_> {
         self.builder.writer.set_count(self.count_place, self.count);
     }
 
-    /// Puts the fields of the instance being written in order.
+    /// Ends the instance being written.
+    ///
+    /// Its fields are put in order, and it is refused unless it then holds the delimiter once.
     fn end_instance(&mut self) {
-        self.builder
-            .writer
-            .order_fields(self.instance_place, self.order);
+        if self.count == 0 {
+            return;
+        }
+        let delimiter = self.order[0];
+        let writer = &mut self.builder.writer;
+        writer.order_fields(self.instance_place, self.order);
+        // In order, the delimiter is the first field, and a second one follows it.
+        let held = if writer.tag_at(self.instance_place) != Some(delimiter) {
+            Err(WriteError::MissingDelimiter { tag: delimiter })
+        } else if writer.tag_at(self.instance_place + 1) == Some(delimiter) {
+            Err(WriteError::RepeatedDelimiter { tag: delimiter })
+        } else {
+            Ok(())
+        };
+        self.builder.keep(held);
     }
 }
 
@@ -340,6 +364,40 @@ mod tests {
             "453=2|448=FIRM-A|452=1|448=FIRM-B|447=D|452=3|58=after"
         );
         assert_eq!(message.get_str(Tag(58)), Ok(Some("after")));
+    }
+
+    #[test]
+    fn refuses_an_instance_that_does_not_start_with_the_delimiter() {
+        let mut builder = MessageBuilder::new();
+        let mut parties = builder.begin_group(Tag(453), &[Tag(448), Tag(452)]);
+        parties.begin_instance().write_str(Tag(448), "FIRM-A");
+        parties.begin_instance().write_int(Tag(452), 3);
+        parties.finish();
+
+        let refused = builder.finish().err();
+
+        assert_eq!(
+            refused,
+            Some(WriteError::MissingDelimiter { tag: Tag(448) })
+        );
+    }
+
+    #[test]
+    fn refuses_an_instance_that_holds_the_delimiter_twice() {
+        let mut builder = MessageBuilder::new();
+        let mut parties = builder.begin_group(Tag(453), &[Tag(448), Tag(452)]);
+        let party = parties.begin_instance();
+        party.write_str(Tag(448), "FIRM-A");
+        party.write_int(Tag(452), 1);
+        party.write_str(Tag(448), "FIRM-B");
+        parties.finish();
+
+        let refused = builder.finish().err();
+
+        assert_eq!(
+            refused,
+            Some(WriteError::RepeatedDelimiter { tag: Tag(448) })
+        );
     }
 
     #[test]

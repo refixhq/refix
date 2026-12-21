@@ -334,6 +334,11 @@ impl FieldWriter {
         self.check_len();
     }
 
+    /// The tag of the field at `place`, when one is written there.
+    pub(crate) fn tag_at(&self, place: usize) -> Option<Tag> {
+        self.fields.get(place).map(|field| field.tag)
+    }
+
     /// The place of the field written next.
     pub(crate) fn next_place(&self) -> usize {
         self.fields.len()
