@@ -46,6 +46,7 @@ class Header(fields.Component):
         hop_comp_id = fields.Str(628)
 
     sender_comp_id = fields.Str(49)
+    on_behalf_of_comp_id = fields.Str(115)
     hops = fields.Group(627, Hops)
 
 
@@ -248,7 +249,7 @@ class TestBuild:
 
         assert message.raw.bytes == b""
 
-    @pytest.mark.parametrize("keyword", ["cl_ord_id", "transact_time_ns", "header"])
+    @pytest.mark.parametrize("keyword", ["cl_ord_id", "transact_time_ns", "trailer"])
     def test_a_keyword_the_class_does_not_take_raises(self, keyword: str):
         expected = (
             f"NewOrderSingle\\(\\) got an unexpected keyword argument '{keyword}'"
@@ -334,6 +335,21 @@ class TestBuild:
         )
 
         assert str(message.raw) == "320=R1|55=ACME"
+
+    def test_a_message_holds_its_header_before_its_other_fields(self):
+        header = Header(on_behalf_of_comp_id="DESK")
+
+        message = NewOrderSingle(symbol="ACME", header=header)
+
+        assert str(message.raw) == "115=DESK|55=ACME"
+        assert message.header.on_behalf_of_comp_id == "DESK"
+
+    def test_a_header_read_from_a_message_is_passed_on_without_session_fields(self):
+        received = NewOrderSingle(tokenize_body("35=D|49=AL|115=DESK|55=ACME|"))
+
+        message = NewOrderSingle(symbol="XYZ", header=received.header)
+
+        assert str(message.raw) == "115=DESK|55=XYZ"
 
     def test_a_component_can_be_used_in_two_messages(self):
         instrument = Instrument(symbol="ACME")

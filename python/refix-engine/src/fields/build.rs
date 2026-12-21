@@ -170,8 +170,8 @@ fn declaration_of(
     let Ok(view) = declared.cast::<View>() else {
         return Ok(None);
     };
-    // The header and the trailer of a message are not built with it.
-    if matches!(name.to_str()?, "header" | "trailer") {
+    // The trailer of a message is not built with it.
+    if name.to_str()? == "trailer" {
         return Ok(None);
     }
     let component = view.get().component().clone_ref(declared.py());
@@ -461,10 +461,11 @@ fn copy_component(
         return Ok(writer.copy_fields(scope)?);
     }
     // A component read from a message sees every field of its owner, so only the fields its
-    // class declares are copied.
+    // class declares are copied. A field that framing or a session writes is left out.
     let declared = DeclaredTags::of(&value.get_type())?;
     for field in scope.fields() {
-        if declared.get().contains(field.tag()) {
+        let tag = field.tag();
+        if declared.get().contains(tag) && !tag.is_framing() && !tag.is_session() {
             writer.copy_field(field)?;
         }
     }
