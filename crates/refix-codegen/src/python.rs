@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 use refix_dictionary::Dictionary;
 
 use crate::conversion::{Conversion, unclaimed_types};
-use crate::envelope::Envelope;
+use crate::envelope::{Envelope, Section};
 use crate::groups::instance_context;
 use crate::namespace::Owner;
 use crate::package::MARKER;
@@ -187,11 +187,18 @@ fn component_classes(dictionary: &Dictionary, envelope: &Envelope, names: &Names
                 uses: Uses::of(component.members(), names),
             },
         });
-    let views = envelope.sections.iter().map(|section| Class {
-        name: section.type_name().to_owned(),
-        owner: Owner::Generated,
-        code: emit_view(*section, dictionary, names),
-        uses: Uses::of_read_only(section.listed(dictionary).into_iter(), names),
+    let views = envelope.sections.iter().map(|section| {
+        let listed = section.listed(dictionary).into_iter();
+        Class {
+            name: section.type_name().to_owned(),
+            owner: Owner::Generated,
+            code: emit_view(*section, dictionary, names),
+            // The trailer has no keywords, as a message is not built with it.
+            uses: match section {
+                Section::Header => Uses::of(listed, names),
+                Section::Trailer => Uses::of_read_only(listed, names),
+            },
+        }
     });
     shared.chain(views).collect()
 }

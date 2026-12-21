@@ -463,6 +463,13 @@ class TestHeader:
         assert new_order.trailer.signature == b"SIGN"
         assert new_order.trailer.check_sum is not None
 
+    def test_builds_a_header_from_what_an_application_gives(self):
+        header = Header(
+            on_behalf_of_comp_id="DESK", hops=[Header.Hops(hop_comp_id="HUB")]
+        )
+
+        assert str(header.raw) == "115=DESK|627=1|628=HUB"
+
     def test_reads_a_header_without_the_message_type(self):
         header = Header.from_raw(tokenize_body("35=D|49=SENDER|11=ORDER-1|"))
 
