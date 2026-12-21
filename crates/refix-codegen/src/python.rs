@@ -22,6 +22,7 @@ use refix_dictionary::Dictionary;
 use crate::conversion::{Conversion, unclaimed_types};
 use crate::envelope::{Envelope, Section};
 use crate::groups::instance_context;
+use crate::members::members_given_by_application;
 use crate::namespace::Owner;
 use crate::package::MARKER;
 use crate::{Module, Package};
@@ -56,6 +57,7 @@ pub fn generate(dictionary: &Dictionary, source: &str) -> Result<Package, Error>
         .map(|field| (names.enum_class(field), emit_enum(field, &names)))
         .collect();
     let components = component_classes(dictionary, &envelope, &names);
+    let takes_header = !members_given_by_application(dictionary.header()).is_empty();
     let messages: Vec<Class> = dictionary
         .messages()
         .map(|message| {
@@ -65,7 +67,7 @@ pub fn generate(dictionary: &Dictionary, source: &str) -> Result<Package, Error>
             Class {
                 name: message.name().to_owned(),
                 owner: Owner::Message(message.name().to_owned()),
-                code: emit_message(message, &envelope, &names),
+                code: emit_message(message, &envelope, takes_header, &names),
                 uses,
             }
         })
@@ -1278,6 +1280,48 @@ class NewOrderSingle(fields.Message):"
 "
         ));
         assert!(!listing.contains("import datetime"));
+    }
+
+    /// The package of a dictionary whose header lists `header` after a field of the session.
+    fn generated_with_header(header: Vec<Member>) -> Package {
+        let spec = Spec {
+            version: Version {
+                protocol: Protocol::Fix,
+                major: 4,
+                minor: 4,
+                service_pack: 0,
+            },
+            header: [vec![required_field_ref(49)], header].concat(),
+            trailer: vec![],
+            messages: vec![message("News", "B", vec![field_ref(58)])],
+            fields: vec![
+                field("SenderCompID", 49, DataType::String, &[]),
+                field("OnBehalfOfCompID", 115, DataType::String, &[]),
+                field("Text", 58, DataType::String, &[]),
+            ],
+            components: vec![],
+        };
+        generate(&spec.resolve().unwrap().dictionary, "toy.xml").unwrap()
+    }
+
+    #[test]
+    fn a_message_takes_its_header_as_its_first_keyword() {
+        let generated = generated_with_header(vec![field_ref(115)]);
+
+        assert!(listing(&generated).contains(
+            r"            *,
+            header: Header | None = None,
+            text: str | None = None,
+        ) -> None: ...
+"
+        ));
+    }
+
+    #[test]
+    fn a_message_takes_no_header_that_an_application_gives_nothing_of() {
+        let generated = generated_with_header(vec![]);
+
+        assert!(!listing(&generated).contains("header: Header"));
     }
 
     #[test]

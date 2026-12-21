@@ -1,6 +1,6 @@
 use refix_dictionary::{MemberContext, dictionary};
 
-use super::constructors::emit_constructor;
+use super::constructors::emit_message_constructor;
 use super::declarations::emit_declarations;
 use super::enums::{docstring, str_literal};
 use super::groups::emit_group_class;
@@ -12,9 +12,12 @@ use crate::flat;
 
 /// A message's class, with the classes of the groups the message declares
 /// itself nested in it. It reaches each view the `envelope` has.
+///
+/// One that `takes_header` is built with its header.
 pub(super) fn emit_message(
     message: dictionary::Message<'_>,
     envelope: &Envelope,
+    takes_header: bool,
     names: &Names,
 ) -> String {
     let name = message.name();
@@ -45,6 +48,10 @@ pub(super) fn emit_message(
     if !declarations.is_empty() {
         items.push(declarations);
     }
-    items.push(emit_constructor(message.members(), names));
+    items.push(emit_message_constructor(
+        message.members(),
+        takes_header,
+        names,
+    ));
     format!("class {name}(fields.Message):\n{}", items.join("\n"))
 }

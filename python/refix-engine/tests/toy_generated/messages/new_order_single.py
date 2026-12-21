@@ -58,6 +58,7 @@ class NewOrderSingle(fields.Message):
         def __init__(
             self,
             *,
+            header: Header | None = None,
             cl_ord_id: str,
             party_ids: Sequence[Parties] | None = None,
             instrument: Instrument | None = None,

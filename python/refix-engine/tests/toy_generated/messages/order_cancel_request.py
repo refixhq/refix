@@ -37,6 +37,7 @@ class OrderCancelRequest(fields.Message):
         def __init__(
             self,
             *,
+            header: Header | None = None,
             orig_cl_ord_id: str,
             cl_ord_id: str,
             instrument: Instrument,

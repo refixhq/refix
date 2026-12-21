@@ -470,6 +470,14 @@ class TestHeader:
 
         assert str(header.raw) == "115=DESK|627=1|628=HUB"
 
+    def test_builds_a_message_with_its_header(self):
+        new_order = NewOrderSingle(
+            header=Header(on_behalf_of_comp_id="DESK"), cl_ord_id="ORDER-1"
+        )
+
+        assert str(new_order.raw) == "115=DESK|11=ORDER-1"
+        assert new_order.header.on_behalf_of_comp_id == "DESK"
+
     def test_reads_a_header_without_the_message_type(self):
         header = Header.from_raw(tokenize_body("35=D|49=SENDER|11=ORDER-1|"))
 

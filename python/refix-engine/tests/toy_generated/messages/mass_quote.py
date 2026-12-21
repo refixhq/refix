@@ -53,6 +53,7 @@ class MassQuote(fields.Message):
         def __init__(
             self,
             *,
+            header: Header | None = None,
             quote_id: str,
             quote_sets: Sequence[QuoteSets],
         ) -> None: ...
