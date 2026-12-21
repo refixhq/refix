@@ -91,7 +91,8 @@ pub(super) fn builder_types(dictionary: &Dictionary, names: &Names) -> Vec<(Stri
         let owner = Owner::Component(component.name().to_owned());
         types.add(builder_type_name(component.name()), owner);
         if starters.contains(component.name()) {
-            types.add_stage(starting(Settable::Component(component)));
+            let member = dictionary::Member::Component(component);
+            types.add_stage(starting(SettableMember(member)));
         }
         types.add_stages(component.members());
     }
@@ -121,7 +122,7 @@ impl Types {
     }
 
     /// Adds the stage of `member`, unless it is there.
-    fn add_stage(&mut self, member: Settable<'_>) {
+    fn add_stage(&mut self, member: SettableMember<'_>) {
         let stage = stage_name(member.name());
         if self.stages.insert(stage.clone()) {
             self.add(stage, member.owner());
@@ -130,7 +131,7 @@ impl Types {
 
     /// Adds the stages of the required ones among `members`.
     fn add_stages<'a>(&mut self, members: impl Iterator<Item = dictionary::Member<'a>>) {
-        for member in settable(members).0 {
+        for member in required_and_optional(members).0 {
             self.add_stage(member);
         }
     }
@@ -311,81 +312,78 @@ impl Builder {
 
 /// A member that a builder has a setter for.
 #[derive(Clone, Copy)]
-enum Settable<'a> {
-    Field(&'a Field),
-    Component(dictionary::Component<'a>),
-    Group(dictionary::Group<'a>),
-}
+struct SettableMember<'a>(dictionary::Member<'a>);
 
-impl<'a> Settable<'a> {
+impl<'a> SettableMember<'a> {
     /// The name of the member, which its stage is named after.
     fn name(self) -> &'a str {
-        match self {
-            Self::Field(field) => &field.name,
-            Self::Component(component) => component.name(),
-            Self::Group(group) => group_member_name(group),
+        match self.0 {
+            dictionary::Member::Field { field, .. } => &field.name,
+            dictionary::Member::Component(component) => component.name(),
+            dictionary::Member::Group(group) => group_member_name(group),
         }
     }
 
     fn owner(self) -> Owner {
-        match self {
-            Self::Field(field) => Owner::Field(field.name.clone()),
-            Self::Component(component) => Owner::Component(component.name().to_owned()),
-            Self::Group(group) => Owner::Group(instance_context(group)),
+        match self.0 {
+            dictionary::Member::Field { field, .. } => Owner::Field(field.name.clone()),
+            dictionary::Member::Component(component) => {
+                Owner::Component(component.name().to_owned())
+            }
+            dictionary::Member::Group(group) => Owner::Group(instance_context(group)),
+        }
+    }
+
+    /// Whether the member is required, which makes it a stage of the builder.
+    fn is_required(self) -> bool {
+        match self.0 {
+            dictionary::Member::Field { is_required, .. } => is_required,
+            dictionary::Member::Component(component) => component.is_required(),
+            dictionary::Member::Group(group) => group.is_required(),
         }
     }
 }
 
-/// The members among `members` that a builder has a setter for, in the dictionary's order, each
-/// with whether it is required.
+/// The members among `members` that a builder has a setter for, in the dictionary's order.
 ///
-/// A field that counts the bytes of a data field has none, as it is written with the data.
-fn settable_in_order<'a>(
+/// The length of a data field has none, as the data's setter writes it.
+fn settable_members<'a>(
     members: impl Iterator<Item = dictionary::Member<'a>>,
-) -> Vec<(Settable<'a>, bool)> {
+) -> Vec<SettableMember<'a>> {
     let members: Vec<dictionary::Member<'a>> = members.collect();
     let lengths = length_tags(&members);
-    let settable = members.iter().filter_map(|member| match *member {
-        dictionary::Member::Field { field, is_required } if !lengths.contains(&field.tag) => {
-            Some((Settable::Field(field), is_required))
-        }
-        dictionary::Member::Component(component) => {
-            Some((Settable::Component(component), component.is_required()))
-        }
-        dictionary::Member::Group(group) => Some((Settable::Group(group), group.is_required())),
-        dictionary::Member::Field { .. } => None,
-    });
-    settable.collect()
+    let has_setter = |member: &dictionary::Member<'a>| match member {
+        dictionary::Member::Field { field, .. } => !lengths.contains(&field.tag),
+        _ => true,
+    };
+    let settable = members.into_iter().filter(has_setter);
+    settable.map(SettableMember).collect()
 }
 
 /// The members among `members` that a builder has a setter for: the required ones, then the
-/// optional ones, each in the dictionary's order.
-fn settable<'a>(
+/// optional ones.
+fn required_and_optional<'a>(
     members: impl Iterator<Item = dictionary::Member<'a>>,
-) -> (Vec<Settable<'a>>, Vec<Settable<'a>>) {
-    let (required, optional): (Vec<_>, Vec<_>) = settable_in_order(members)
-        .into_iter()
-        .partition(|(_, is_required)| *is_required);
-    let members =
-        |listed: Vec<(Settable<'a>, bool)>| listed.into_iter().map(|(member, _)| member).collect();
-    (members(required), members(optional))
+) -> (Vec<SettableMember<'a>>, Vec<SettableMember<'a>>) {
+    let members = settable_members(members).into_iter();
+    members.partition(|member| member.is_required())
 }
 
-/// The first of `members` that a builder has a setter for, with whether it is required.
-fn first_settable<'a>(
+/// The first of `members` that a builder has a setter for.
+fn first_settable_member<'a>(
     members: impl Iterator<Item = dictionary::Member<'a>>,
-) -> Option<(Settable<'a>, bool)> {
-    settable_in_order(members).into_iter().next()
+) -> Option<SettableMember<'a>> {
+    settable_members(members).into_iter().next()
 }
 
 /// The member that a group instance starts with when `member` is in first position: `member`,
 /// or what a component starts with.
-fn starting(member: Settable<'_>) -> Settable<'_> {
-    let Settable::Component(component) = member else {
+fn starting(member: SettableMember<'_>) -> SettableMember<'_> {
+    let dictionary::Member::Component(component) = member.0 else {
         return member;
     };
-    match first_settable(component.members()) {
-        Some((first, _)) => starting(first),
+    match first_settable_member(component.members()) {
+        Some(first) => starting(first),
         None => member,
     }
 }
@@ -395,17 +393,17 @@ fn starting(member: Settable<'_>) -> Settable<'_> {
 fn starters(dictionary: &Dictionary) -> BTreeSet<&str> {
     let mut starters = BTreeSet::new();
     for group in declared_groups(dictionary) {
-        let mut first = first_settable(group.members());
-        while let Some((Settable::Component(component), _)) = first {
+        let mut first = first_settable_member(group.members());
+        while let Some(SettableMember(dictionary::Member::Component(component))) = first {
             starters.insert(component.name());
-            first = first_settable(component.members());
+            first = first_settable_member(component.members());
         }
     }
     starters
 }
 
 /// The stage that a builder with the `required` members starts at.
-fn first_stage(required: &[Settable<'_>]) -> String {
+fn first_stage(required: &[SettableMember<'_>]) -> String {
     match required.first() {
         Some(member) => stage_name(member.name()),
         None => READY.to_owned(),
@@ -422,7 +420,7 @@ fn emit_message_builder(
     let name = message.name();
     let builder = Builder::of_message(name);
     let type_name = &builder.name;
-    let (required, optional) = settable(message.members());
+    let (required, optional) = required_and_optional(message.members());
     imports.runtime.extend(["MessageBuilder", "WriteError"]);
     imports.root.insert(name.to_owned());
 
@@ -464,7 +462,7 @@ fn emit_component_builder(
 ) -> String {
     let name = component.name();
     let builder = Builder::of_part(name);
-    let (required, optional) = settable(component.members());
+    let (required, optional) = required_and_optional(component.members());
     imports.runtime.insert("MessageBuilder");
 
     let mut items = vec![format!(
@@ -491,17 +489,18 @@ fn emit_component_builder(
 fn emit_instance_start(
     component: dictionary::Component<'_>,
     builder: &Builder,
-    required: &[Settable<'_>],
+    required: &[SettableMember<'_>],
     names: &Names,
     imports: &mut Imports,
 ) -> Option<String> {
-    let (first, is_required) = first_settable(component.members())?;
-    if is_required && matches!(first, Settable::Field(_)) {
+    let first = first_settable_member(component.members())?;
+    let is_field = matches!(first.0, dictionary::Member::Field { .. });
+    if first.is_required() && is_field {
         return None;
     }
     let start = starting(first).name();
     // A required first member is the first of `required`, and the stages of the rest follow.
-    let next = first_stage(&required[usize::from(is_required)..]);
+    let next = first_stage(&required[usize::from(first.is_required())..]);
     let setter = emit_setter(first, builder, Some(&next), Some(start), names, imports);
     imports.required.insert(start.to_owned());
     Some(format!(
@@ -519,10 +518,12 @@ fn emit_group_builders(
     let instance = names.group_type(group);
     let instances = instances_builder_type_name(instance);
     let builder = Builder::of_part(instance);
-    let (required, optional) = settable(group.members());
+    let (required, optional) = required_and_optional(group.members());
     // An instance that starts with a component starts with what the component starts with.
     let start = match required.first() {
-        Some(&first @ Settable::Component(_)) => Some(starting(first).name()),
+        Some(&first @ SettableMember(dictionary::Member::Component(_))) => {
+            Some(starting(first).name())
+        }
         _ => None,
     };
     let started = builder.at(&first_stage(&required), "'_");
@@ -571,8 +572,8 @@ fn emit_group_builders(
 /// whose first member is a component.
 fn emit_setters(
     builder: &Builder,
-    required: &[Settable<'_>],
-    optional: &[Settable<'_>],
+    required: &[SettableMember<'_>],
+    optional: &[SettableMember<'_>],
     last: Option<String>,
     start: Option<&str>,
     names: &Names,
@@ -760,7 +761,7 @@ impl Value {
 /// `start` is set where a group instance starts with a component: it is the member that the
 /// instance starts with, which the builder of the component takes first.
 fn emit_setter(
-    member: Settable<'_>,
+    member: SettableMember<'_>,
     builder: &Builder,
     next: Option<&str>,
     start: Option<&str>,
@@ -775,8 +776,8 @@ fn emit_setter(
         None => ("Self".to_owned(), "self".to_owned()),
     };
     let receiver = builder.receiver();
-    match member {
-        Settable::Field(field) => {
+    match member.0 {
+        dictionary::Member::Field { field, .. } => {
             let name = names.accessor(field);
             let value = Value::of(field, names, imports);
             let (lifetime, taken) = match next {
@@ -806,10 +807,10 @@ fn emit_setter(
                 value.tags,
             )
         }
-        Settable::Component(component) => {
+        dictionary::Member::Component(component) => {
             let name = names.component_accessor(component);
             let part = Builder::of_part(component.name());
-            let required = settable(component.members()).0;
+            let required = required_and_optional(component.members()).0;
             // The member that the builder of the component takes first.
             let first = start.or_else(|| required.first().map(|first| first.name()));
             imports.builders.insert(part.name.clone());
@@ -823,7 +824,7 @@ fn emit_setter(
                 builder.lent(),
             )
         }
-        Settable::Group(group) => {
+        dictionary::Member::Group(group) => {
             let name = names.group_accessor(group);
             let instances = instances_builder_type_name(names.group_type(group));
             // The builders of a group that a component declares are in a file of their own.
