@@ -346,14 +346,20 @@ impl<'a> SettableMember<'a> {
 
 /// The members among `members` that a builder has a setter for, in the dictionary's order.
 ///
-/// The length of a data field has none, as the data's setter writes it.
+/// Three kinds of field have none:
+///
+/// - the length of a data field, which the data's setter writes,
+/// - a field that framing writes,
+/// - a field that a session writes.
 fn settable_members<'a>(
     members: impl Iterator<Item = dictionary::Member<'a>>,
 ) -> Vec<SettableMember<'a>> {
     let members: Vec<dictionary::Member<'a>> = members.collect();
     let lengths = length_tags(&members);
+    let is_written_elsewhere =
+        |tag: Tag| lengths.contains(&tag) || tag.is_framing() || tag.is_session();
     let has_setter = |member: &dictionary::Member<'a>| match member {
-        dictionary::Member::Field { field, .. } => !lengths.contains(&field.tag),
+        dictionary::Member::Field { field, .. } => !is_written_elsewhere(field.tag),
         _ => true,
     };
     let settable = members.into_iter().filter(has_setter);
@@ -1034,6 +1040,36 @@ mod tests {
             "    pub fn raw_data(mut self, value: &[u8]) -> NewOrderSingleBuilder<NeedsOrderQty> {\n        self.0.write_data(Tag(95), Tag(96), value);\n"
         ));
         assert!(!code.contains("NeedsRawDataLength"));
+    }
+
+    #[test]
+    fn a_field_that_framing_or_a_session_writes_has_no_setter() {
+        let xml = r#"<fix type="FIX" major="4" minor="4" servicepack="0">
+  <header/>
+  <messages>
+    <message name="News" msgtype="B" msgcat="app">
+      <field name="MsgType" required="Y"/>
+      <field name="PossDupFlag" required="Y"/>
+      <field name="Text" required="Y"/>
+    </message>
+  </messages>
+  <trailer/>
+  <components/>
+  <fields>
+    <field number="35" name="MsgType" type="STRING"/>
+    <field number="43" name="PossDupFlag" type="BOOLEAN"/>
+    <field number="58" name="Text" type="STRING"/>
+  </fields>
+</fix>"#;
+        let dictionary = quickfix::parse(xml).unwrap().dictionary;
+        let names = Names::new(&dictionary, &mut Vec::new()).unwrap();
+
+        let files = builder_files(&dictionary, &names);
+
+        let code = &files[0].code;
+        assert!(code.contains("    pub fn builder() -> NewsBuilder<NeedsText> {\n"));
+        assert!(!code.contains("fn msg_type("));
+        assert!(!code.contains("fn poss_dup_flag("));
     }
 
     #[test]
