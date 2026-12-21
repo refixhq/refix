@@ -139,9 +139,12 @@ impl NewOrderSingleBuilder {
 pub struct NewOrderSingleUnderlyingsInstancesBuilder<'a>(pub(super) GroupBuilder<'a>);
 
 impl<'a> NewOrderSingleUnderlyingsInstancesBuilder<'a> {
+    /// The tags of an instance, in the order of the dictionary.
+    const ORDER: &'static [Tag] = &[Tag(311), Tag(309)];
+
     /// Starts the group in the message being built.
     pub(super) fn begin(builder: &'a mut MessageBuilder) -> Self {
-        Self(builder.begin_group(Tag(711)))
+        Self(builder.begin_group(Tag(711), Self::ORDER))
     }
 
     /// Adds an instance, whose members `fields` sets.

@@ -41,9 +41,12 @@ impl LogonBuilder {
 pub struct LogonMsgTypesInstancesBuilder<'a>(pub(super) GroupBuilder<'a>);
 
 impl<'a> LogonMsgTypesInstancesBuilder<'a> {
+    /// The tags of an instance, in the order of the dictionary.
+    const ORDER: &'static [Tag] = &[Tag(372)];
+
     /// Starts the group in the message being built.
     pub(super) fn begin(builder: &'a mut MessageBuilder) -> Self {
-        Self(builder.begin_group(Tag(384)))
+        Self(builder.begin_group(Tag(384), Self::ORDER))
     }
 
     /// Adds an instance, whose members `fields` sets.

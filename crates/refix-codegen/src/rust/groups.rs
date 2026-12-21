@@ -8,7 +8,7 @@ use super::names::Names;
 use super::printing::emit_debug;
 use crate::envelope::Section;
 use crate::flat;
-use crate::groups::member_tags;
+use crate::groups::sorted_member_tags;
 
 /// The groups declared in components, each once, in order of first
 /// appearance across the header, messages and trailer.
@@ -183,7 +183,7 @@ fn table_arguments(
             flat::Member::Field { .. } => None,
         })
         .collect();
-    let members = member_tags(group)
+    let members = sorted_member_tags(group)
         .iter()
         .map(|tag| format!("Tag({tag})"))
         .collect();

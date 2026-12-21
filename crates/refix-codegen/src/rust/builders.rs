@@ -5,13 +5,14 @@ use refix_dictionary::{Dictionary, MemberContext, Tag, dictionary};
 
 use super::docs::{code, member_docs, plain};
 use super::groups::{instance_groups, shared_groups};
+use super::layout::{MAX_WIDTH, indent, slice};
 use super::messages::message_groups;
 use super::modules::{File, Uses, emit_use};
 use super::names::Names;
 use super::naming::{builder_type_name, instances_builder_type_name, stage_name};
 use crate::components::components;
 use crate::conversion::Conversion;
-use crate::groups::{declared_groups, instance_context};
+use crate::groups::{declared_groups, instance_context, member_tags};
 use crate::namespace::Owner;
 use crate::naming::group_member_name;
 
@@ -533,6 +534,11 @@ fn emit_group_builders(
         code(&count_field.name),
         count_field.tag
     );
+    let tags: Vec<String> = member_tags(group)
+        .iter()
+        .map(|tag| format!("Tag({tag})"))
+        .collect();
+    let order = slice("const ORDER: &'static [Tag] = ", &tags, ";", MAX_WIDTH - 4);
     imports
         .runtime
         .extend(["GroupBuilder", "MessageBuilder", "Tag"]);
@@ -542,7 +548,8 @@ fn emit_group_builders(
             "/// Adds the instances of {group_docs} to the message being built.\npub struct {instances}<{BORROWED}>(pub(super) GroupBuilder<{BORROWED}>);\n"
         ),
         format!(
-            "impl<{BORROWED}> {instances}<{BORROWED}> {{\n    /// Starts the group in the message being built.\n    pub(super) fn begin(builder: &{BORROWED} mut MessageBuilder) -> Self {{\n        Self(builder.begin_group(Tag({})))\n    }}\n\n    /// Adds an instance, whose members `fields` sets.\n    pub fn instance(\n        mut self,\n        fields: impl FnOnce({started}) -> {ready},\n    ) -> Self {{\n        fields({begun});\n        self\n    }}\n\n    /// Adds an instance for each of the `items`, whose members `fields` sets from the item.\n    pub fn instances<T>(\n        mut self,\n        items: impl IntoIterator<Item = T>,\n        mut fields: impl FnMut({started}, T) -> {ready},\n    ) -> Self {{\n        for item in items {{\n            fields({begun}, item);\n        }}\n        self\n    }}\n}}\n",
+            "impl<{BORROWED}> {instances}<{BORROWED}> {{\n    /// The tags of an instance, in the order of the dictionary.\n{}\n    /// Starts the group in the message being built.\n    pub(super) fn begin(builder: &{BORROWED} mut MessageBuilder) -> Self {{\n        Self(builder.begin_group(Tag({}), Self::ORDER))\n    }}\n\n    /// Adds an instance, whose members `fields` sets.\n    pub fn instance(\n        mut self,\n        fields: impl FnOnce({started}) -> {ready},\n    ) -> Self {{\n        fields({begun});\n        self\n    }}\n\n    /// Adds an instance for each of the `items`, whose members `fields` sets from the item.\n    pub fn instances<T>(\n        mut self,\n        items: impl IntoIterator<Item = T>,\n        mut fields: impl FnMut({started}, T) -> {ready},\n    ) -> Self {{\n        for item in items {{\n            fields({begun}, item);\n        }}\n        self\n    }}\n}}\n",
+            indent(&order, 1),
             count_field.tag,
         ),
         format!(
@@ -1195,6 +1202,17 @@ mod tests {
             "use super::super::News;\nuse super::stages::{NeedsLinesOfText, NeedsRoutingID, NeedsText, Ready};\n\n"
         ));
         assert!(code.contains("    pub fn routing_ids(\n        self,\n"));
+    }
+
+    #[test]
+    fn a_group_begins_with_the_tags_of_an_instance_in_the_order_of_the_dictionary() {
+        assert!(code_of("News").contains(
+            "impl<'a> NewsLinesOfTextInstancesBuilder<'a> {\n    /// The tags of an instance, in the order of the dictionary.\n    const ORDER: &'static [Tag] = &[Tag(58), Tag(215)];\n\n    /// Starts the group in the message being built.\n    pub(super) fn begin(builder: &'a mut MessageBuilder) -> Self {\n        Self(builder.begin_group(Tag(33), Self::ORDER))\n    }\n"
+        ));
+        assert!(
+            code_of("MarketDataRequest")
+                .contains("    const ORDER: &'static [Tag] = &[Tag(55), Tag(48)];\n")
+        );
     }
 
     #[test]

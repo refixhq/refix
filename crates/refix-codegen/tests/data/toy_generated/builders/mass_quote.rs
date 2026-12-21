@@ -53,9 +53,12 @@ impl MassQuoteBuilder {
 pub struct MassQuoteQuoteSetsInstancesBuilder<'a>(pub(super) GroupBuilder<'a>);
 
 impl<'a> MassQuoteQuoteSetsInstancesBuilder<'a> {
+    /// The tags of an instance, in the order of the dictionary.
+    const ORDER: &'static [Tag] = &[Tag(302), Tag(295)];
+
     /// Starts the group in the message being built.
     pub(super) fn begin(builder: &'a mut MessageBuilder) -> Self {
-        Self(builder.begin_group(Tag(296)))
+        Self(builder.begin_group(Tag(296), Self::ORDER))
     }
 
     /// Adds an instance, whose members `fields` sets.
@@ -113,9 +116,12 @@ impl MassQuoteQuoteSetsBuilder<'_> {
 pub struct MassQuoteQuoteSetsQuoteEntriesInstancesBuilder<'a>(pub(super) GroupBuilder<'a>);
 
 impl<'a> MassQuoteQuoteSetsQuoteEntriesInstancesBuilder<'a> {
+    /// The tags of an instance, in the order of the dictionary.
+    const ORDER: &'static [Tag] = &[Tag(299), Tag(55), Tag(454), Tag(1186)];
+
     /// Starts the group in the message being built.
     pub(super) fn begin(builder: &'a mut MessageBuilder) -> Self {
-        Self(builder.begin_group(Tag(295)))
+        Self(builder.begin_group(Tag(295), Self::ORDER))
     }
 
     /// Adds an instance, whose members `fields` sets.

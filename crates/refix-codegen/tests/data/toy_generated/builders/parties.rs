@@ -13,9 +13,12 @@ use super::stages::{NeedsPartyID, Ready};
 pub struct PartiesInstancesBuilder<'a>(pub(super) GroupBuilder<'a>);
 
 impl<'a> PartiesInstancesBuilder<'a> {
+    /// The tags of an instance, in the order of the dictionary.
+    const ORDER: &'static [Tag] = &[Tag(448), Tag(452), Tag(802)];
+
     /// Starts the group in the message being built.
     pub(super) fn begin(builder: &'a mut MessageBuilder) -> Self {
-        Self(builder.begin_group(Tag(453)))
+        Self(builder.begin_group(Tag(453), Self::ORDER))
     }
 
     /// Adds an instance, whose members `fields` sets.

@@ -11,9 +11,12 @@ use super::stages::{NeedsSecurityAltID, Ready};
 pub struct SecAltIDGrpInstancesBuilder<'a>(pub(super) GroupBuilder<'a>);
 
 impl<'a> SecAltIDGrpInstancesBuilder<'a> {
+    /// The tags of an instance, in the order of the dictionary.
+    const ORDER: &'static [Tag] = &[Tag(455)];
+
     /// Starts the group in the message being built.
     pub(super) fn begin(builder: &'a mut MessageBuilder) -> Self {
-        Self(builder.begin_group(Tag(454)))
+        Self(builder.begin_group(Tag(454), Self::ORDER))
     }
 
     /// Adds an instance, whose members `fields` sets.

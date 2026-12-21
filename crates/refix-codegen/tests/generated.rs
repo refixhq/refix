@@ -1022,6 +1022,29 @@ fn an_instance_that_starts_with_a_component_takes_the_first_field_of_the_compone
 }
 
 #[test]
+fn the_members_of_an_instance_are_written_in_the_order_of_the_dictionary() {
+    let order = NewOrderSingle::builder()
+        .cl_ord_id("ORDER-1")
+        .party_ids(|parties| {
+            parties.instance(|party| {
+                party
+                    .party_id("FIRM-A")
+                    .party_sub_ids(|sub_ids| {
+                        sub_ids.instance(|sub_id| sub_id.party_sub_id("DESK-1"))
+                    })
+                    .party_role(PartyRole::ExecutingFirm)
+            })
+        })
+        .build()
+        .unwrap();
+
+    assert_eq!(
+        order.to_string(),
+        "11=ORDER-1|453=1|448=FIRM-A|452=1|802=1|523=DESK-1"
+    );
+}
+
+#[test]
 fn a_group_with_no_instances_is_left_out() {
     let none: [&str; 0] = [];
 
