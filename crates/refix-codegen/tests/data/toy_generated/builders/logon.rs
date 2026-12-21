@@ -6,6 +6,7 @@ use std::marker::PhantomData;
 use refix_message::{GroupBuilder, MessageBuilder, Tag, WriteError};
 
 use super::super::Logon;
+use super::HeaderBuilder;
 use super::stages::{NeedsRefMsgType, Ready};
 
 /// Builds the `Logon` (35=A) message.
@@ -17,6 +18,19 @@ impl Logon {
     /// Starts building the message.
     pub fn builder() -> LogonBuilder {
         LogonBuilder(MessageBuilder::new(), PhantomData)
+    }
+}
+
+impl LogonBuilder {
+    /// The header fields that an application gives, which `fields` sets.
+    ///
+    /// A message holds them before its other fields, so they are set before any other member.
+    pub fn header(
+        mut self,
+        fields: impl FnOnce(HeaderBuilder<'_>) -> HeaderBuilder<'_>,
+    ) -> Self {
+        fields(HeaderBuilder(&mut self.0));
+        self
     }
 }
 

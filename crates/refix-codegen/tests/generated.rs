@@ -1122,6 +1122,23 @@ fn a_message_with_no_required_member_builds_at_once() {
 }
 
 #[test]
+fn a_built_message_holds_its_header_fields_before_its_other_fields() {
+    let order = NewOrderSingle::builder()
+        .header(|header| {
+            header
+                .on_behalf_of_comp_id("DESK")
+                .hops(|hops| hops.instance(|hop| hop.hop_comp_id("HUB")))
+        })
+        .cl_ord_id("ORDER-1")
+        .build()
+        .unwrap();
+
+    assert_eq!(order.to_string(), "115=DESK|627=1|628=HUB|11=ORDER-1");
+    assert_eq!(order.header().on_behalf_of_comp_id(), Ok(Some("DESK")));
+    assert_eq!(order.cl_ord_id(), Ok("ORDER-1"));
+}
+
+#[test]
 fn build_returns_the_first_value_that_could_not_be_written() {
     let built = OrderCancelRequest::builder()
         .orig_cl_ord_id("")

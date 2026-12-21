@@ -6,7 +6,7 @@ use std::marker::PhantomData;
 use refix_message::{GroupBuilder, IntoOption, MessageBuilder, Tag, WriteError};
 
 use super::super::MassQuote;
-use super::InstrumentBuilder;
+use super::{HeaderBuilder, InstrumentBuilder};
 use super::stages::{NeedsQuoteEntryID, NeedsQuoteID, NeedsQuoteSetID, NeedsQuoteSets, Ready};
 
 /// Builds the `MassQuote` (35=i) message.
@@ -18,6 +18,19 @@ impl MassQuote {
     /// Starts building the message.
     pub fn builder() -> MassQuoteBuilder<NeedsQuoteID> {
         MassQuoteBuilder(MessageBuilder::new(), PhantomData)
+    }
+}
+
+impl MassQuoteBuilder<NeedsQuoteID> {
+    /// The header fields that an application gives, which `fields` sets.
+    ///
+    /// A message holds them before its other fields, so they are set before any other member.
+    pub fn header(
+        mut self,
+        fields: impl FnOnce(HeaderBuilder<'_>) -> HeaderBuilder<'_>,
+    ) -> Self {
+        fields(HeaderBuilder(&mut self.0));
+        self
     }
 }
 

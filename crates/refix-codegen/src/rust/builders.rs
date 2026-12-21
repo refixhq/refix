@@ -10,8 +10,10 @@ use super::messages::message_groups;
 use super::modules::{File, Uses, emit_use};
 use super::names::Names;
 use super::naming::{builder_type_name, instances_builder_type_name, stage_name};
+use super::views::section_groups;
 use crate::components::components;
 use crate::conversion::Conversion;
+use crate::envelope::Section;
 use crate::groups::{declared_groups, instance_context, member_tags};
 use crate::namespace::Owner;
 use crate::naming::group_member_name;
@@ -25,10 +27,11 @@ const READY: &str = "Ready";
 /// The type that the file of the stages is named after.
 const STAGES: &str = "Stages";
 
-/// The files in `builders`: the builders of every group that a component declares, the builder
-/// of every component, the builder of every message, then the stages they go through.
+/// The files in `builders`: the builders of every group that a component declares, of every
+/// component, of the header and of every message, then the stages they go through.
 ///
-/// The builders of a group that a message declares follow the builder of the message.
+/// The builders of a group that the header or a message declares follow the builder of what
+/// declares it.
 pub(super) fn builder_files(dictionary: &Dictionary, names: &Names) -> Vec<File> {
     let starters = starters(dictionary);
     let mut required = BTreeSet::new();
@@ -52,10 +55,27 @@ pub(super) fn builder_files(dictionary: &Dictionary, names: &Names) -> Vec<File>
         files.push(builder_file(name, owner, types, &builder, &imports));
         required.append(&mut imports.required);
     }
+    let header = settable_members(dictionary.header());
+    if !header.is_empty() {
+        let name = Section::Header.type_name();
+        let mut imports = Imports::default();
+        let builder = emit_header_builder(&header, dictionary, names, &mut imports);
+        let groups = section_groups(Section::Header, dictionary).into_iter();
+        let mut types = vec![builder_type_name(name)];
+        types.extend(groups.flat_map(|group| group_builder_types(group, names)));
+        files.push(builder_file(
+            name,
+            Owner::Generated,
+            types,
+            &builder,
+            &imports,
+        ));
+        required.append(&mut imports.required);
+    }
     for message in dictionary.messages() {
         let name = message.name();
         let mut imports = Imports::default();
-        let builder = emit_message_builder(message, names, &mut imports);
+        let builder = emit_message_builder(message, !header.is_empty(), names, &mut imports);
         let owner = Owner::Message(name.to_owned());
         let mut types = vec![builder_type_name(name)];
         types.extend(message_groups(message).flat_map(|group| group_builder_types(group, names)));
@@ -91,9 +111,19 @@ pub(super) fn builder_types(dictionary: &Dictionary, names: &Names) -> Vec<(Stri
         let owner = Owner::Component(component.name().to_owned());
         types.add(builder_type_name(component.name()), owner);
         if starters.contains(component.name()) {
-            types.add_stage(starting(Settable::Component(component)));
+            let member = dictionary::Member::Component(component);
+            types.add_stage(find_delimiter_member(SettableMember(member)));
         }
         types.add_stages(component.members());
+    }
+    if !settable_members(dictionary.header()).is_empty() {
+        types.add(
+            builder_type_name(Section::Header.type_name()),
+            Owner::Generated,
+        );
+        for group in section_groups(Section::Header, dictionary) {
+            types.add_group(group, names);
+        }
     }
     for message in dictionary.messages() {
         let owner = Owner::Message(message.name().to_owned());
@@ -121,7 +151,7 @@ impl Types {
     }
 
     /// Adds the stage of `member`, unless it is there.
-    fn add_stage(&mut self, member: Settable<'_>) {
+    fn add_stage(&mut self, member: SettableMember<'_>) {
         let stage = stage_name(member.name());
         if self.stages.insert(stage.clone()) {
             self.add(stage, member.owner());
@@ -130,7 +160,7 @@ impl Types {
 
     /// Adds the stages of the required ones among `members`.
     fn add_stages<'a>(&mut self, members: impl Iterator<Item = dictionary::Member<'a>>) {
-        for member in settable(members).0 {
+        for member in split_into_required_and_optional(members).0 {
             self.add_stage(member);
         }
     }
@@ -196,6 +226,8 @@ struct Imports {
     builders: BTreeSet<String>,
     /// The required members whose stages the file names.
     required: BTreeSet<String>,
+    /// Whether the file defines a builder that goes through stages.
+    is_staged: bool,
 }
 
 impl Imports {
@@ -208,15 +240,27 @@ impl Imports {
             .iter()
             .map(|member| stage_name(member))
             .collect();
-        stages.push(READY.to_owned());
+        let mut marker = String::new();
+        if self.is_staged {
+            stages.push(READY.to_owned());
+            marker.push_str("use std::marker::PhantomData;\n");
+        }
         let stages: Vec<&str> = stages.iter().map(String::as_str).collect();
-        format!(
-            "use std::marker::PhantomData;\n\n{}\n{}{}{}",
-            emit_use("use", "refix_message", &runtime),
+        let generated = format!(
+            "{}{}{}",
             emit_use("use", "super::super", &root),
             emit_use("use", "super", &builders),
             emit_use("use", "super::stages", &stages),
-        )
+        );
+        [
+            marker,
+            emit_use("use", "refix_message", &runtime),
+            generated,
+        ]
+        .into_iter()
+        .filter(|block| !block.is_empty())
+        .collect::<Vec<String>>()
+        .join("\n")
     }
 }
 
@@ -257,7 +301,7 @@ impl Builder {
         }
     }
 
-    /// The builder of the component or group instance named `part`.
+    /// The builder of the component, group instance or header named `part`.
     fn of_part(part: &str) -> Self {
         Self {
             name: builder_type_name(part),
@@ -311,81 +355,86 @@ impl Builder {
 
 /// A member that a builder has a setter for.
 #[derive(Clone, Copy)]
-enum Settable<'a> {
-    Field(&'a Field),
-    Component(dictionary::Component<'a>),
-    Group(dictionary::Group<'a>),
-}
+struct SettableMember<'a>(dictionary::Member<'a>);
 
-impl<'a> Settable<'a> {
+impl<'a> SettableMember<'a> {
     /// The name of the member, which its stage is named after.
     fn name(self) -> &'a str {
-        match self {
-            Self::Field(field) => &field.name,
-            Self::Component(component) => component.name(),
-            Self::Group(group) => group_member_name(group),
+        match self.0 {
+            dictionary::Member::Field { field, .. } => &field.name,
+            dictionary::Member::Component(component) => component.name(),
+            dictionary::Member::Group(group) => group_member_name(group),
         }
     }
 
     fn owner(self) -> Owner {
-        match self {
-            Self::Field(field) => Owner::Field(field.name.clone()),
-            Self::Component(component) => Owner::Component(component.name().to_owned()),
-            Self::Group(group) => Owner::Group(instance_context(group)),
+        match self.0 {
+            dictionary::Member::Field { field, .. } => Owner::Field(field.name.clone()),
+            dictionary::Member::Component(component) => {
+                Owner::Component(component.name().to_owned())
+            }
+            dictionary::Member::Group(group) => Owner::Group(instance_context(group)),
+        }
+    }
+
+    /// Whether the member is required, which makes it a stage of the builder.
+    fn is_required(self) -> bool {
+        match self.0 {
+            dictionary::Member::Field { is_required, .. } => is_required,
+            dictionary::Member::Component(component) => component.is_required(),
+            dictionary::Member::Group(group) => group.is_required(),
         }
     }
 }
 
-/// The members among `members` that a builder has a setter for, in the dictionary's order, each
-/// with whether it is required.
+/// The members among `members` that a builder has a setter for, in the dictionary's order.
 ///
-/// A field that counts the bytes of a data field has none, as it is written with the data.
-fn settable_in_order<'a>(
+/// Three kinds of field have none:
+///
+/// - the length of a data field, which the data's setter writes,
+/// - a field that framing writes,
+/// - a field that a session writes.
+fn settable_members<'a>(
     members: impl Iterator<Item = dictionary::Member<'a>>,
-) -> Vec<(Settable<'a>, bool)> {
+) -> Vec<SettableMember<'a>> {
     let members: Vec<dictionary::Member<'a>> = members.collect();
     let lengths = length_tags(&members);
-    let settable = members.iter().filter_map(|member| match *member {
-        dictionary::Member::Field { field, is_required } if !lengths.contains(&field.tag) => {
-            Some((Settable::Field(field), is_required))
-        }
-        dictionary::Member::Component(component) => {
-            Some((Settable::Component(component), component.is_required()))
-        }
-        dictionary::Member::Group(group) => Some((Settable::Group(group), group.is_required())),
-        dictionary::Member::Field { .. } => None,
-    });
-    settable.collect()
+    let is_written_elsewhere =
+        |tag: Tag| lengths.contains(&tag) || tag.is_framing() || tag.is_session();
+    let has_setter = |member: &dictionary::Member<'a>| match member {
+        dictionary::Member::Field { field, .. } => !is_written_elsewhere(field.tag),
+        _ => true,
+    };
+    let settable = members.into_iter().filter(has_setter);
+    settable.map(SettableMember).collect()
 }
 
 /// The members among `members` that a builder has a setter for: the required ones, then the
-/// optional ones, each in the dictionary's order.
-fn settable<'a>(
+/// optional ones.
+fn split_into_required_and_optional<'a>(
     members: impl Iterator<Item = dictionary::Member<'a>>,
-) -> (Vec<Settable<'a>>, Vec<Settable<'a>>) {
-    let (required, optional): (Vec<_>, Vec<_>) = settable_in_order(members)
-        .into_iter()
-        .partition(|(_, is_required)| *is_required);
-    let members =
-        |listed: Vec<(Settable<'a>, bool)>| listed.into_iter().map(|(member, _)| member).collect();
-    (members(required), members(optional))
+) -> (Vec<SettableMember<'a>>, Vec<SettableMember<'a>>) {
+    let members = settable_members(members).into_iter();
+    members.partition(|member| member.is_required())
 }
 
-/// The first of `members` that a builder has a setter for, with whether it is required.
-fn first_settable<'a>(
+/// The first of `members` that a builder has a setter for.
+fn first_settable_member<'a>(
     members: impl Iterator<Item = dictionary::Member<'a>>,
-) -> Option<(Settable<'a>, bool)> {
-    settable_in_order(members).into_iter().next()
+) -> Option<SettableMember<'a>> {
+    settable_members(members).into_iter().next()
 }
 
-/// The member that a group instance starts with when `member` is in first position: `member`,
-/// or what a component starts with.
-fn starting(member: Settable<'_>) -> Settable<'_> {
-    let Settable::Component(component) = member else {
+/// The member whose setter writes the delimiter of a group instance that starts with `member`.
+///
+/// That is `member` itself, unless it is a component. A component passes the question on to
+/// its first member with a setter.
+fn find_delimiter_member(member: SettableMember<'_>) -> SettableMember<'_> {
+    let dictionary::Member::Component(component) = member.0 else {
         return member;
     };
-    match first_settable(component.members()) {
-        Some((first, _)) => starting(first),
+    match first_settable_member(component.members()) {
+        Some(first) => find_delimiter_member(first),
         None => member,
     }
 }
@@ -395,17 +444,17 @@ fn starting(member: Settable<'_>) -> Settable<'_> {
 fn starters(dictionary: &Dictionary) -> BTreeSet<&str> {
     let mut starters = BTreeSet::new();
     for group in declared_groups(dictionary) {
-        let mut first = first_settable(group.members());
-        while let Some((Settable::Component(component), _)) = first {
+        let mut first = first_settable_member(group.members());
+        while let Some(SettableMember(dictionary::Member::Component(component))) = first {
             starters.insert(component.name());
-            first = first_settable(component.members());
+            first = first_settable_member(component.members());
         }
     }
     starters
 }
 
 /// The stage that a builder with the `required` members starts at.
-fn first_stage(required: &[Settable<'_>]) -> String {
+fn first_stage(required: &[SettableMember<'_>]) -> String {
     match required.first() {
         Some(member) => stage_name(member.name()),
         None => READY.to_owned(),
@@ -414,17 +463,21 @@ fn first_stage(required: &[Settable<'_>]) -> String {
 
 /// A message's builder: its type, the method that starts it, its setters, and `build` at the
 /// last stage.
+///
+/// One that `takes_header` has the setter of the header at the stage it starts at.
 fn emit_message_builder(
     message: dictionary::Message<'_>,
+    takes_header: bool,
     names: &Names,
     imports: &mut Imports,
 ) -> String {
     let name = message.name();
     let builder = Builder::of_message(name);
     let type_name = &builder.name;
-    let (required, optional) = settable(message.members());
+    let (required, optional) = split_into_required_and_optional(message.members());
     imports.runtime.extend(["MessageBuilder", "WriteError"]);
     imports.root.insert(name.to_owned());
+    imports.is_staged = true;
 
     let mut items = vec![
         format!(
@@ -437,6 +490,10 @@ fn emit_message_builder(
             builder.at(&first_stage(&required), BORROWED),
         ),
     ];
+    if takes_header {
+        let first = first_stage(&required);
+        items.push(emit_header_setter(&builder, &first, imports));
+    }
     let build = format!(
         "    /// Returns the message, or the first field or group that could not be written.\n    pub fn build(self) -> Result<{name}, WriteError> {{\n        self.0.finish().map({name}::from_raw)\n    }}\n"
     );
@@ -453,6 +510,19 @@ fn emit_message_builder(
     items.join("\n")
 }
 
+/// The impl of the header's setter, at the stage `first` that the `builder` of a message starts at.
+fn emit_header_setter(builder: &Builder, first: &str, imports: &mut Imports) -> String {
+    let name = Section::Header.member_name();
+    let header = builder_type_name(Section::Header.type_name());
+    imports.builders.insert(header.clone());
+    format!(
+        "{} {{\n    /// The header fields that an application gives, which `fields` sets.\n    ///\n    /// A message holds them before its other fields, so they are set before any other member.\n    pub fn {name}(\n        {},\n        fields: impl FnOnce({header}<'_>) -> {header}<'_>,\n    ) -> Self {{\n        fields({header}({}));\n        self\n    }}\n}}\n",
+        builder.impl_at(first),
+        builder.receiver(),
+        builder.lent(),
+    )
+}
+
 /// A component's builder: its type, which the builders beside it start, and its setters.
 ///
 /// One that `starts_instance` can take its first member before the others.
@@ -464,8 +534,9 @@ fn emit_component_builder(
 ) -> String {
     let name = component.name();
     let builder = Builder::of_part(name);
-    let (required, optional) = settable(component.members());
+    let (required, optional) = split_into_required_and_optional(component.members());
     imports.runtime.insert("MessageBuilder");
+    imports.is_staged = true;
 
     let mut items = vec![format!(
         "/// Writes the {} component into the message being built.\n///\n/// `Stage` is the required member it takes next.\npub struct {}<{BORROWED}, Stage = {READY}>(\n    pub(super) &{BORROWED} mut MessageBuilder,\n    pub(super) PhantomData<Stage>,\n);\n",
@@ -491,23 +562,54 @@ fn emit_component_builder(
 fn emit_instance_start(
     component: dictionary::Component<'_>,
     builder: &Builder,
-    required: &[Settable<'_>],
+    required: &[SettableMember<'_>],
     names: &Names,
     imports: &mut Imports,
 ) -> Option<String> {
-    let (first, is_required) = first_settable(component.members())?;
-    if is_required && matches!(first, Settable::Field(_)) {
+    let first = first_settable_member(component.members())?;
+    let is_field = matches!(first.0, dictionary::Member::Field { .. });
+    if first.is_required() && is_field {
         return None;
     }
-    let start = starting(first).name();
+    let start = find_delimiter_member(first).name();
     // A required first member is the first of `required`, and the stages of the rest follow.
-    let next = first_stage(&required[usize::from(is_required)..]);
+    let next = first_stage(&required[usize::from(first.is_required())..]);
     let setter = emit_setter(first, builder, Some(&next), Some(start), names, imports);
     imports.required.insert(start.to_owned());
     Some(format!(
         "{} {{\n{setter}}}\n",
         builder.impl_at(&stage_name(start))
     ))
+}
+
+/// The header's builder: its type and the setters of `members`.
+///
+/// No member is a stage, even a required one, as a session may write it from its configuration.
+fn emit_header_builder(
+    members: &[SettableMember<'_>],
+    dictionary: &Dictionary,
+    names: &Names,
+    imports: &mut Imports,
+) -> String {
+    let builder = Builder::of_part(Section::Header.type_name());
+    imports.runtime.insert("MessageBuilder");
+
+    let mut items = vec![format!(
+        "/// Writes the header fields that an application gives into the message being built.\n///\n/// It has no setter for a field that framing or a session writes.\npub struct {}<{BORROWED}>(pub(super) &{BORROWED} mut MessageBuilder);\n",
+        builder.name,
+    )];
+    items.extend(emit_setters(
+        &builder,
+        &[],
+        members,
+        None,
+        None,
+        names,
+        imports,
+    ));
+    let groups = section_groups(Section::Header, dictionary).into_iter();
+    items.extend(groups.map(|group| emit_group_builders(group, names, imports)));
+    items.join("\n")
 }
 
 /// The builders of a group.
@@ -519,10 +621,12 @@ fn emit_group_builders(
     let instance = names.group_type(group);
     let instances = instances_builder_type_name(instance);
     let builder = Builder::of_part(instance);
-    let (required, optional) = settable(group.members());
+    let (required, optional) = split_into_required_and_optional(group.members());
     // An instance that starts with a component starts with what the component starts with.
     let start = match required.first() {
-        Some(&first @ Settable::Component(_)) => Some(starting(first).name()),
+        Some(&first @ SettableMember(dictionary::Member::Component(_))) => {
+            Some(find_delimiter_member(first).name())
+        }
         _ => None,
     };
     let started = builder.at(&first_stage(&required), "'_");
@@ -542,6 +646,7 @@ fn emit_group_builders(
     imports
         .runtime
         .extend(["GroupBuilder", "MessageBuilder", "Tag"]);
+    imports.is_staged = true;
 
     let mut items = vec![
         format!(
@@ -571,8 +676,8 @@ fn emit_group_builders(
 /// whose first member is a component.
 fn emit_setters(
     builder: &Builder,
-    required: &[Settable<'_>],
-    optional: &[Settable<'_>],
+    required: &[SettableMember<'_>],
+    optional: &[SettableMember<'_>],
     last: Option<String>,
     start: Option<&str>,
     names: &Names,
@@ -760,7 +865,7 @@ impl Value {
 /// `start` is set where a group instance starts with a component: it is the member that the
 /// instance starts with, which the builder of the component takes first.
 fn emit_setter(
-    member: Settable<'_>,
+    member: SettableMember<'_>,
     builder: &Builder,
     next: Option<&str>,
     start: Option<&str>,
@@ -775,8 +880,8 @@ fn emit_setter(
         None => ("Self".to_owned(), "self".to_owned()),
     };
     let receiver = builder.receiver();
-    match member {
-        Settable::Field(field) => {
+    match member.0 {
+        dictionary::Member::Field { field, .. } => {
             let name = names.accessor(field);
             let value = Value::of(field, names, imports);
             let (lifetime, taken) = match next {
@@ -806,10 +911,10 @@ fn emit_setter(
                 value.tags,
             )
         }
-        Settable::Component(component) => {
+        dictionary::Member::Component(component) => {
             let name = names.component_accessor(component);
             let part = Builder::of_part(component.name());
-            let required = settable(component.members()).0;
+            let required = split_into_required_and_optional(component.members()).0;
             // The member that the builder of the component takes first.
             let first = start.or_else(|| required.first().map(|first| first.name()));
             imports.builders.insert(part.name.clone());
@@ -823,7 +928,7 @@ fn emit_setter(
                 builder.lent(),
             )
         }
-        Settable::Group(group) => {
+        dictionary::Member::Group(group) => {
             let name = names.group_accessor(group);
             let instances = instances_builder_type_name(names.group_type(group));
             // The builders of a group that a component declares are in a file of their own.
@@ -1031,6 +1136,36 @@ mod tests {
             "    pub fn raw_data(mut self, value: &[u8]) -> NewOrderSingleBuilder<NeedsOrderQty> {\n        self.0.write_data(Tag(95), Tag(96), value);\n"
         ));
         assert!(!code.contains("NeedsRawDataLength"));
+    }
+
+    #[test]
+    fn a_field_that_framing_or_a_session_writes_has_no_setter() {
+        let xml = r#"<fix type="FIX" major="4" minor="4" servicepack="0">
+  <header/>
+  <messages>
+    <message name="News" msgtype="B" msgcat="app">
+      <field name="MsgType" required="Y"/>
+      <field name="PossDupFlag" required="Y"/>
+      <field name="Text" required="Y"/>
+    </message>
+  </messages>
+  <trailer/>
+  <components/>
+  <fields>
+    <field number="35" name="MsgType" type="STRING"/>
+    <field number="43" name="PossDupFlag" type="BOOLEAN"/>
+    <field number="58" name="Text" type="STRING"/>
+  </fields>
+</fix>"#;
+        let dictionary = quickfix::parse(xml).unwrap().dictionary;
+        let names = Names::new(&dictionary, &mut Vec::new()).unwrap();
+
+        let files = builder_files(&dictionary, &names);
+
+        let code = &files[0].code;
+        assert!(code.contains("    pub fn builder() -> NewsBuilder<NeedsText> {\n"));
+        assert!(!code.contains("fn msg_type("));
+        assert!(!code.contains("fn poss_dup_flag("));
     }
 
     #[test]
@@ -1244,6 +1379,121 @@ mod tests {
 
         assert!(code.contains(
             "impl<'a> InstrumentLegBuilder<'a, NeedsSymbol> {\n    /// The `Instrument` component, whose members `fields` sets.\n    pub fn instrument(\n        self,\n        fields: impl FnOnce(InstrumentBuilder<'_, NeedsSymbol>) -> InstrumentBuilder<'_>,\n    ) -> InstrumentLegBuilder<'a> {\n"
+        ));
+    }
+
+    /// The files of a dictionary whose header lists `members` after a framing and a session field.
+    fn files_with_header(members: &str) -> Vec<File> {
+        let xml = format!(
+            r#"<fix type="FIX" major="4" minor="4" servicepack="0">
+  <header>
+    <field name="BeginString" required="Y"/>
+    <field name="SenderCompID" required="Y"/>
+    {members}
+  </header>
+  <messages>
+    <message name="Heartbeat" msgtype="0" msgcat="admin">
+      <field name="TestReqID" required="N"/>
+    </message>
+    <message name="TestRequest" msgtype="1" msgcat="admin">
+      <field name="TestReqID" required="Y"/>
+    </message>
+  </messages>
+  <trailer/>
+  <components/>
+  <fields>
+    <field number="8" name="BeginString" type="STRING"/>
+    <field number="49" name="SenderCompID" type="STRING"/>
+    <field number="50" name="SenderSubID" type="STRING"/>
+    <field number="627" name="NoHops" type="NUMINGROUP"/>
+    <field number="628" name="HopCompID" type="STRING"/>
+    <field number="112" name="TestReqID" type="STRING"/>
+  </fields>
+</fix>"#
+        );
+        let dictionary = quickfix::parse(&xml).unwrap().dictionary;
+        let names = Names::new(&dictionary, &mut Vec::new()).unwrap();
+        builder_files(&dictionary, &names)
+    }
+
+    const SENDER_SUB_ID: &str = r#"<field name="SenderSubID" required="Y"/>"#;
+
+    const HOPS: &str =
+        r#"<group name="NoHops" required="N"><field name="HopCompID" required="N"/></group>"#;
+
+    #[test]
+    fn the_header_has_a_builder_for_what_an_application_gives() {
+        let files = files_with_header(SENDER_SUB_ID);
+        let header = files.iter().find(|file| file.name == "Header").unwrap();
+
+        assert!(header.code.contains(
+            "/// It has no setter for a field that framing or a session writes.\npub struct HeaderBuilder<'a>(pub(super) &'a mut MessageBuilder);\n"
+        ));
+        assert!(header.code.contains("    pub fn sender_sub_id<'a>("));
+        assert!(!header.code.contains("fn begin_string("));
+        assert!(!header.code.contains("fn sender_comp_id("));
+    }
+
+    #[test]
+    fn a_required_member_of_the_header_is_not_a_stage() {
+        let files = files_with_header(SENDER_SUB_ID);
+        let header = files.iter().find(|file| file.name == "Header").unwrap();
+
+        assert!(header.code.starts_with(
+            "use refix_message::{IntoOption, MessageBuilder, Tag};\n\n/// Writes the header fields"
+        ));
+        assert!(header.code.contains(
+            "impl HeaderBuilder<'_> {\n    /// The `SenderSubID` (50) field.\n    #[doc(alias = \"SenderSubID\")]\n    pub fn sender_sub_id<'a>(self, value: impl IntoOption<&'a str>) -> Self {\n        self.0.write_str(Tag(50), value);\n        self\n    }\n}\n"
+        ));
+    }
+
+    #[test]
+    fn the_builders_of_a_group_that_the_header_declares_follow_its_builder() {
+        let files = files_with_header(HOPS);
+        let header = files.iter().find(|file| file.name == "Header").unwrap();
+
+        assert_eq!(
+            header.uses.defined,
+            [
+                "HeaderBuilder",
+                "HeaderHopsInstancesBuilder",
+                "HeaderHopsBuilder"
+            ]
+        );
+        assert!(header.code.starts_with(
+            "use std::marker::PhantomData;\n\nuse refix_message::{GroupBuilder, MessageBuilder, Tag};\n\nuse super::stages::{NeedsHopCompID, Ready};\n\n"
+        ));
+        assert!(header.code.contains("    pub fn hops(\n        self,\n"));
+    }
+
+    #[test]
+    fn a_header_with_nothing_for_an_application_to_give_has_no_builder() {
+        let files = files_with_header("");
+        let request = files.iter().find(|file| file.name == "TestRequest");
+
+        assert!(files.iter().all(|file| file.name != "Header"));
+        assert!(!request.unwrap().code.contains("fn header("));
+    }
+
+    #[test]
+    fn a_message_takes_its_header_at_the_stage_it_starts_at() {
+        let files = files_with_header(SENDER_SUB_ID);
+        let request = files.iter().find(|file| file.name == "TestRequest");
+        let code = &request.unwrap().code;
+
+        assert!(code.contains(
+            "impl TestRequestBuilder<NeedsTestReqID> {\n    /// The header fields that an application gives, which `fields` sets.\n    ///\n    /// A message holds them before its other fields, so they are set before any other member.\n    pub fn header(\n        mut self,\n        fields: impl FnOnce(HeaderBuilder<'_>) -> HeaderBuilder<'_>,\n    ) -> Self {\n        fields(HeaderBuilder(&mut self.0));\n        self\n    }\n}\n\nimpl TestRequestBuilder<NeedsTestReqID> {\n"
+        ));
+        assert!(code.contains("use super::HeaderBuilder;\n"));
+    }
+
+    #[test]
+    fn a_message_with_no_required_member_takes_its_header_at_the_last_stage() {
+        let files = files_with_header(SENDER_SUB_ID);
+        let heartbeat = files.iter().find(|file| file.name == "Heartbeat");
+
+        assert!(heartbeat.unwrap().code.contains(
+            "impl HeartbeatBuilder {\n    /// The header fields that an application gives, which `fields` sets.\n"
         ));
     }
 
