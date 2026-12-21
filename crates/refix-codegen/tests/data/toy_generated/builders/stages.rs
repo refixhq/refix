@@ -22,5 +22,32 @@ pub struct NeedsOrderQtyData;
 /// The stage of a builder that takes `OrigClOrdID` next.
 pub struct NeedsOrigClOrdID;
 
+/// The stage of a builder that takes `PartyID` next.
+pub struct NeedsPartyID;
+
+/// The stage of a builder that takes `PartySubID` next.
+pub struct NeedsPartySubID;
+
+/// The stage of a builder that takes `QuoteEntryID` next.
+pub struct NeedsQuoteEntryID;
+
 /// The stage of a builder that takes `QuoteID` next.
 pub struct NeedsQuoteID;
+
+/// The stage of a builder that takes `QuoteSetID` next.
+pub struct NeedsQuoteSetID;
+
+/// The stage of a builder that takes `QuoteSets` next.
+pub struct NeedsQuoteSets;
+
+/// The stage of a builder that takes `RefMsgType` next.
+pub struct NeedsRefMsgType;
+
+/// The stage of a builder that takes `SecurityAltID` next.
+pub struct NeedsSecurityAltID;
+
+/// The stage of a builder that takes `UnderlyingInstrument` next.
+pub struct NeedsUnderlyingInstrument;
+
+/// The stage of a builder that takes `UnderlyingSymbol` next.
+pub struct NeedsUnderlyingSymbol;

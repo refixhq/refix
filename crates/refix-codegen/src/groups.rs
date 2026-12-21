@@ -36,24 +36,33 @@ fn collect_declared<'a>(
     }
 }
 
-/// The tags a group's instances directly contain, sorted.
+/// The tags a group's instances directly contain, in the dictionary's order.
 ///
 /// These are the instance's fields and the count tags of its nested groups.
 pub(crate) fn member_tags(group: dictionary::Group<'_>) -> Vec<Tag> {
-    let mut tags: Vec<Tag> = flat::members(group.members())
-        .map(|member| match member {
+    let mut tags = Vec::new();
+    for member in flat::members(group.members()) {
+        let tag = match member {
             flat::Member::Field { field, .. } => field.tag,
             flat::Member::Group(nested) => nested.count_field().tag,
-        })
-        .collect();
+        };
+        if !tags.contains(&tag) {
+            tags.push(tag);
+        }
+    }
+    tags
+}
+
+/// The tags a group's instances directly contain, sorted.
+pub(crate) fn sorted_member_tags(group: dictionary::Group<'_>) -> Vec<Tag> {
+    let mut tags = member_tags(group);
     tags.sort();
-    tags.dedup();
     tags
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{declared_groups, instance_context, member_tags};
+    use super::{declared_groups, instance_context, member_tags, sorted_member_tags};
     use crate::flat;
     use refix_dictionary::spec::{
         Category, DataType, Field, FieldRef, Group, Member, Message, Protocol, Spec, Version,
@@ -131,12 +140,21 @@ mod tests {
     }
 
     #[test]
-    fn member_tags_are_the_direct_tags_sorted() {
+    fn sorted_member_tags_are_in_tag_order() {
         let dictionary = dictionary();
         let message = dictionary.messages().next().unwrap();
         let parties = groups(flat::members(message.members()))[0];
 
-        assert_eq!(member_tags(parties), [Tag(448), Tag(452), Tag(802)]);
+        assert_eq!(sorted_member_tags(parties), [Tag(448), Tag(452), Tag(802)]);
+    }
+
+    #[test]
+    fn member_tags_are_the_direct_tags_as_the_dictionary_lists_them() {
+        let dictionary = dictionary();
+        let message = dictionary.messages().next().unwrap();
+        let parties = groups(flat::members(message.members()))[0];
+
+        assert_eq!(member_tags(parties), [Tag(452), Tag(448), Tag(802)]);
     }
 
     #[test]

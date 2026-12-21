@@ -1,7 +1,7 @@
 use crate::Tag;
 use std::fmt;
 
-/// A value that cannot be written as a field.
+/// A field or a group that cannot be written.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum WriteError {
     /// The value is empty.
@@ -14,6 +14,12 @@ pub enum WriteError {
     ReservedTag { tag: Tag },
     /// The field is one that a session writes, in a body.
     SessionTag { tag: Tag },
+    /// An instance of a group does not start with its delimiter.
+    MissingDelimiter { tag: Tag },
+    /// An instance of a group holds its delimiter twice.
+    RepeatedDelimiter { tag: Tag },
+    /// A required group has no instances.
+    EmptyGroup { tag: Tag },
 }
 
 impl fmt::Display for WriteError {
@@ -26,6 +32,16 @@ impl fmt::Display for WriteError {
             WriteError::SpaceInValue { tag } => write!(f, "space in a value for field {tag}"),
             WriteError::ReservedTag { tag } => write!(f, "field {tag} is written by framing"),
             WriteError::SessionTag { tag } => write!(f, "field {tag} is written by the session"),
+            WriteError::MissingDelimiter { tag } => {
+                write!(f, "a group instance does not start with field {tag}")
+            }
+            WriteError::RepeatedDelimiter { tag } => {
+                write!(
+                    f,
+                    "a group instance holds field {tag}, which starts it, twice"
+                )
+            }
+            WriteError::EmptyGroup { tag } => write!(f, "group {tag} has no instances"),
         }
     }
 }
@@ -58,6 +74,18 @@ mod tests {
             (
                 WriteError::SessionTag { tag: Tag(34) },
                 "field 34 is written by the session",
+            ),
+            (
+                WriteError::MissingDelimiter { tag: Tag(448) },
+                "a group instance does not start with field 448",
+            ),
+            (
+                WriteError::RepeatedDelimiter { tag: Tag(448) },
+                "a group instance holds field 448, which starts it, twice",
+            ),
+            (
+                WriteError::EmptyGroup { tag: Tag(146) },
+                "group 146 has no instances",
             ),
         ];
         for (error, expected) in cases {

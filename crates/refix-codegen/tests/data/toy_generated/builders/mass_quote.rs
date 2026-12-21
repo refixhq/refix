@@ -3,10 +3,11 @@
 
 use std::marker::PhantomData;
 
-use refix_message::{MessageBuilder, Tag, WriteError};
+use refix_message::{GroupBuilder, IntoOption, MessageBuilder, Tag, WriteError};
 
 use super::super::MassQuote;
-use super::stages::{NeedsQuoteID, Ready};
+use super::InstrumentBuilder;
+use super::stages::{NeedsQuoteEntryID, NeedsQuoteID, NeedsQuoteSetID, NeedsQuoteSets, Ready};
 
 /// Builds the `MassQuote` (35=i) message.
 ///
@@ -23,15 +24,159 @@ impl MassQuote {
 impl MassQuoteBuilder<NeedsQuoteID> {
     /// The `QuoteID` (117) field.
     #[doc(alias = "QuoteID")]
-    pub fn quote_id(mut self, value: &str) -> MassQuoteBuilder {
+    pub fn quote_id(mut self, value: &str) -> MassQuoteBuilder<NeedsQuoteSets> {
         self.0.write_str(Tag(117), value);
         MassQuoteBuilder(self.0, PhantomData)
     }
 }
 
+impl MassQuoteBuilder<NeedsQuoteSets> {
+    /// The `NoQuoteSets` (296) group, whose instances `instances` adds.
+    #[doc(alias = "NoQuoteSets")]
+    pub fn quote_sets(
+        mut self,
+        instances: impl FnOnce(MassQuoteQuoteSetsInstancesBuilder<'_>) -> MassQuoteQuoteSetsInstancesBuilder<'_>,
+    ) -> MassQuoteBuilder {
+        instances(MassQuoteQuoteSetsInstancesBuilder::begin(&mut self.0)).0.finish_required();
+        MassQuoteBuilder(self.0, PhantomData)
+    }
+}
+
 impl MassQuoteBuilder {
-    /// Returns the message, or the first value that could not be written.
+    /// Returns the message, or the first field or group that could not be written.
     pub fn build(self) -> Result<MassQuote, WriteError> {
         self.0.finish().map(MassQuote::from_raw)
+    }
+}
+
+/// Adds the instances of the `NoQuoteSets` (296) group to the message being built.
+pub struct MassQuoteQuoteSetsInstancesBuilder<'a>(pub(super) GroupBuilder<'a>);
+
+impl<'a> MassQuoteQuoteSetsInstancesBuilder<'a> {
+    /// The tags of an instance, in the order of the dictionary.
+    const ORDER: &'static [Tag] = &[Tag(302), Tag(295)];
+
+    /// Starts the group in the message being built.
+    pub(super) fn begin(builder: &'a mut MessageBuilder) -> Self {
+        Self(builder.begin_group(Tag(296), Self::ORDER))
+    }
+
+    /// Adds an instance, whose members `fields` sets.
+    pub fn instance(
+        mut self,
+        fields: impl FnOnce(MassQuoteQuoteSetsBuilder<'_, NeedsQuoteSetID>) -> MassQuoteQuoteSetsBuilder<'_>,
+    ) -> Self {
+        fields(MassQuoteQuoteSetsBuilder(self.0.begin_instance(), PhantomData));
+        self
+    }
+
+    /// Adds an instance for each of the `items`, whose members `fields` sets from the item.
+    pub fn instances<T>(
+        mut self,
+        items: impl IntoIterator<Item = T>,
+        mut fields: impl FnMut(MassQuoteQuoteSetsBuilder<'_, NeedsQuoteSetID>, T) -> MassQuoteQuoteSetsBuilder<'_>,
+    ) -> Self {
+        for item in items {
+            fields(MassQuoteQuoteSetsBuilder(self.0.begin_instance(), PhantomData), item);
+        }
+        self
+    }
+}
+
+/// Writes an instance of the `NoQuoteSets` (296) group into the message being built.
+///
+/// `Stage` is the required member it takes next.
+pub struct MassQuoteQuoteSetsBuilder<'a, Stage = Ready>(
+    pub(super) &'a mut MessageBuilder,
+    pub(super) PhantomData<Stage>,
+);
+
+impl<'a> MassQuoteQuoteSetsBuilder<'a, NeedsQuoteSetID> {
+    /// The `QuoteSetID` (302) field.
+    #[doc(alias = "QuoteSetID")]
+    pub fn quote_set_id(self, value: &str) -> MassQuoteQuoteSetsBuilder<'a> {
+        self.0.write_str(Tag(302), value);
+        MassQuoteQuoteSetsBuilder(self.0, PhantomData)
+    }
+}
+
+impl MassQuoteQuoteSetsBuilder<'_> {
+    /// The `NoQuoteEntries` (295) group, whose instances `instances` adds.
+    #[doc(alias = "NoQuoteEntries")]
+    pub fn quote_entries(
+        self,
+        instances: impl FnOnce(MassQuoteQuoteSetsQuoteEntriesInstancesBuilder<'_>) -> MassQuoteQuoteSetsQuoteEntriesInstancesBuilder<'_>,
+    ) -> Self {
+        instances(MassQuoteQuoteSetsQuoteEntriesInstancesBuilder::begin(&mut *self.0)).0.finish();
+        self
+    }
+}
+
+/// Adds the instances of the `NoQuoteEntries` (295) group to the message being built.
+pub struct MassQuoteQuoteSetsQuoteEntriesInstancesBuilder<'a>(pub(super) GroupBuilder<'a>);
+
+impl<'a> MassQuoteQuoteSetsQuoteEntriesInstancesBuilder<'a> {
+    /// The tags of an instance, in the order of the dictionary.
+    const ORDER: &'static [Tag] = &[Tag(299), Tag(55), Tag(454), Tag(1186)];
+
+    /// Starts the group in the message being built.
+    pub(super) fn begin(builder: &'a mut MessageBuilder) -> Self {
+        Self(builder.begin_group(Tag(295), Self::ORDER))
+    }
+
+    /// Adds an instance, whose members `fields` sets.
+    pub fn instance(
+        mut self,
+        fields: impl FnOnce(MassQuoteQuoteSetsQuoteEntriesBuilder<'_, NeedsQuoteEntryID>) -> MassQuoteQuoteSetsQuoteEntriesBuilder<'_>,
+    ) -> Self {
+        fields(MassQuoteQuoteSetsQuoteEntriesBuilder(self.0.begin_instance(), PhantomData));
+        self
+    }
+
+    /// Adds an instance for each of the `items`, whose members `fields` sets from the item.
+    pub fn instances<T>(
+        mut self,
+        items: impl IntoIterator<Item = T>,
+        mut fields: impl FnMut(MassQuoteQuoteSetsQuoteEntriesBuilder<'_, NeedsQuoteEntryID>, T) -> MassQuoteQuoteSetsQuoteEntriesBuilder<'_>,
+    ) -> Self {
+        for item in items {
+            fields(MassQuoteQuoteSetsQuoteEntriesBuilder(self.0.begin_instance(), PhantomData), item);
+        }
+        self
+    }
+}
+
+/// Writes an instance of the `NoQuoteEntries` (295) group into the message being built.
+///
+/// `Stage` is the required member it takes next.
+pub struct MassQuoteQuoteSetsQuoteEntriesBuilder<'a, Stage = Ready>(
+    pub(super) &'a mut MessageBuilder,
+    pub(super) PhantomData<Stage>,
+);
+
+impl<'a> MassQuoteQuoteSetsQuoteEntriesBuilder<'a, NeedsQuoteEntryID> {
+    /// The `QuoteEntryID` (299) field.
+    #[doc(alias = "QuoteEntryID")]
+    pub fn quote_entry_id(self, value: &str) -> MassQuoteQuoteSetsQuoteEntriesBuilder<'a> {
+        self.0.write_str(Tag(299), value);
+        MassQuoteQuoteSetsQuoteEntriesBuilder(self.0, PhantomData)
+    }
+}
+
+impl MassQuoteQuoteSetsQuoteEntriesBuilder<'_> {
+    /// The `Instrument` component, whose members `fields` sets.
+    pub fn instrument(
+        self,
+        fields: impl FnOnce(InstrumentBuilder<'_>) -> InstrumentBuilder<'_>,
+    ) -> Self {
+        fields(InstrumentBuilder(&mut *self.0, PhantomData));
+        self
+    }
+
+    /// The `Symbol` (55) field.
+    #[doc(alias = "Symbol")]
+    pub fn symbol<'a>(self, value: impl IntoOption<&'a str>) -> Self {
+        self.0.write_str(Tag(55), value);
+        self
     }
 }

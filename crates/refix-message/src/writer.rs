@@ -302,6 +302,83 @@ impl FieldWriter {
         Ok(())
     }
 
+    /// Writes `tag` with a count of zero, for a group whose instances are written next.
+    ///
+    /// Returns the place of the field, for [`set_count`](Self::set_count).
+    pub(crate) fn write_count(&mut self, tag: Tag) -> usize {
+        self.write_uint(tag, 0);
+        self.fields.len() - 1
+    }
+
+    /// Sets the count written at `place`, once the instances of its group are written.
+    ///
+    /// A count of zero takes the field out. A count of more than one digit moves the fields
+    /// written after it.
+    pub(crate) fn set_count(&mut self, place: usize, count: u64) {
+        let field = self.fields[place];
+        if count == 0 {
+            self.bytes.truncate(tag_start(field));
+            self.fields.truncate(place);
+            return;
+        }
+        let mut buffer = [0; 20];
+        let digits = digits(&mut buffer, count);
+        let value = field.value_start as usize..field.value_end as usize;
+        let added = (digits.len() - value.len()) as u32;
+        self.bytes.splice(value, digits.iter().copied());
+        self.fields[place].value_end += added;
+        for later in &mut self.fields[place + 1..] {
+            later.value_start += added;
+            later.value_end += added;
+        }
+        self.check_len();
+    }
+
+    /// The tag of the field at `place`, when one is written there.
+    pub(crate) fn tag_at(&self, place: usize) -> Option<Tag> {
+        self.fields.get(place).map(|field| field.tag)
+    }
+
+    /// The place of the field written next.
+    pub(crate) fn next_place(&self) -> usize {
+        self.fields.len()
+    }
+
+    /// Puts the fields of the group instance that starts at `place` in the order of `order`.
+    ///
+    /// A field that `order` does not list stays behind the one written before it, as the fields
+    /// of a group inside the instance stay behind its count.
+    pub(crate) fn order_fields(&mut self, place: usize, order: &[Tag]) {
+        if in_order(&self.fields[place..], order) {
+            return;
+        }
+        let fields = self.fields.split_off(place);
+        let first_byte = tag_start(fields[0]);
+        let bytes = self.bytes.split_off(first_byte);
+        let mut rank = 0;
+        let mut ranked: Vec<(usize, RawField)> = fields
+            .into_iter()
+            .map(|field| {
+                rank = rank_in(order, field.tag).unwrap_or(rank);
+                (rank, field)
+            })
+            .collect();
+        ranked.sort_by_key(|(rank, _)| *rank);
+        for (_, field) in ranked {
+            let start = tag_start(field);
+            let moved_to = self.bytes.len();
+            // A field ends with the separator after its value.
+            let end = field.value_end as usize + 1;
+            self.bytes
+                .extend_from_slice(&bytes[start - first_byte..end - first_byte]);
+            self.fields.push(RawField {
+                tag: field.tag,
+                value_start: (field.value_start as usize - start + moved_to) as u32,
+                value_end: (field.value_end as usize - start + moved_to) as u32,
+            });
+        }
+    }
+
     /// The fields written, as a message.
     pub fn finish(self) -> RawMessage {
         RawMessage::new(Bytes::from(self.bytes), self.fields)
@@ -459,6 +536,34 @@ impl WrittenSize {
         }
         Self { len, bytes_match }
     }
+}
+
+/// The place of `tag` in `order`, when it is listed.
+fn rank_in(order: &[Tag], tag: Tag) -> Option<usize> {
+    order.iter().position(|listed| *listed == tag)
+}
+
+/// Whether `fields` are in the order of `order`.
+///
+/// A field that `order` does not list is in order anywhere.
+fn in_order(fields: &[RawField], order: &[Tag]) -> bool {
+    // The fields so far are in order up to this place of `order`.
+    let mut reached = 0;
+    for field in fields {
+        if let Some(ahead) = rank_in(&order[reached..], field.tag) {
+            reached += ahead;
+        } else if order[..reached].contains(&field.tag) {
+            return false;
+        }
+    }
+    true
+}
+
+/// Where the tag of a written field starts.
+fn tag_start(field: RawField) -> usize {
+    let mut buffer = [0; 20];
+    let tag_and_equals = digits(&mut buffer, u64::from(field.tag.0)).len() + 1;
+    field.value_start as usize - tag_and_equals
 }
 
 /// The decimal digits of `number`, written at the end of `buffer`.

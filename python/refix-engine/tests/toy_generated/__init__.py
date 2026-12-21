@@ -19,6 +19,7 @@ from .components import PtysSubGrp as PtysSubGrp
 from .components import SecAltIDGrp as SecAltIDGrp
 from .components import SecurityXML as SecurityXML
 from .components import Trailer as Trailer
+from .components import UnderlyingInstrument as UnderlyingInstrument
 from .enums import ExecInst as ExecInst
 from .enums import OrdType as OrdType
 from .enums import PartyRole as PartyRole

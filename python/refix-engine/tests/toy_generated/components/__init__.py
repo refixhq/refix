@@ -10,3 +10,4 @@ from .ptys_sub_grp import PtysSubGrp as PtysSubGrp
 from .sec_alt_id_grp import SecAltIDGrp as SecAltIDGrp
 from .security_xml import SecurityXML as SecurityXML
 from .trailer import Trailer as Trailer
+from .underlying_instrument import UnderlyingInstrument as UnderlyingInstrument

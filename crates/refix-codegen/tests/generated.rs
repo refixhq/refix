@@ -19,8 +19,9 @@ use std::borrow::Cow;
 mod toy;
 
 use toy::builders::{
-    CommissionDataBuilder, NeedsClOrdID, NeedsCommission, NeedsInstrument, NeedsOrdType,
-    NeedsOrderQtyData, NeedsOrigClOrdID, OrderCancelRequestBuilder,
+    CommissionDataBuilder, MassQuoteBuilder, NeedsClOrdID, NeedsCommission, NeedsInstrument,
+    NeedsOrdType, NeedsOrderQtyData, NeedsOrigClOrdID, NeedsQuoteSets, NeedsUnderlyingSymbol,
+    OrderCancelRequestBuilder, UnderlyingInstrumentBuilder,
 };
 use toy::{
     ExecInst, Header, Instrument, Logon, MassQuote, Message, NewOrderSingle, OrdType,
@@ -961,6 +962,156 @@ fn a_component_asks_for_its_required_members_once_it_is_given() {
         request.to_string(),
         "41=ORDER-1|11=ORDER-2|40=2|12=5|38=100|13=3"
     );
+}
+
+#[test]
+fn a_group_is_built_from_single_instances_and_from_a_collection() {
+    let clients = [("CLIENT-1", "DESK-1"), ("CLIENT-2", "DESK-2")];
+
+    let order = NewOrderSingle::builder()
+        .cl_ord_id("ORDER-1")
+        .party_ids(|parties| {
+            parties
+                .instance(|party| {
+                    party
+                        .party_id("FIRM-A")
+                        .party_role(PartyRole::ExecutingFirm)
+                })
+                .instances(clients, |party, (client, desk)| {
+                    party.party_id(client).party_sub_ids(|sub_ids| {
+                        sub_ids.instance(|sub_id| sub_id.party_sub_id(desk))
+                    })
+                })
+        })
+        .build()
+        .unwrap();
+
+    assert_eq!(
+        order.to_string(),
+        "11=ORDER-1|453=3|448=FIRM-A|452=1|448=CLIENT-1|802=1|523=DESK-1|448=CLIENT-2|802=1|523=DESK-2"
+    );
+    let parties = order.party_ids().unwrap();
+    let last = parties.get(2).unwrap();
+    assert_eq!(last.party_id(), Ok("CLIENT-2"));
+    let sub_ids = last.party_sub_ids().unwrap();
+    assert_eq!(sub_ids.get(0).unwrap().party_sub_id(), Ok("DESK-2"));
+}
+
+#[test]
+fn an_instance_that_starts_with_a_component_takes_the_first_field_of_the_component_first() {
+    let order = NewOrderSingle::builder()
+        .cl_ord_id("ORDER-1")
+        .underlyings(|underlyings| {
+            underlyings.instance(|underlying| {
+                underlying.underlying_instrument(
+                    |instrument: UnderlyingInstrumentBuilder<'_, NeedsUnderlyingSymbol>| {
+                        instrument
+                            .underlying_symbol("ACME")
+                            .underlying_security_id("US0000000001")
+                    },
+                )
+            })
+        })
+        .build()
+        .unwrap();
+
+    assert_eq!(
+        order.to_string(),
+        "11=ORDER-1|711=1|311=ACME|309=US0000000001"
+    );
+}
+
+#[test]
+fn the_members_of_an_instance_are_written_in_the_order_of_the_dictionary() {
+    let order = NewOrderSingle::builder()
+        .cl_ord_id("ORDER-1")
+        .party_ids(|parties| {
+            parties.instance(|party| {
+                party
+                    .party_id("FIRM-A")
+                    .party_sub_ids(|sub_ids| {
+                        sub_ids.instance(|sub_id| sub_id.party_sub_id("DESK-1"))
+                    })
+                    .party_role(PartyRole::ExecutingFirm)
+            })
+        })
+        .build()
+        .unwrap();
+
+    assert_eq!(
+        order.to_string(),
+        "11=ORDER-1|453=1|448=FIRM-A|452=1|802=1|523=DESK-1"
+    );
+}
+
+#[test]
+fn an_instance_that_is_given_its_first_field_twice_is_refused() {
+    let built = NewOrderSingle::builder()
+        .cl_ord_id("ORDER-1")
+        .underlyings(|underlyings| {
+            underlyings.instance(|underlying| {
+                underlying.underlying_instrument(|instrument| {
+                    instrument
+                        .underlying_symbol("ACME")
+                        .underlying_symbol("INIT")
+                })
+            })
+        })
+        .build();
+
+    assert_eq!(
+        built.err(),
+        Some(WriteError::RepeatedDelimiter { tag: Tag(311) })
+    );
+}
+
+#[test]
+fn a_group_with_no_instances_is_left_out() {
+    let none: [&str; 0] = [];
+
+    let logon = Logon::builder()
+        .msg_types(|msg_types| {
+            msg_types.instances(none, |msg_type, name| msg_type.ref_msg_type(name))
+        })
+        .build()
+        .unwrap();
+
+    assert!(logon.raw().bytes().is_empty());
+}
+
+#[test]
+fn a_required_group_is_a_stage_of_the_builder() {
+    let started: MassQuoteBuilder<NeedsQuoteSets> = MassQuote::builder().quote_id("QUOTE-1");
+
+    let quote = started
+        .quote_sets(|sets| {
+            sets.instance(|set| {
+                set.quote_set_id("SET-1").quote_entries(|entries| {
+                    entries.instance(|entry| {
+                        entry
+                            .quote_entry_id("ENTRY-1")
+                            .instrument(|instrument| instrument.symbol("ACME"))
+                    })
+                })
+            })
+        })
+        .build()
+        .unwrap();
+
+    assert_eq!(
+        quote.to_string(),
+        "117=QUOTE-1|296=1|302=SET-1|295=1|299=ENTRY-1|55=ACME"
+    );
+}
+
+#[test]
+fn a_required_group_with_no_instances_is_refused() {
+    let built = MassQuote::builder()
+        .quote_id("QUOTE-1")
+        .quote_sets(|sets| sets)
+        .build();
+
+    assert_eq!(built.err(), Some(WriteError::EmptyGroup { tag: Tag(296) }));
 }
 
 #[test]

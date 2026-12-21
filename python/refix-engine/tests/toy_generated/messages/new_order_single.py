@@ -10,6 +10,7 @@ from ..components.instrument import Instrument
 from ..components.order_qty_data import OrderQtyData
 from ..components.parties import Parties
 from ..components.trailer import Trailer
+from ..components.underlying_instrument import UnderlyingInstrument
 from ..enums import ExecInst, OrdType
 
 if TYPE_CHECKING:
@@ -26,11 +27,22 @@ class NewOrderSingle(fields.Message):
 
     MSG_TYPE: ClassVar[str] = "D"
 
+    class Underlyings(fields.GroupInstance):
+        underlying_instrument = fields.View(UnderlyingInstrument)
+
+        if TYPE_CHECKING:
+            def __init__(
+                self,
+                *,
+                underlying_instrument: UnderlyingInstrument,
+            ) -> None: ...
+
     header = fields.View(Header)
     trailer = fields.View(Trailer)
     cl_ord_id = fields.Str(11, required=True)
     party_ids = fields.Group(453, Parties)
     instrument = fields.View(Instrument)
+    underlyings = fields.Group(711, Underlyings)
     order_qty_data = fields.View(OrderQtyData)
     price = fields.Decimal(44)
     settl_date = fields.Date(64)
@@ -49,6 +61,7 @@ class NewOrderSingle(fields.Message):
             cl_ord_id: str,
             party_ids: Sequence[Parties] | None = None,
             instrument: Instrument | None = None,
+            underlyings: Sequence[Underlyings] | None = None,
             order_qty_data: OrderQtyData | None = None,
             price: Decimal | int | None = None,
             settl_date: datetime.date | None = None,

@@ -10,6 +10,7 @@ mod ptys_sub_grp;
 mod sec_alt_id_grp;
 mod security_xml;
 mod trailer;
+mod underlying_instrument;
 
 #[allow(unused_imports)]
 pub use self::{
@@ -22,4 +23,5 @@ pub use self::{
     sec_alt_id_grp::SecAltIDGrp,
     security_xml::SecurityXML,
     trailer::Trailer,
+    underlying_instrument::UnderlyingInstrument,
 };

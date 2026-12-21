@@ -2,11 +2,13 @@
 #![cfg_attr(rustfmt, rustfmt::skip)]
 
 use refix_message::{
-    Date, Decimal, Instances, Invalid, LazyKnownTags, MonthYear, MultipleValues, RawMessage,
-    ReadError, Tag, Time,
+    Date, Decimal, GroupTable, Instances, Invalid, LazyKnownTags, MonthYear, MultipleValues,
+    RawMessage, ReadError, Tag, Time,
 };
 
-use super::super::components::{Header, Instrument, OrderQtyData, Parties, Trailer};
+use super::super::components::{
+    Header, Instrument, OrderQtyData, Parties, Trailer, UnderlyingInstrument,
+};
 use super::super::enums::{ExecInst, OrdType};
 
 /// The `NewOrderSingle` (35=D) message.
@@ -18,12 +20,13 @@ impl NewOrderSingle {
     pub(in super::super) const fn known_tags() -> &'static LazyKnownTags {
         static TAGS: LazyKnownTags = LazyKnownTags::new(
             &[
-                Tag(11), Tag(453), Tag(44), Tag(64), Tag(200), Tag(114), Tag(273), Tag(40), Tag(18),
-                Tag(1035),
+                Tag(11), Tag(453), Tag(711), Tag(44), Tag(64), Tag(200), Tag(114), Tag(273),
+                Tag(40), Tag(18), Tag(1035),
             ],
             &[
                 Header::known_tags(), Trailer::known_tags(), Parties::known_tags(),
-                Instrument::known_tags(), OrderQtyData::known_tags(),
+                Instrument::known_tags(), NewOrderSingleUnderlyings::known_tags(),
+                OrderQtyData::known_tags(),
             ],
         );
         &TAGS
@@ -66,6 +69,15 @@ impl NewOrderSingle {
     /// The `Instrument` component.
     pub fn instrument(&self) -> Instrument<'_> {
         Instrument(self.0.scope(), Self::known_tags().get())
+    }
+
+    /// The instances of the `NoUnderlyings` (711) group.
+    #[doc(alias = "NoUnderlyings")]
+    pub fn underlyings(&self) -> Result<Instances<'_, NewOrderSingleUnderlyings<'_>>, Invalid<711>> {
+        match self.0.get_group(&NewOrderSingleUnderlyings::TABLE, &Self::known_tags().get()) {
+            Ok(group) => Ok(Instances::from(group)),
+            Err(_) => Err(Invalid),
+        }
     }
 
     /// The `OrderQtyData` component.
@@ -175,5 +187,47 @@ impl<'a> refix_message::Outbound<'a> for &'a NewOrderSingle {
 
     fn fields(self) -> std::borrow::Cow<'a, RawMessage> {
         std::borrow::Cow::Borrowed(&self.0)
+    }
+}
+
+/// An instance of the `NoUnderlyings` (711) group.
+#[derive(Clone, Copy)]
+pub struct NewOrderSingleUnderlyings<'a>(refix_message::Scope<'a>);
+
+impl<'a> From<refix_message::Scope<'a>> for NewOrderSingleUnderlyings<'a> {
+    fn from(scope: refix_message::Scope<'a>) -> Self {
+        Self(scope)
+    }
+}
+
+impl<'a> NewOrderSingleUnderlyings<'a> {
+    pub(in super::super) const TABLE: GroupTable<'static> = GroupTable::new(
+        Tag(711),
+        Tag(311),
+        &[Tag(309), Tag(311)],
+        &[],
+    );
+
+    pub(in super::super) const fn known_tags() -> &'static LazyKnownTags {
+        static TAGS: LazyKnownTags = LazyKnownTags::new(
+            &[],
+            &[UnderlyingInstrument::known_tags()],
+        );
+        &TAGS
+    }
+
+    pub fn raw(&self) -> refix_message::Scope<'a> {
+        self.0
+    }
+
+    /// The `UnderlyingInstrument` component.
+    pub fn underlying_instrument(&self) -> UnderlyingInstrument<'a> {
+        UnderlyingInstrument(self.0)
+    }
+}
+
+impl std::fmt::Debug for NewOrderSingleUnderlyings<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "NewOrderSingleUnderlyings({})", self.0)
     }
 }

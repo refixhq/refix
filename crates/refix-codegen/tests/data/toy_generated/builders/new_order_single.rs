@@ -3,11 +3,15 @@
 
 use std::marker::PhantomData;
 
-use refix_message::{Date, Decimal, IntoOption, MessageBuilder, MonthYear, Tag, Time, WriteError};
+use refix_message::{
+    Date, Decimal, GroupBuilder, IntoOption, MessageBuilder, MonthYear, Tag, Time, WriteError,
+};
 
 use super::super::{ExecInst, NewOrderSingle, OrdType};
-use super::{InstrumentBuilder, OrderQtyDataBuilder};
-use super::stages::{NeedsClOrdID, Ready};
+use super::{
+    InstrumentBuilder, OrderQtyDataBuilder, PartiesInstancesBuilder, UnderlyingInstrumentBuilder,
+};
+use super::stages::{NeedsClOrdID, NeedsUnderlyingInstrument, NeedsUnderlyingSymbol, Ready};
 
 /// Builds the `NewOrderSingle` (35=D) message.
 ///
@@ -31,12 +35,32 @@ impl NewOrderSingleBuilder<NeedsClOrdID> {
 }
 
 impl NewOrderSingleBuilder {
+    /// The `NoPartyIDs` (453) group, whose instances `instances` adds.
+    #[doc(alias = "NoPartyIDs")]
+    pub fn party_ids(
+        mut self,
+        instances: impl FnOnce(PartiesInstancesBuilder<'_>) -> PartiesInstancesBuilder<'_>,
+    ) -> Self {
+        instances(PartiesInstancesBuilder::begin(&mut self.0)).0.finish();
+        self
+    }
+
     /// The `Instrument` component, whose members `fields` sets.
     pub fn instrument(
         mut self,
         fields: impl FnOnce(InstrumentBuilder<'_>) -> InstrumentBuilder<'_>,
     ) -> Self {
         fields(InstrumentBuilder(&mut self.0, PhantomData));
+        self
+    }
+
+    /// The `NoUnderlyings` (711) group, whose instances `instances` adds.
+    #[doc(alias = "NoUnderlyings")]
+    pub fn underlyings(
+        mut self,
+        instances: impl FnOnce(NewOrderSingleUnderlyingsInstancesBuilder<'_>) -> NewOrderSingleUnderlyingsInstancesBuilder<'_>,
+    ) -> Self {
+        instances(NewOrderSingleUnderlyingsInstancesBuilder::begin(&mut self.0)).0.finish();
         self
     }
 
@@ -105,8 +129,61 @@ impl NewOrderSingleBuilder {
         self
     }
 
-    /// Returns the message, or the first value that could not be written.
+    /// Returns the message, or the first field or group that could not be written.
     pub fn build(self) -> Result<NewOrderSingle, WriteError> {
         self.0.finish().map(NewOrderSingle::from_raw)
+    }
+}
+
+/// Adds the instances of the `NoUnderlyings` (711) group to the message being built.
+pub struct NewOrderSingleUnderlyingsInstancesBuilder<'a>(pub(super) GroupBuilder<'a>);
+
+impl<'a> NewOrderSingleUnderlyingsInstancesBuilder<'a> {
+    /// The tags of an instance, in the order of the dictionary.
+    const ORDER: &'static [Tag] = &[Tag(311), Tag(309)];
+
+    /// Starts the group in the message being built.
+    pub(super) fn begin(builder: &'a mut MessageBuilder) -> Self {
+        Self(builder.begin_group(Tag(711), Self::ORDER))
+    }
+
+    /// Adds an instance, whose members `fields` sets.
+    pub fn instance(
+        mut self,
+        fields: impl FnOnce(NewOrderSingleUnderlyingsBuilder<'_, NeedsUnderlyingInstrument>) -> NewOrderSingleUnderlyingsBuilder<'_>,
+    ) -> Self {
+        fields(NewOrderSingleUnderlyingsBuilder(self.0.begin_instance(), PhantomData));
+        self
+    }
+
+    /// Adds an instance for each of the `items`, whose members `fields` sets from the item.
+    pub fn instances<T>(
+        mut self,
+        items: impl IntoIterator<Item = T>,
+        mut fields: impl FnMut(NewOrderSingleUnderlyingsBuilder<'_, NeedsUnderlyingInstrument>, T) -> NewOrderSingleUnderlyingsBuilder<'_>,
+    ) -> Self {
+        for item in items {
+            fields(NewOrderSingleUnderlyingsBuilder(self.0.begin_instance(), PhantomData), item);
+        }
+        self
+    }
+}
+
+/// Writes an instance of the `NoUnderlyings` (711) group into the message being built.
+///
+/// `Stage` is the required member it takes next.
+pub struct NewOrderSingleUnderlyingsBuilder<'a, Stage = Ready>(
+    pub(super) &'a mut MessageBuilder,
+    pub(super) PhantomData<Stage>,
+);
+
+impl<'a> NewOrderSingleUnderlyingsBuilder<'a, NeedsUnderlyingInstrument> {
+    /// The `UnderlyingInstrument` component, whose members `fields` sets.
+    pub fn underlying_instrument(
+        self,
+        fields: impl FnOnce(UnderlyingInstrumentBuilder<'_, NeedsUnderlyingSymbol>) -> UnderlyingInstrumentBuilder<'_>,
+    ) -> NewOrderSingleUnderlyingsBuilder<'a> {
+        fields(UnderlyingInstrumentBuilder(&mut *self.0, PhantomData));
+        NewOrderSingleUnderlyingsBuilder(self.0, PhantomData)
     }
 }

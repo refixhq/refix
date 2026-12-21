@@ -16,11 +16,16 @@ pub(crate) fn field_base_name(field: &Field) -> String {
 }
 
 /// The accessor of a group, before escaping.
+pub(crate) fn group_accessor_base_name(group: dictionary::Group<'_>) -> String {
+    snake_case(group_member_name(group))
+}
+
+/// The name of a group as a member of what holds it.
 ///
 /// Its count field's name without the `No` prefix, else its count field's name.
-pub(crate) fn group_accessor_base_name(group: dictionary::Group<'_>) -> String {
+pub(crate) fn group_member_name(group: dictionary::Group<'_>) -> &str {
     let count_field = group.count_field().name.as_str();
-    snake_case(without_no_prefix(count_field).unwrap_or(count_field))
+    without_no_prefix(count_field).unwrap_or(count_field)
 }
 
 /// A group's name as the dictionary gives it.

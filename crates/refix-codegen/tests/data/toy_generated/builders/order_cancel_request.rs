@@ -87,7 +87,7 @@ impl OrderCancelRequestBuilder {
         self
     }
 
-    /// Returns the message, or the first value that could not be written.
+    /// Returns the message, or the first field or group that could not be written.
     pub fn build(self) -> Result<OrderCancelRequest, WriteError> {
         self.0.finish().map(OrderCancelRequest::from_raw)
     }

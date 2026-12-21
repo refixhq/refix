@@ -5,7 +5,7 @@ use std::marker::PhantomData;
 
 use refix_message::{IntoOption, MessageBuilder, Tag};
 
-use super::SecurityXMLBuilder;
+use super::{SecAltIDGrpInstancesBuilder, SecurityXMLBuilder};
 use super::stages::Ready;
 
 /// Writes the `Instrument` component into the message being built.
@@ -21,6 +21,16 @@ impl InstrumentBuilder<'_> {
     #[doc(alias = "Symbol")]
     pub fn symbol<'a>(self, value: impl IntoOption<&'a str>) -> Self {
         self.0.write_str(Tag(55), value);
+        self
+    }
+
+    /// The `NoSecurityAltID` (454) group, whose instances `instances` adds.
+    #[doc(alias = "NoSecurityAltID")]
+    pub fn security_alt_id(
+        self,
+        instances: impl FnOnce(SecAltIDGrpInstancesBuilder<'_>) -> SecAltIDGrpInstancesBuilder<'_>,
+    ) -> Self {
+        instances(SecAltIDGrpInstancesBuilder::begin(&mut *self.0)).0.finish();
         self
     }
 

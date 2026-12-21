@@ -10,6 +10,6 @@ mod order_cancel_request;
 pub use self::{
     logon::{Logon, LogonMsgTypes},
     mass_quote::{MassQuote, MassQuoteQuoteSets, MassQuoteQuoteSetsQuoteEntries},
-    new_order_single::NewOrderSingle,
+    new_order_single::{NewOrderSingle, NewOrderSingleUnderlyings},
     order_cancel_request::OrderCancelRequest,
 };

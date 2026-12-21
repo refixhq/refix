@@ -23,11 +23,14 @@ const ROOT: &[&str] = &[
     "Decimal",
     "Dialect",
     "Err",
+    "FnMut",
     "FnOnce",
     "From",
+    "GroupBuilder",
     "GroupTable",
     "Header",
     "Instances",
+    "IntoIterator",
     "IntoOption",
     "Invalid",
     "KnownTags",
@@ -123,7 +126,7 @@ impl Names {
         }
         // A builder's file imports the root's types beside its own, so the root may not reuse
         // their names, though it does not offer them.
-        for (name, owner) in builder_types(dictionary) {
+        for (name, owner) in builder_types(dictionary, &names) {
             root.claim(&name, owner)?;
         }
         for section in [Section::Header, Section::Trailer] {
