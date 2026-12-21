@@ -10,8 +10,10 @@ use super::messages::message_groups;
 use super::modules::{File, Uses, emit_use};
 use super::names::Names;
 use super::naming::{builder_type_name, instances_builder_type_name, stage_name};
+use super::views::section_groups;
 use crate::components::components;
 use crate::conversion::Conversion;
+use crate::envelope::Section;
 use crate::groups::{declared_groups, instance_context, member_tags};
 use crate::namespace::Owner;
 use crate::naming::group_member_name;
@@ -25,10 +27,11 @@ const READY: &str = "Ready";
 /// The type that the file of the stages is named after.
 const STAGES: &str = "Stages";
 
-/// The files in `builders`: the builders of every group that a component declares, the builder
-/// of every component, the builder of every message, then the stages they go through.
+/// The files in `builders`: the builders of every group that a component declares, of every
+/// component, of the header and of every message, then the stages they go through.
 ///
-/// The builders of a group that a message declares follow the builder of the message.
+/// The builders of a group that the header or a message declares follow the builder of what
+/// declares it.
 pub(super) fn builder_files(dictionary: &Dictionary, names: &Names) -> Vec<File> {
     let starters = starters(dictionary);
     let mut required = BTreeSet::new();
@@ -50,6 +53,23 @@ pub(super) fn builder_files(dictionary: &Dictionary, names: &Names) -> Vec<File>
         let owner = Owner::Component(name.to_owned());
         let types = vec![builder_type_name(name)];
         files.push(builder_file(name, owner, types, &builder, &imports));
+        required.append(&mut imports.required);
+    }
+    let header = settable_members(dictionary.header());
+    if !header.is_empty() {
+        let name = Section::Header.type_name();
+        let mut imports = Imports::default();
+        let builder = emit_header_builder(&header, dictionary, names, &mut imports);
+        let groups = section_groups(Section::Header, dictionary).into_iter();
+        let mut types = vec![builder_type_name(name)];
+        types.extend(groups.flat_map(|group| group_builder_types(group, names)));
+        files.push(builder_file(
+            name,
+            Owner::Generated,
+            types,
+            &builder,
+            &imports,
+        ));
         required.append(&mut imports.required);
     }
     for message in dictionary.messages() {
@@ -95,6 +115,15 @@ pub(super) fn builder_types(dictionary: &Dictionary, names: &Names) -> Vec<(Stri
             types.add_stage(find_delimiter_member(SettableMember(member)));
         }
         types.add_stages(component.members());
+    }
+    if !settable_members(dictionary.header()).is_empty() {
+        types.add(
+            builder_type_name(Section::Header.type_name()),
+            Owner::Generated,
+        );
+        for group in section_groups(Section::Header, dictionary) {
+            types.add_group(group, names);
+        }
     }
     for message in dictionary.messages() {
         let owner = Owner::Message(message.name().to_owned());
@@ -197,6 +226,8 @@ struct Imports {
     builders: BTreeSet<String>,
     /// The required members whose stages the file names.
     required: BTreeSet<String>,
+    /// Whether the file defines a builder that goes through stages.
+    is_staged: bool,
 }
 
 impl Imports {
@@ -209,15 +240,27 @@ impl Imports {
             .iter()
             .map(|member| stage_name(member))
             .collect();
-        stages.push(READY.to_owned());
+        let mut marker = String::new();
+        if self.is_staged {
+            stages.push(READY.to_owned());
+            marker.push_str("use std::marker::PhantomData;\n");
+        }
         let stages: Vec<&str> = stages.iter().map(String::as_str).collect();
-        format!(
-            "use std::marker::PhantomData;\n\n{}\n{}{}{}",
-            emit_use("use", "refix_message", &runtime),
+        let generated = format!(
+            "{}{}{}",
             emit_use("use", "super::super", &root),
             emit_use("use", "super", &builders),
             emit_use("use", "super::stages", &stages),
-        )
+        );
+        [
+            marker,
+            emit_use("use", "refix_message", &runtime),
+            generated,
+        ]
+        .into_iter()
+        .filter(|block| !block.is_empty())
+        .collect::<Vec<String>>()
+        .join("\n")
     }
 }
 
@@ -258,7 +301,7 @@ impl Builder {
         }
     }
 
-    /// The builder of the component or group instance named `part`.
+    /// The builder of the component, group instance or header named `part`.
     fn of_part(part: &str) -> Self {
         Self {
             name: builder_type_name(part),
@@ -431,6 +474,7 @@ fn emit_message_builder(
     let (required, optional) = split_into_required_and_optional(message.members());
     imports.runtime.extend(["MessageBuilder", "WriteError"]);
     imports.root.insert(name.to_owned());
+    imports.is_staged = true;
 
     let mut items = vec![
         format!(
@@ -472,6 +516,7 @@ fn emit_component_builder(
     let builder = Builder::of_part(name);
     let (required, optional) = split_into_required_and_optional(component.members());
     imports.runtime.insert("MessageBuilder");
+    imports.is_staged = true;
 
     let mut items = vec![format!(
         "/// Writes the {} component into the message being built.\n///\n/// `Stage` is the required member it takes next.\npub struct {}<{BORROWED}, Stage = {READY}>(\n    pub(super) &{BORROWED} mut MessageBuilder,\n    pub(super) PhantomData<Stage>,\n);\n",
@@ -517,6 +562,36 @@ fn emit_instance_start(
     ))
 }
 
+/// The header's builder: its type and the setters of `members`.
+///
+/// No member is a stage, even a required one, as a session may write it from its configuration.
+fn emit_header_builder(
+    members: &[SettableMember<'_>],
+    dictionary: &Dictionary,
+    names: &Names,
+    imports: &mut Imports,
+) -> String {
+    let builder = Builder::of_part(Section::Header.type_name());
+    imports.runtime.insert("MessageBuilder");
+
+    let mut items = vec![format!(
+        "/// Writes the header fields that an application gives into the message being built.\n///\n/// It has no setter for a field that framing or a session writes.\npub struct {}<{BORROWED}>(pub(super) &{BORROWED} mut MessageBuilder);\n",
+        builder.name,
+    )];
+    items.extend(emit_setters(
+        &builder,
+        &[],
+        members,
+        None,
+        None,
+        names,
+        imports,
+    ));
+    let groups = section_groups(Section::Header, dictionary).into_iter();
+    items.extend(groups.map(|group| emit_group_builders(group, names, imports)));
+    items.join("\n")
+}
+
 /// The builders of a group.
 fn emit_group_builders(
     group: dictionary::Group<'_>,
@@ -551,6 +626,7 @@ fn emit_group_builders(
     imports
         .runtime
         .extend(["GroupBuilder", "MessageBuilder", "Tag"]);
+    imports.is_staged = true;
 
     let mut items = vec![
         format!(
@@ -1284,6 +1360,97 @@ mod tests {
         assert!(code.contains(
             "impl<'a> InstrumentLegBuilder<'a, NeedsSymbol> {\n    /// The `Instrument` component, whose members `fields` sets.\n    pub fn instrument(\n        self,\n        fields: impl FnOnce(InstrumentBuilder<'_, NeedsSymbol>) -> InstrumentBuilder<'_>,\n    ) -> InstrumentLegBuilder<'a> {\n"
         ));
+    }
+
+    /// The files of a dictionary whose header lists `members` after a framing and a session field.
+    fn files_with_header(members: &str) -> Vec<File> {
+        let xml = format!(
+            r#"<fix type="FIX" major="4" minor="4" servicepack="0">
+  <header>
+    <field name="BeginString" required="Y"/>
+    <field name="SenderCompID" required="Y"/>
+    {members}
+  </header>
+  <messages>
+    <message name="Heartbeat" msgtype="0" msgcat="admin">
+      <field name="TestReqID" required="N"/>
+    </message>
+    <message name="TestRequest" msgtype="1" msgcat="admin">
+      <field name="TestReqID" required="Y"/>
+    </message>
+  </messages>
+  <trailer/>
+  <components/>
+  <fields>
+    <field number="8" name="BeginString" type="STRING"/>
+    <field number="49" name="SenderCompID" type="STRING"/>
+    <field number="50" name="SenderSubID" type="STRING"/>
+    <field number="627" name="NoHops" type="NUMINGROUP"/>
+    <field number="628" name="HopCompID" type="STRING"/>
+    <field number="112" name="TestReqID" type="STRING"/>
+  </fields>
+</fix>"#
+        );
+        let dictionary = quickfix::parse(&xml).unwrap().dictionary;
+        let names = Names::new(&dictionary, &mut Vec::new()).unwrap();
+        builder_files(&dictionary, &names)
+    }
+
+    const SENDER_SUB_ID: &str = r#"<field name="SenderSubID" required="Y"/>"#;
+
+    const HOPS: &str =
+        r#"<group name="NoHops" required="N"><field name="HopCompID" required="N"/></group>"#;
+
+    #[test]
+    fn the_header_has_a_builder_for_what_an_application_gives() {
+        let files = files_with_header(SENDER_SUB_ID);
+        let header = files.iter().find(|file| file.name == "Header").unwrap();
+
+        assert!(header.code.contains(
+            "/// It has no setter for a field that framing or a session writes.\npub struct HeaderBuilder<'a>(pub(super) &'a mut MessageBuilder);\n"
+        ));
+        assert!(header.code.contains("    pub fn sender_sub_id<'a>("));
+        assert!(!header.code.contains("fn begin_string("));
+        assert!(!header.code.contains("fn sender_comp_id("));
+    }
+
+    #[test]
+    fn a_required_member_of_the_header_is_not_a_stage() {
+        let files = files_with_header(SENDER_SUB_ID);
+        let header = files.iter().find(|file| file.name == "Header").unwrap();
+
+        assert!(header.code.starts_with(
+            "use refix_message::{IntoOption, MessageBuilder, Tag};\n\n/// Writes the header fields"
+        ));
+        assert!(header.code.contains(
+            "impl HeaderBuilder<'_> {\n    /// The `SenderSubID` (50) field.\n    #[doc(alias = \"SenderSubID\")]\n    pub fn sender_sub_id<'a>(self, value: impl IntoOption<&'a str>) -> Self {\n        self.0.write_str(Tag(50), value);\n        self\n    }\n}\n"
+        ));
+    }
+
+    #[test]
+    fn the_builders_of_a_group_that_the_header_declares_follow_its_builder() {
+        let files = files_with_header(HOPS);
+        let header = files.iter().find(|file| file.name == "Header").unwrap();
+
+        assert_eq!(
+            header.uses.defined,
+            [
+                "HeaderBuilder",
+                "HeaderHopsInstancesBuilder",
+                "HeaderHopsBuilder"
+            ]
+        );
+        assert!(header.code.starts_with(
+            "use std::marker::PhantomData;\n\nuse refix_message::{GroupBuilder, MessageBuilder, Tag};\n\nuse super::stages::{NeedsHopCompID, Ready};\n\n"
+        ));
+        assert!(header.code.contains("    pub fn hops(\n        self,\n"));
+    }
+
+    #[test]
+    fn a_header_with_nothing_for_an_application_to_give_has_no_builder() {
+        let files = files_with_header("");
+
+        assert!(files.iter().all(|file| file.name != "Header"));
     }
 
     #[test]

@@ -10,6 +10,9 @@ pub struct NeedsClOrdID;
 /// The stage of a builder that takes `Commission` next.
 pub struct NeedsCommission;
 
+/// The stage of a builder that takes `HopCompID` next.
+pub struct NeedsHopCompID;
+
 /// The stage of a builder that takes `Instrument` next.
 pub struct NeedsInstrument;
 

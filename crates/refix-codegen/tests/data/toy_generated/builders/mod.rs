@@ -2,6 +2,7 @@
 #![cfg_attr(rustfmt, rustfmt::skip)]
 
 mod commission_data;
+mod header;
 mod instrument;
 mod logon;
 mod mass_quote;
@@ -18,6 +19,7 @@ mod underlying_instrument;
 #[allow(unused_imports)]
 pub use self::{
     commission_data::CommissionDataBuilder,
+    header::{HeaderBuilder, HeaderHopsBuilder, HeaderHopsInstancesBuilder},
     instrument::InstrumentBuilder,
     logon::{LogonBuilder, LogonMsgTypesBuilder, LogonMsgTypesInstancesBuilder},
     mass_quote::{
@@ -35,9 +37,9 @@ pub use self::{
     sec_alt_id_grp::{SecAltIDGrpBuilder, SecAltIDGrpInstancesBuilder},
     security_xml::SecurityXMLBuilder,
     stages::{
-        NeedsClOrdID, NeedsCommission, NeedsInstrument, NeedsOrdType, NeedsOrderQtyData,
-        NeedsOrigClOrdID, NeedsPartyID, NeedsPartySubID, NeedsQuoteEntryID, NeedsQuoteID,
-        NeedsQuoteSetID, NeedsQuoteSets, NeedsRefMsgType, NeedsSecurityAltID,
+        NeedsClOrdID, NeedsCommission, NeedsHopCompID, NeedsInstrument, NeedsOrdType,
+        NeedsOrderQtyData, NeedsOrigClOrdID, NeedsPartyID, NeedsPartySubID, NeedsQuoteEntryID,
+        NeedsQuoteID, NeedsQuoteSetID, NeedsQuoteSets, NeedsRefMsgType, NeedsSecurityAltID,
         NeedsUnderlyingInstrument, NeedsUnderlyingSymbol, Ready,
     },
     underlying_instrument::UnderlyingInstrumentBuilder,
