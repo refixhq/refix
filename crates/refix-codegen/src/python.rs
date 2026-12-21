@@ -1244,6 +1244,36 @@ class NewOrderSingle(fields.Message):"
     }
 
     #[test]
+    fn a_field_that_framing_or_a_session_writes_has_no_keyword() {
+        let generated = generated(
+            vec![message(
+                "News",
+                "B",
+                vec![
+                    required_field_ref(35),
+                    required_field_ref(52),
+                    field_ref(58),
+                ],
+            )],
+            vec![
+                field("MsgType", 35, DataType::String, &[]),
+                field("SendingTime", 52, DataType::UtcTimestamp, &[]),
+                field("Text", 58, DataType::String, &[]),
+            ],
+            vec![],
+        );
+
+        let listing = listing(&generated);
+        assert!(listing.contains(
+            r"            *,
+            text: str | None = None,
+        ) -> None: ...
+"
+        ));
+        assert!(!listing.contains("import datetime"));
+    }
+
+    #[test]
     fn a_class_without_keywords_takes_no_arguments() {
         let generated = generated(vec![message("Heartbeat", "0", vec![])], vec![], vec![]);
 

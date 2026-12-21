@@ -1,9 +1,9 @@
-use refix_dictionary::Tag;
 use refix_dictionary::dictionary::Member;
 use refix_dictionary::spec::Field;
 
 use super::names::Names;
 use crate::conversion::Conversion;
+use crate::members::members_given_by_application;
 
 /// A name from another module that the annotations of a constructor use.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -25,25 +25,14 @@ pub(super) fn emit_empty_constructor() -> String {
 
 /// The constructor a type checker sees on a class built from keywords.
 ///
-/// Every member that can be written is a keyword, in the order of the declarations, and a
-/// required one has no default. The field counting the bytes of a data field has no keyword,
-/// as it is written with the data.
+/// Every member that an application gives is a keyword, in the order of the declarations, and
+/// a required one has no default.
 pub(super) fn emit_constructor<'a>(
     members: impl Iterator<Item = Member<'a>>,
     names: &Names,
 ) -> String {
-    let members: Vec<Member<'a>> = members.collect();
-    let lengths: Vec<Tag> = members
-        .iter()
-        .filter_map(|member| match member {
-            Member::Field { field, .. } => field.length_tag,
-            _ => None,
-        })
-        .collect();
-    let keywords: String = members
-        .iter()
-        .filter_map(|member| emit_keyword(*member, &lengths, names))
-        .collect();
+    let given = members_given_by_application(members).into_iter();
+    let keywords: String = given.map(|member| emit_keyword(member, names)).collect();
     if keywords.is_empty() {
         return emit_empty_constructor();
     }
@@ -53,10 +42,9 @@ pub(super) fn emit_constructor<'a>(
     )
 }
 
-/// The keyword that `member` is built from, or `None` for one of the `lengths`.
-fn emit_keyword(member: Member<'_>, lengths: &[Tag], names: &Names) -> Option<String> {
+/// The keyword that `member` is built from.
+fn emit_keyword(member: Member<'_>, names: &Names) -> String {
     let (name, annotation, is_required) = match member {
-        Member::Field { field, .. } if lengths.contains(&field.tag) => return None,
         Member::Field { field, is_required } => {
             let (annotation, _) = field_annotation(field, names);
             (names.property(field), annotation, is_required)
@@ -71,7 +59,7 @@ fn emit_keyword(member: Member<'_>, lengths: &[Tag], names: &Names) -> Option<St
         }
     };
     let default = if is_required { "" } else { " | None = None" };
-    Some(format!("            {name}: {annotation}{default},\n"))
+    format!("            {name}: {annotation}{default},\n")
 }
 
 /// What a keyword for `field` takes, and the names from other modules that saying so uses.
