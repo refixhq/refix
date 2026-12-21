@@ -31,7 +31,7 @@ impl<'a> Header<'a> {
 
     pub(in super::super) const fn known_tags() -> &'static LazyKnownTags {
         static TAGS: LazyKnownTags = LazyKnownTags::new(
-            &[Tag(8), Tag(9), Tag(35), Tag(49), Tag(56), Tag(34), Tag(52), Tag(627)],
+            &[Tag(8), Tag(9), Tag(35), Tag(49), Tag(56), Tag(115), Tag(34), Tag(52), Tag(627)],
             &[HeaderHops::known_tags()],
         );
         &TAGS
@@ -83,6 +83,15 @@ impl<'a> Header<'a> {
         match self.0.get_str(Tag(56))? {
             Some(value) => Ok(value),
             None => Err(ReadError::Missing { tag: Tag(56) }),
+        }
+    }
+
+    /// The `OnBehalfOfCompID` (115) field.
+    #[doc(alias = "OnBehalfOfCompID")]
+    pub fn on_behalf_of_comp_id(&self) -> Result<Option<&'a str>, Invalid<115>> {
+        match self.0.get_str(Tag(115)) {
+            Ok(value) => Ok(value),
+            Err(_) => Err(Invalid),
         }
     }
 

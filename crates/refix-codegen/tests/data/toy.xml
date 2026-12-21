@@ -5,6 +5,7 @@
     <field name="MsgType" required="Y"/>
     <field name="SenderCompID" required="Y"/>
     <field name="TargetCompID" required="Y"/>
+    <field name="OnBehalfOfCompID" required="N"/>
     <field name="MsgSeqNum" required="Y"/>
     <field name="SendingTime" required="Y"/>
     <group name="NoHops" required="N">
@@ -105,6 +106,7 @@
     <field number="35" name="MsgType" type="STRING"/>
     <field number="49" name="SenderCompID" type="STRING"/>
     <field number="56" name="TargetCompID" type="STRING"/>
+    <field number="115" name="OnBehalfOfCompID" type="STRING"/>
     <field number="34" name="MsgSeqNum" type="SEQNUM"/>
     <field number="52" name="SendingTime" type="UTCTIMESTAMP"/>
     <field number="627" name="NoHops" type="NUMINGROUP"/>

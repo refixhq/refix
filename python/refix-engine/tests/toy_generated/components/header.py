@@ -22,6 +22,7 @@ class Header(fields.Component):
     msg_type = fields.Str(35, required=True)
     sender_comp_id = fields.Str(49, required=True)
     target_comp_id = fields.Str(56, required=True)
+    on_behalf_of_comp_id = fields.Str(115)
     msg_seq_num = fields.Uint(34, required=True)
     sending_time = fields.UtcTimestamp(52, required=True)
     sending_time_ns = fields.UtcTimestampNs(52, required=True)
