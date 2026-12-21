@@ -438,7 +438,7 @@ fn emit_message_builder(
         ),
     ];
     let build = format!(
-        "    /// Returns the message, or the first value that could not be written.\n    pub fn build(self) -> Result<{name}, WriteError> {{\n        self.0.finish().map({name}::from_raw)\n    }}\n"
+        "    /// Returns the message, or the first field or group that could not be written.\n    pub fn build(self) -> Result<{name}, WriteError> {{\n        self.0.finish().map({name}::from_raw)\n    }}\n"
     );
     items.extend(emit_setters(
         &builder,
@@ -836,8 +836,13 @@ fn emit_setter(
                 code(&count_field.name),
                 count_field.tag
             );
+            // A group at a stage is required, and is refused with no instances.
+            let finish = match next {
+                Some(_) => "finish_required",
+                None => "finish",
+            };
             format!(
-                "{}    pub fn {name}(\n        {receiver},\n        instances: impl FnOnce({instances}<'_>) -> {instances}<'_>,\n    ) -> {returns} {{\n        instances({instances}::begin({})).0.finish();\n        {returned}\n    }}\n",
+                "{}    pub fn {name}(\n        {receiver},\n        instances: impl FnOnce({instances}<'_>) -> {instances}<'_>,\n    ) -> {returns} {{\n        instances({instances}::begin({})).0.{finish}();\n        {returned}\n    }}\n",
                 member_docs(&summary, &count_field.name, name),
                 builder.lent(),
             )
@@ -978,7 +983,7 @@ mod tests {
             "    pub fn order_qty(mut self, value: Decimal) -> NewOrderSingleBuilder {\n"
         ));
         assert!(code.contains(
-            "    /// Returns the message, or the first value that could not be written.\n    pub fn build(self) -> Result<NewOrderSingle, WriteError> {\n"
+            "    /// Returns the message, or the first field or group that could not be written.\n    pub fn build(self) -> Result<NewOrderSingle, WriteError> {\n"
         ));
     }
 
@@ -1190,7 +1195,7 @@ mod tests {
         let code = code_of("News");
 
         assert!(code.contains(
-            "impl NewsBuilder<NeedsLinesOfText> {\n    /// The `NoLinesOfText` (33) group, whose instances `instances` adds.\n    #[doc(alias = \"NoLinesOfText\")]\n    pub fn lines_of_text(\n        mut self,\n        instances: impl FnOnce(NewsLinesOfTextInstancesBuilder<'_>) -> NewsLinesOfTextInstancesBuilder<'_>,\n    ) -> NewsBuilder {\n        instances(NewsLinesOfTextInstancesBuilder::begin(&mut self.0)).0.finish();\n        NewsBuilder(self.0, PhantomData)\n    }\n}\n"
+            "impl NewsBuilder<NeedsLinesOfText> {\n    /// The `NoLinesOfText` (33) group, whose instances `instances` adds.\n    #[doc(alias = \"NoLinesOfText\")]\n    pub fn lines_of_text(\n        mut self,\n        instances: impl FnOnce(NewsLinesOfTextInstancesBuilder<'_>) -> NewsLinesOfTextInstancesBuilder<'_>,\n    ) -> NewsBuilder {\n        instances(NewsLinesOfTextInstancesBuilder::begin(&mut self.0)).0.finish_required();\n        NewsBuilder(self.0, PhantomData)\n    }\n}\n"
         ));
     }
 

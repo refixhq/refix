@@ -37,13 +37,13 @@ impl MassQuoteBuilder<NeedsQuoteSets> {
         mut self,
         instances: impl FnOnce(MassQuoteQuoteSetsInstancesBuilder<'_>) -> MassQuoteQuoteSetsInstancesBuilder<'_>,
     ) -> MassQuoteBuilder {
-        instances(MassQuoteQuoteSetsInstancesBuilder::begin(&mut self.0)).0.finish();
+        instances(MassQuoteQuoteSetsInstancesBuilder::begin(&mut self.0)).0.finish_required();
         MassQuoteBuilder(self.0, PhantomData)
     }
 }
 
 impl MassQuoteBuilder {
-    /// Returns the message, or the first value that could not be written.
+    /// Returns the message, or the first field or group that could not be written.
     pub fn build(self) -> Result<MassQuote, WriteError> {
         self.0.finish().map(MassQuote::from_raw)
     }

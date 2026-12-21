@@ -1105,6 +1105,16 @@ fn a_required_group_is_a_stage_of_the_builder() {
 }
 
 #[test]
+fn a_required_group_with_no_instances_is_refused() {
+    let built = MassQuote::builder()
+        .quote_id("QUOTE-1")
+        .quote_sets(|sets| sets)
+        .build();
+
+    assert_eq!(built.err(), Some(WriteError::EmptyGroup { tag: Tag(296) }));
+}
+
+#[test]
 fn a_message_with_no_required_member_builds_at_once() {
     let logon = Logon::builder().build().unwrap();
 

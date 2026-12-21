@@ -18,6 +18,8 @@ pub enum WriteError {
     MissingDelimiter { tag: Tag },
     /// An instance of a group holds its delimiter twice.
     RepeatedDelimiter { tag: Tag },
+    /// A required group has no instances.
+    EmptyGroup { tag: Tag },
 }
 
 impl fmt::Display for WriteError {
@@ -39,6 +41,7 @@ impl fmt::Display for WriteError {
                     "a group instance holds field {tag}, which starts it, twice"
                 )
             }
+            WriteError::EmptyGroup { tag } => write!(f, "group {tag} has no instances"),
         }
     }
 }
@@ -79,6 +82,10 @@ mod tests {
             (
                 WriteError::RepeatedDelimiter { tag: Tag(448) },
                 "a group instance holds field 448, which starts it, twice",
+            ),
+            (
+                WriteError::EmptyGroup { tag: Tag(146) },
+                "group 146 has no instances",
             ),
         ];
         for (error, expected) in cases {

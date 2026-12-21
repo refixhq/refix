@@ -5,13 +5,13 @@ use crate::{
 
 /// Writes the fields of a message for a generated builder.
 ///
-/// A value that cannot be written is not refused where it is given. The first one is kept, and
-/// [`MessageBuilder::finish`] returns it.
+/// A field or a group that cannot be written is not refused where it is given. The first one
+/// is kept, and [`MessageBuilder::finish`] returns it.
 #[derive(Debug, Default)]
 pub struct MessageBuilder {
     /// The fields written so far.
     writer: FieldWriter,
-    /// The first value that could not be written.
+    /// The first field or group that could not be written.
     refused: Option<WriteError>,
 }
 
@@ -137,6 +137,7 @@ impl MessageBuilder {
         let count_place = self.writer.write_count(count_tag);
         GroupBuilder {
             builder: self,
+            count_tag,
             count_place,
             count: 0,
             order,
@@ -144,7 +145,7 @@ impl MessageBuilder {
         }
     }
 
-    /// Returns the fields as a message, or the first value that could not be written.
+    /// Returns the fields as a message, or the first field or group that could not be written.
     pub fn finish(self) -> Result<RawMessage, WriteError> {
         match self.refused {
             Some(refused) => Err(refused),
@@ -169,6 +170,8 @@ impl MessageBuilder {
 #[must_use = "the count is written by `finish`"]
 pub struct GroupBuilder<'a> {
     builder: &'a mut MessageBuilder,
+    /// The tag of the count field.
+    count_tag: Tag,
     /// The place of the count field.
     count_place: usize,
     /// The instances begun so far.
@@ -192,6 +195,19 @@ impl GroupBuilder<'_> {
     pub fn finish(mut self) {
         self.end_instance();
         self.builder.writer.set_count(self.count_place, self.count);
+    }
+
+    /// Writes the count of a required group.
+    ///
+    /// With no instances, the group is refused.
+    pub fn finish_required(self) {
+        if self.count == 0 {
+            let empty = WriteError::EmptyGroup {
+                tag: self.count_tag,
+            };
+            self.builder.keep(Err(empty));
+        }
+        self.finish();
     }
 
     /// Ends the instance being written.
@@ -304,6 +320,16 @@ mod tests {
         let message = builder.finish().unwrap();
 
         assert_eq!(message.to_string(), "11=ORDER-1|58=after");
+    }
+
+    #[test]
+    fn refuses_a_required_group_with_no_instances() {
+        let mut builder = MessageBuilder::new();
+        builder.begin_group(Tag(453), &[Tag(448)]).finish_required();
+
+        let refused = builder.finish().err();
+
+        assert_eq!(refused, Some(WriteError::EmptyGroup { tag: Tag(453) }));
     }
 
     #[test]
