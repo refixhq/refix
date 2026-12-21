@@ -75,7 +75,7 @@ pub(super) fn builder_files(dictionary: &Dictionary, names: &Names) -> Vec<File>
     for message in dictionary.messages() {
         let name = message.name();
         let mut imports = Imports::default();
-        let builder = emit_message_builder(message, names, &mut imports);
+        let builder = emit_message_builder(message, !header.is_empty(), names, &mut imports);
         let owner = Owner::Message(name.to_owned());
         let mut types = vec![builder_type_name(name)];
         types.extend(message_groups(message).flat_map(|group| group_builder_types(group, names)));
@@ -463,8 +463,11 @@ fn first_stage(required: &[SettableMember<'_>]) -> String {
 
 /// A message's builder: its type, the method that starts it, its setters, and `build` at the
 /// last stage.
+///
+/// One that `takes_header` has the setter of the header at the stage it starts at.
 fn emit_message_builder(
     message: dictionary::Message<'_>,
+    takes_header: bool,
     names: &Names,
     imports: &mut Imports,
 ) -> String {
@@ -487,6 +490,10 @@ fn emit_message_builder(
             builder.at(&first_stage(&required), BORROWED),
         ),
     ];
+    if takes_header {
+        let first = first_stage(&required);
+        items.push(emit_header_setter(&builder, &first, imports));
+    }
     let build = format!(
         "    /// Returns the message, or the first field or group that could not be written.\n    pub fn build(self) -> Result<{name}, WriteError> {{\n        self.0.finish().map({name}::from_raw)\n    }}\n"
     );
@@ -501,6 +508,19 @@ fn emit_message_builder(
     ));
     items.extend(message_groups(message).map(|group| emit_group_builders(group, names, imports)));
     items.join("\n")
+}
+
+/// The impl of the header's setter, at the stage `first` that the `builder` of a message starts at.
+fn emit_header_setter(builder: &Builder, first: &str, imports: &mut Imports) -> String {
+    let name = Section::Header.member_name();
+    let header = builder_type_name(Section::Header.type_name());
+    imports.builders.insert(header.clone());
+    format!(
+        "{} {{\n    /// The header fields that an application gives, which `fields` sets.\n    ///\n    /// A message holds them before its other fields, so they are set before any other member.\n    pub fn {name}(\n        {},\n        fields: impl FnOnce({header}<'_>) -> {header}<'_>,\n    ) -> Self {{\n        fields({header}({}));\n        self\n    }}\n}}\n",
+        builder.impl_at(first),
+        builder.receiver(),
+        builder.lent(),
+    )
 }
 
 /// A component's builder: its type, which the builders beside it start, and its setters.
@@ -1449,8 +1469,32 @@ mod tests {
     #[test]
     fn a_header_with_nothing_for_an_application_to_give_has_no_builder() {
         let files = files_with_header("");
+        let request = files.iter().find(|file| file.name == "TestRequest");
 
         assert!(files.iter().all(|file| file.name != "Header"));
+        assert!(!request.unwrap().code.contains("fn header("));
+    }
+
+    #[test]
+    fn a_message_takes_its_header_at_the_stage_it_starts_at() {
+        let files = files_with_header(SENDER_SUB_ID);
+        let request = files.iter().find(|file| file.name == "TestRequest");
+        let code = &request.unwrap().code;
+
+        assert!(code.contains(
+            "impl TestRequestBuilder<NeedsTestReqID> {\n    /// The header fields that an application gives, which `fields` sets.\n    ///\n    /// A message holds them before its other fields, so they are set before any other member.\n    pub fn header(\n        mut self,\n        fields: impl FnOnce(HeaderBuilder<'_>) -> HeaderBuilder<'_>,\n    ) -> Self {\n        fields(HeaderBuilder(&mut self.0));\n        self\n    }\n}\n\nimpl TestRequestBuilder<NeedsTestReqID> {\n"
+        ));
+        assert!(code.contains("use super::HeaderBuilder;\n"));
+    }
+
+    #[test]
+    fn a_message_with_no_required_member_takes_its_header_at_the_last_stage() {
+        let files = files_with_header(SENDER_SUB_ID);
+        let heartbeat = files.iter().find(|file| file.name == "Heartbeat");
+
+        assert!(heartbeat.unwrap().code.contains(
+            "impl HeartbeatBuilder {\n    /// The header fields that an application gives, which `fields` sets.\n"
+        ));
     }
 
     #[test]

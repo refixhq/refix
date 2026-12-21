@@ -6,7 +6,7 @@ use std::marker::PhantomData;
 use refix_message::{Decimal, IntoOption, MessageBuilder, Tag, WriteError};
 
 use super::super::{OrdType, OrderCancelRequest};
-use super::{CommissionDataBuilder, InstrumentBuilder, OrderQtyDataBuilder};
+use super::{CommissionDataBuilder, HeaderBuilder, InstrumentBuilder, OrderQtyDataBuilder};
 use super::stages::{
     NeedsClOrdID, NeedsCommission, NeedsInstrument, NeedsOrdType, NeedsOrigClOrdID, Ready,
 };
@@ -20,6 +20,19 @@ impl OrderCancelRequest {
     /// Starts building the message.
     pub fn builder() -> OrderCancelRequestBuilder<NeedsOrigClOrdID> {
         OrderCancelRequestBuilder(MessageBuilder::new(), PhantomData)
+    }
+}
+
+impl OrderCancelRequestBuilder<NeedsOrigClOrdID> {
+    /// The header fields that an application gives, which `fields` sets.
+    ///
+    /// A message holds them before its other fields, so they are set before any other member.
+    pub fn header(
+        mut self,
+        fields: impl FnOnce(HeaderBuilder<'_>) -> HeaderBuilder<'_>,
+    ) -> Self {
+        fields(HeaderBuilder(&mut self.0));
+        self
     }
 }
 

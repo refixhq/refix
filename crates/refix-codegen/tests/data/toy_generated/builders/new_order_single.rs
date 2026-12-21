@@ -9,7 +9,8 @@ use refix_message::{
 
 use super::super::{ExecInst, NewOrderSingle, OrdType};
 use super::{
-    InstrumentBuilder, OrderQtyDataBuilder, PartiesInstancesBuilder, UnderlyingInstrumentBuilder,
+    HeaderBuilder, InstrumentBuilder, OrderQtyDataBuilder, PartiesInstancesBuilder,
+    UnderlyingInstrumentBuilder,
 };
 use super::stages::{NeedsClOrdID, NeedsUnderlyingInstrument, NeedsUnderlyingSymbol, Ready};
 
@@ -22,6 +23,19 @@ impl NewOrderSingle {
     /// Starts building the message.
     pub fn builder() -> NewOrderSingleBuilder<NeedsClOrdID> {
         NewOrderSingleBuilder(MessageBuilder::new(), PhantomData)
+    }
+}
+
+impl NewOrderSingleBuilder<NeedsClOrdID> {
+    /// The header fields that an application gives, which `fields` sets.
+    ///
+    /// A message holds them before its other fields, so they are set before any other member.
+    pub fn header(
+        mut self,
+        fields: impl FnOnce(HeaderBuilder<'_>) -> HeaderBuilder<'_>,
+    ) -> Self {
+        fields(HeaderBuilder(&mut self.0));
+        self
     }
 }
 
