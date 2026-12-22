@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.0](https://github.com/refixhq/refix/compare/refix-fix44-v0.16.0...refix-fix44-v0.17.0) - 2026-12-22
+
+### Added
+
+- *(codegen)* give a generated message its header keyword ([#273](https://github.com/refixhq/refix/pull/273))
+
+### Other
+
+- build the example's order with the typed builder ([#276](https://github.com/refixhq/refix/pull/276))
+
 ## [0.16.0](https://github.com/refixhq/refix/compare/refix-fix44-v0.15.0...refix-fix44-v0.16.0) - 2026-12-22
 
 ### Added

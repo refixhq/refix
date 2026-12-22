@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.4](https://github.com/refixhq/refix/compare/refix-v0.4.3...refix-v0.4.4) - 2026-12-22
+
+### Other
+
+- build the example's order with the typed builder ([#276](https://github.com/refixhq/refix/pull/276))
+
 ## [0.4.3](https://github.com/refixhq/refix/compare/refix-v0.4.2...refix-v0.4.3) - 2026-12-22
 
 ### Other
