@@ -107,7 +107,7 @@ impl FieldWriter {
     /// not rounded. A value outside a day raises `WriteError`.
     #[pyo3(signature = (tag, value, *, precision = 9))]
     fn write_time_ns(&mut self, tag: u32, value: i64, precision: u8) -> PyResult<()> {
-        let time = Time::new(value, time_precision(precision)?).ok_or_else(|| {
+        let time = Time::new(value, time_precision(precision)?).map_err(|_| {
             let message = format!("{value} ns is not a time of day, for field {tag}");
             WriteError::new_err((tag, message))
         })?;

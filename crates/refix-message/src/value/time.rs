@@ -1,4 +1,4 @@
-use super::{TimePrecision, number};
+use super::{OutOfRange, TimePrecision, number};
 use std::cmp::Ordering;
 use std::hash::{Hash, Hasher};
 
@@ -14,15 +14,18 @@ pub struct Time {
 impl Time {
     /// The time `nanos_since_midnight` after midnight, written to `precision`.
     ///
-    /// `None` past the end of a day, which has 86,401 seconds with a leap second.
-    pub const fn new(nanos_since_midnight: i64, precision: TimePrecision) -> Option<Self> {
+    /// An error past the end of a day, which has 86,401 seconds with a leap second.
+    pub const fn new(
+        nanos_since_midnight: i64,
+        precision: TimePrecision,
+    ) -> Result<Self, OutOfRange> {
         if matches!(nanos_since_midnight, 0..86_401_000_000_000) {
-            Some(Self {
+            Ok(Self {
                 nanos_since_midnight,
                 precision,
             })
         } else {
-            None
+            Err(OutOfRange)
         }
     }
 
@@ -72,6 +75,7 @@ impl Time {
             seconds * 1_000_000_000 + fraction * precision.unit_nanos(),
             precision,
         )
+        .ok()
     }
 }
 
@@ -126,10 +130,13 @@ mod tests {
 
         #[test]
         fn takes_a_day_with_a_leap_second() {
-            assert!(Time::new(0, TimePrecision::NANOS).is_some());
-            assert!(Time::new(86_400_999_999_999, TimePrecision::NANOS).is_some());
-            assert_eq!(Time::new(86_401_000_000_000, TimePrecision::NANOS), None);
-            assert_eq!(Time::new(-1, TimePrecision::NANOS), None);
+            assert!(Time::new(0, TimePrecision::NANOS).is_ok());
+            assert!(Time::new(86_400_999_999_999, TimePrecision::NANOS).is_ok());
+            assert_eq!(
+                Time::new(86_401_000_000_000, TimePrecision::NANOS),
+                Err(OutOfRange)
+            );
+            assert_eq!(Time::new(-1, TimePrecision::NANOS), Err(OutOfRange));
         }
 
         #[test]

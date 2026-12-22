@@ -57,7 +57,7 @@ impl<const TAG: u32> std::fmt::Display for Invalid<TAG> {
 
 impl<const TAG: u32> std::error::Error for Invalid<TAG> {}
 
-/// A value outside the range of the type it converts to.
+/// A value outside the range of its type.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct OutOfRange;
 

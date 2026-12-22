@@ -14,10 +14,8 @@ impl TryFrom<time_03::Date> for Date {
     type Error = OutOfRange;
 
     fn try_from(date: time_03::Date) -> Result<Self, Self::Error> {
-        u16::try_from(date.year())
-            .ok()
-            .and_then(|year| Date::new(year, date.month().into(), date.day()))
-            .ok_or(OutOfRange)
+        let year = u16::try_from(date.year()).map_err(|_| OutOfRange)?;
+        Date::new(year, date.month().into(), date.day())
     }
 }
 

@@ -1,4 +1,4 @@
-use super::{Date, number};
+use super::{Date, OutOfRange, number};
 
 /// A FIX MonthYear, such as a contract's maturity, with an optional day or week of the month.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -16,17 +16,17 @@ enum DayOrWeek {
 
 impl MonthYear {
     /// The month `month` of `year`, if it exists and the year fits FIX's four digits.
-    pub const fn new(year: u16, month: u8) -> Option<Self> {
+    pub const fn new(year: u16, month: u8) -> Result<Self, OutOfRange> {
         Self::checked(year, month, None)
     }
 
     /// The day `day` of `month` in `year`, if that date exists.
-    pub const fn with_day(year: u16, month: u8, day: u8) -> Option<Self> {
+    pub const fn with_day(year: u16, month: u8, day: u8) -> Result<Self, OutOfRange> {
         Self::checked(year, month, Some(DayOrWeek::Day(day)))
     }
 
     /// The week `week` of `month` in `year`, from `1` to `5`.
-    pub const fn with_week(year: u16, month: u8, week: u8) -> Option<Self> {
+    pub const fn with_week(year: u16, month: u8, week: u8) -> Result<Self, OutOfRange> {
         Self::checked(year, month, Some(DayOrWeek::Week(week)))
     }
 
@@ -62,30 +62,34 @@ impl MonthYear {
         let year = u16::try_from(number(&year_month[0..4])?).ok()?;
         let month = u8::try_from(number(&year_month[4..6])?).ok()?;
         match rest {
-            [] => Self::new(year, month),
-            [b'w', week] if week.is_ascii_digit() => Self::with_week(year, month, week - b'0'),
-            [_, _] => Self::with_day(year, month, u8::try_from(number(rest)?).ok()?),
+            [] => Self::new(year, month).ok(),
+            [b'w', week] if week.is_ascii_digit() => Self::with_week(year, month, week - b'0').ok(),
+            [_, _] => Self::with_day(year, month, u8::try_from(number(rest)?).ok()?).ok(),
             _ => None,
         }
     }
 
-    const fn checked(year: u16, month: u8, day_or_week: Option<DayOrWeek>) -> Option<Self> {
+    const fn checked(
+        year: u16,
+        month: u8,
+        day_or_week: Option<DayOrWeek>,
+    ) -> Result<Self, OutOfRange> {
         // The month exists if its first day does.
         let valid = match day_or_week {
-            None => Date::new(year, month, 1).is_some(),
-            Some(DayOrWeek::Day(day)) => Date::new(year, month, day).is_some(),
+            None => Date::new(year, month, 1).is_ok(),
+            Some(DayOrWeek::Day(day)) => Date::new(year, month, day).is_ok(),
             Some(DayOrWeek::Week(week)) => {
-                Date::new(year, month, 1).is_some() && matches!(week, 1..=5)
+                Date::new(year, month, 1).is_ok() && matches!(week, 1..=5)
             }
         };
         if valid {
-            Some(Self {
+            Ok(Self {
                 year,
                 month,
                 day_or_week,
             })
         } else {
-            None
+            Err(OutOfRange)
         }
     }
 }
@@ -116,26 +120,26 @@ mod tests {
 
         #[test]
         fn rejects_months_that_do_not_exist() {
-            assert_eq!(MonthYear::new(2026, 0), None);
-            assert_eq!(MonthYear::new(2026, 13), None);
-            assert_eq!(MonthYear::new(10000, 1), None);
+            assert_eq!(MonthYear::new(2026, 0), Err(OutOfRange));
+            assert_eq!(MonthYear::new(2026, 13), Err(OutOfRange));
+            assert_eq!(MonthYear::new(10000, 1), Err(OutOfRange));
         }
 
         #[test]
         fn checks_the_day_against_its_month() {
-            assert!(MonthYear::with_day(2024, 2, 29).is_some());
-            assert_eq!(MonthYear::with_day(2026, 2, 29), None);
-            assert_eq!(MonthYear::with_day(2026, 4, 31), None);
-            assert_eq!(MonthYear::with_day(2026, 12, 0), None);
+            assert!(MonthYear::with_day(2024, 2, 29).is_ok());
+            assert_eq!(MonthYear::with_day(2026, 2, 29), Err(OutOfRange));
+            assert_eq!(MonthYear::with_day(2026, 4, 31), Err(OutOfRange));
+            assert_eq!(MonthYear::with_day(2026, 12, 0), Err(OutOfRange));
         }
 
         #[test]
         fn takes_weeks_one_to_five() {
-            assert!(MonthYear::with_week(2026, 12, 1).is_some());
-            assert!(MonthYear::with_week(2026, 12, 5).is_some());
-            assert_eq!(MonthYear::with_week(2026, 12, 0), None);
-            assert_eq!(MonthYear::with_week(2026, 12, 6), None);
-            assert_eq!(MonthYear::with_week(2026, 13, 1), None);
+            assert!(MonthYear::with_week(2026, 12, 1).is_ok());
+            assert!(MonthYear::with_week(2026, 12, 5).is_ok());
+            assert_eq!(MonthYear::with_week(2026, 12, 0), Err(OutOfRange));
+            assert_eq!(MonthYear::with_week(2026, 12, 6), Err(OutOfRange));
+            assert_eq!(MonthYear::with_week(2026, 13, 1), Err(OutOfRange));
         }
     }
 
@@ -144,17 +148,17 @@ mod tests {
 
         #[test]
         fn reads_a_month() {
-            assert_eq!(parse("202612"), MonthYear::new(2026, 12));
+            assert_eq!(parse("202612"), MonthYear::new(2026, 12).ok());
         }
 
         #[test]
         fn reads_a_day() {
-            assert_eq!(parse("20261218"), MonthYear::with_day(2026, 12, 18));
+            assert_eq!(parse("20261218"), MonthYear::with_day(2026, 12, 18).ok());
         }
 
         #[test]
         fn reads_a_week() {
-            assert_eq!(parse("202612w3"), MonthYear::with_week(2026, 12, 3));
+            assert_eq!(parse("202612w3"), MonthYear::with_week(2026, 12, 3).ok());
         }
 
         #[test]
