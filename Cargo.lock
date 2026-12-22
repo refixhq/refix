@@ -693,7 +693,7 @@ dependencies = [
 
 [[package]]
 name = "refix"
-version = "0.4.5"
+version = "0.5.0"
 dependencies = [
  "refix-message",
 ]
@@ -718,7 +718,7 @@ dependencies = [
 
 [[package]]
 name = "refix-dictionary"
-version = "0.9.1"
+version = "0.10.0"
 dependencies = [
  "refix-message",
  "roxmltree",
