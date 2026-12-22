@@ -5,6 +5,7 @@ use std::marker::PhantomData;
 
 use refix_message::{IntoOption, MessageBuilder, Tag};
 
+use super::super::Instrument;
 use super::{SecAltIDGrpInstancesBuilder, SecurityXMLBuilder};
 use super::stages::Ready;
 
@@ -15,6 +16,14 @@ pub struct InstrumentBuilder<'a, Stage = Ready>(
     pub(super) &'a mut MessageBuilder,
     pub(super) PhantomData<Stage>,
 );
+
+impl<'a, Stage> InstrumentBuilder<'a, Stage> {
+    /// Copies the fields of `source`.
+    pub fn copy_from(self, source: Instrument<'_>) -> InstrumentBuilder<'a> {
+        self.0.copy_known(source.raw(), &Instrument::known_tags().get());
+        InstrumentBuilder(self.0, PhantomData)
+    }
+}
 
 impl InstrumentBuilder<'_> {
     /// The `Symbol` (55) field.

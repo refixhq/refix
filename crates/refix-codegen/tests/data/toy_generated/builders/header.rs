@@ -5,6 +5,7 @@ use std::marker::PhantomData;
 
 use refix_message::{GroupBuilder, IntoOption, MessageBuilder, Tag};
 
+use super::super::{Header, HeaderHops};
 use super::stages::{NeedsHopCompID, Ready};
 
 /// Writes the header fields that an application gives into the message being built.
@@ -27,6 +28,12 @@ impl HeaderBuilder<'_> {
         instances: impl FnOnce(HeaderHopsInstancesBuilder<'_>) -> HeaderHopsInstancesBuilder<'_>,
     ) -> Self {
         instances(HeaderHopsInstancesBuilder::begin(&mut *self.0)).0.finish();
+        self
+    }
+
+    /// Copies the fields of `source` that an application gives.
+    pub fn copy_from(self, source: Header<'_>) -> Self {
+        self.0.copy_known(source.raw(), &Header::known_tags().get());
         self
     }
 }
@@ -72,6 +79,14 @@ pub struct HeaderHopsBuilder<'a, Stage = Ready>(
     pub(super) &'a mut MessageBuilder,
     pub(super) PhantomData<Stage>,
 );
+
+impl<'a, Stage> HeaderHopsBuilder<'a, Stage> {
+    /// Copies the fields of `source`.
+    pub fn copy_from(self, source: HeaderHops<'_>) -> HeaderHopsBuilder<'a> {
+        self.0.copy_known(source.raw(), &HeaderHops::known_tags().get());
+        HeaderHopsBuilder(self.0, PhantomData)
+    }
+}
 
 impl<'a> HeaderHopsBuilder<'a, NeedsHopCompID> {
     /// The `HopCompID` (628) field.

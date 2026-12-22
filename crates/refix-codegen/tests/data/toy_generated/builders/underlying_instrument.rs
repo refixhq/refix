@@ -5,6 +5,7 @@ use std::marker::PhantomData;
 
 use refix_message::{IntoOption, MessageBuilder, Tag};
 
+use super::super::UnderlyingInstrument;
 use super::stages::{NeedsUnderlyingSymbol, Ready};
 
 /// Writes the `UnderlyingInstrument` component into the message being built.
@@ -14,6 +15,14 @@ pub struct UnderlyingInstrumentBuilder<'a, Stage = Ready>(
     pub(super) &'a mut MessageBuilder,
     pub(super) PhantomData<Stage>,
 );
+
+impl<'a, Stage> UnderlyingInstrumentBuilder<'a, Stage> {
+    /// Copies the fields of `source`.
+    pub fn copy_from(self, source: UnderlyingInstrument<'_>) -> UnderlyingInstrumentBuilder<'a> {
+        self.0.copy_known(source.raw(), &UnderlyingInstrument::known_tags().get());
+        UnderlyingInstrumentBuilder(self.0, PhantomData)
+    }
+}
 
 impl<'a> UnderlyingInstrumentBuilder<'a, NeedsUnderlyingSymbol> {
     /// The `UnderlyingSymbol` (311) field, which starts a group instance.

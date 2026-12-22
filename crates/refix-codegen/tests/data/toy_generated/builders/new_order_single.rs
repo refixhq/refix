@@ -7,7 +7,7 @@ use refix_message::{
     Date, Decimal, GroupBuilder, IntoOption, MessageBuilder, MonthYear, Tag, Time, WriteError,
 };
 
-use super::super::{ExecInst, NewOrderSingle, OrdType};
+use super::super::{ExecInst, NewOrderSingle, NewOrderSingleUnderlyings, OrdType};
 use super::{
     HeaderBuilder, InstrumentBuilder, OrderQtyDataBuilder, PartiesInstancesBuilder,
     UnderlyingInstrumentBuilder,
@@ -190,6 +190,14 @@ pub struct NewOrderSingleUnderlyingsBuilder<'a, Stage = Ready>(
     pub(super) &'a mut MessageBuilder,
     pub(super) PhantomData<Stage>,
 );
+
+impl<'a, Stage> NewOrderSingleUnderlyingsBuilder<'a, Stage> {
+    /// Copies the fields of `source`.
+    pub fn copy_from(self, source: NewOrderSingleUnderlyings<'_>) -> NewOrderSingleUnderlyingsBuilder<'a> {
+        self.0.copy_known(source.raw(), &NewOrderSingleUnderlyings::known_tags().get());
+        NewOrderSingleUnderlyingsBuilder(self.0, PhantomData)
+    }
+}
 
 impl<'a> NewOrderSingleUnderlyingsBuilder<'a, NeedsUnderlyingInstrument> {
     /// The `UnderlyingInstrument` component, whose members `fields` sets.

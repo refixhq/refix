@@ -1239,6 +1239,7 @@ use std::marker::PhantomData;
 
 use refix_message::{GroupBuilder, MessageBuilder, Tag};
 
+use super::super::Parties;
 use super::PtysSubGrpInstancesBuilder;
 use super::stages::{NeedsPartyID, Ready};
 
@@ -1284,6 +1285,14 @@ pub struct PartiesBuilder<'a, Stage = Ready>(
     pub(super) PhantomData<Stage>,
 );
 
+impl<'a, Stage> PartiesBuilder<'a, Stage> {
+    /// Copies the fields of `source`.
+    pub fn copy_from(self, source: Parties<'_>) -> PartiesBuilder<'a> {
+        self.0.copy_known(source.raw(), &Parties::known_tags().get());
+        PartiesBuilder(self.0, PhantomData)
+    }
+}
+
 impl<'a> PartiesBuilder<'a, NeedsPartyID> {
     /// The `PartyID` (448) field.
     #[doc(alias = "PartyID")]
@@ -1312,6 +1321,7 @@ use std::marker::PhantomData;
 
 use refix_message::{GroupBuilder, MessageBuilder, Tag};
 
+use super::super::PtysSubGrp;
 use super::stages::{NeedsPartySubID, Ready};
 
 /// Adds the instances of the `NoPartySubIDs` (802) group to the message being built.
@@ -1355,6 +1365,14 @@ pub struct PtysSubGrpBuilder<'a, Stage = Ready>(
     pub(super) &'a mut MessageBuilder,
     pub(super) PhantomData<Stage>,
 );
+
+impl<'a, Stage> PtysSubGrpBuilder<'a, Stage> {
+    /// Copies the fields of `source`.
+    pub fn copy_from(self, source: PtysSubGrp<'_>) -> PtysSubGrpBuilder<'a> {
+        self.0.copy_known(source.raw(), &PtysSubGrp::known_tags().get());
+        PtysSubGrpBuilder(self.0, PhantomData)
+    }
+}
 
 impl<'a> PtysSubGrpBuilder<'a, NeedsPartySubID> {
     /// The `PartySubID` (523) field.

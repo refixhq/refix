@@ -75,11 +75,11 @@ const MESSAGE: &[&str] = &[
     "trailer",
 ];
 
-/// The methods a group instance or a header or trailer view defines.
-const INSTANCE: &[&str] = &["envelope_tags", "known_tags", "raw"];
+/// The methods that a group instance or a header or trailer view defines, or its builder.
+const INSTANCE: &[&str] = &["copy_from", "envelope_tags", "known_tags", "raw"];
 
-/// The methods every component's view defines.
-const COMPONENT: &[&str] = &["known_tags", "raw"];
+/// The methods that every component's view or builder defines.
+const COMPONENT: &[&str] = &["copy_from", "known_tags", "raw"];
 
 /// Every name the generated Rust uses, settled before anything is emitted.
 pub(super) struct Names {

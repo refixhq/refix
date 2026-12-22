@@ -5,7 +5,7 @@ use std::marker::PhantomData;
 
 use refix_message::{GroupBuilder, MessageBuilder, Tag, WriteError};
 
-use super::super::Logon;
+use super::super::{Logon, LogonMsgTypes};
 use super::HeaderBuilder;
 use super::stages::{NeedsRefMsgType, Ready};
 
@@ -92,6 +92,14 @@ pub struct LogonMsgTypesBuilder<'a, Stage = Ready>(
     pub(super) &'a mut MessageBuilder,
     pub(super) PhantomData<Stage>,
 );
+
+impl<'a, Stage> LogonMsgTypesBuilder<'a, Stage> {
+    /// Copies the fields of `source`.
+    pub fn copy_from(self, source: LogonMsgTypes<'_>) -> LogonMsgTypesBuilder<'a> {
+        self.0.copy_known(source.raw(), &LogonMsgTypes::known_tags().get());
+        LogonMsgTypesBuilder(self.0, PhantomData)
+    }
+}
 
 impl<'a> LogonMsgTypesBuilder<'a, NeedsRefMsgType> {
     /// The `RefMsgType` (372) field.

@@ -5,6 +5,7 @@ use std::marker::PhantomData;
 
 use refix_message::{IntoOption, MessageBuilder, Tag};
 
+use super::super::SecurityXML;
 use super::stages::Ready;
 
 /// Writes the `SecurityXML` component into the message being built.
@@ -14,6 +15,14 @@ pub struct SecurityXMLBuilder<'a, Stage = Ready>(
     pub(super) &'a mut MessageBuilder,
     pub(super) PhantomData<Stage>,
 );
+
+impl<'a, Stage> SecurityXMLBuilder<'a, Stage> {
+    /// Copies the fields of `source`.
+    pub fn copy_from(self, source: SecurityXML<'_>) -> SecurityXMLBuilder<'a> {
+        self.0.copy_known(source.raw(), &SecurityXML::known_tags().get());
+        SecurityXMLBuilder(self.0, PhantomData)
+    }
+}
 
 impl SecurityXMLBuilder<'_> {
     /// The `SecurityXMLSchema` (1186) field.

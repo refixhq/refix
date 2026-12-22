@@ -532,6 +532,7 @@ fn emit_component_builder(
         code(name),
         builder.name,
     )];
+    items.push(emit_copy(&builder, name, imports));
     if starts_instance {
         items.extend(emit_instance_start(
             component, &builder, &required, names, imports,
@@ -591,7 +592,7 @@ fn emit_header_builder(
         &builder,
         &[],
         members,
-        None,
+        Some(emit_header_copy(imports)),
         None,
         names,
         imports,
@@ -650,12 +651,34 @@ fn emit_group_builders(
             "/// Writes an instance of {group_docs} into the message being built.\n///\n/// `Stage` is the required member it takes next.\npub struct {}<{BORROWED}, Stage = {READY}>(\n    pub(super) &{BORROWED} mut MessageBuilder,\n    pub(super) PhantomData<Stage>,\n);\n",
             builder.name,
         ),
+        emit_copy(&builder, instance, imports),
     ];
     items.extend(emit_setters(
         &builder, &required, &optional, None, start, names, imports,
     ));
     items.extend(instance_groups(group).map(|nested| emit_group_builders(nested, names, imports)));
     items.join("\n")
+}
+
+/// The impl that copies the component or group instance named `part`, at every stage.
+///
+/// The stage that the builder of a component starts at depends on what holds the component.
+fn emit_copy(builder: &Builder, part: &str, imports: &mut Imports) -> String {
+    imports.root.insert(part.to_owned());
+    let name = &builder.name;
+    let ready = builder.at(READY, BORROWED);
+    format!(
+        "impl<{BORROWED}, Stage> {name}<{BORROWED}, Stage> {{\n    /// Copies the fields of `source`.\n    pub fn copy_from(self, source: {part}<'_>) -> {ready} {{\n        self.0.copy_known(source.raw(), &{part}::known_tags().get());\n        {name}(self.0, PhantomData)\n    }}\n}}\n"
+    )
+}
+
+/// The method that copies the header.
+fn emit_header_copy(imports: &mut Imports) -> String {
+    let header = Section::Header.type_name();
+    imports.root.insert(header.to_owned());
+    format!(
+        "    /// Copies the fields of `source` that an application gives.\n    pub fn copy_from(self, source: {header}<'_>) -> Self {{\n        self.0.copy_known(source.raw(), &{header}::known_tags().get());\n        self\n    }}\n"
+    )
 }
 
 /// The impls of a builder's setters: that of a `required` member at each stage, then those of
@@ -1241,6 +1264,15 @@ mod tests {
     }
 
     #[test]
+    fn a_component_is_copied_at_any_stage() {
+        let code = code_with_components("Instrument");
+
+        assert!(code.contains(
+            "impl<'a, Stage> InstrumentBuilder<'a, Stage> {\n    /// Copies the fields of `source`.\n    pub fn copy_from(self, source: Instrument<'_>) -> InstrumentBuilder<'a> {\n        self.0.copy_known(source.raw(), &Instrument::known_tags().get());\n        InstrumentBuilder(self.0, PhantomData)\n    }\n}\n"
+        ));
+    }
+
+    #[test]
     fn a_group_has_a_builder_that_adds_its_instances() {
         let code = code_with_components("SecAltIDGrp");
 
@@ -1317,7 +1349,7 @@ mod tests {
         let code = code_of("News");
 
         assert!(code.contains(
-            "use super::super::News;\nuse super::stages::{NeedsLinesOfText, NeedsRoutingID, NeedsText, Ready};\n\n"
+            "use super::super::{News, NewsLinesOfText, NewsLinesOfTextRoutingIDs};\nuse super::stages::{NeedsLinesOfText, NeedsRoutingID, NeedsText, Ready};\n\n"
         ));
         assert!(code.contains("    pub fn routing_ids(\n        self,\n"));
     }
@@ -1418,10 +1450,10 @@ mod tests {
         let header = files.iter().find(|file| file.name == "Header").unwrap();
 
         assert!(header.code.starts_with(
-            "use refix_message::{IntoOption, MessageBuilder, Tag};\n\n/// Writes the header fields"
+            "use refix_message::{IntoOption, MessageBuilder, Tag};\n\nuse super::super::Header;\n\n/// Writes the header fields"
         ));
         assert!(header.code.contains(
-            "impl HeaderBuilder<'_> {\n    /// The `SenderSubID` (50) field.\n    #[doc(alias = \"SenderSubID\")]\n    pub fn sender_sub_id<'a>(self, value: impl IntoOption<&'a str>) -> Self {\n        self.0.write_str(Tag(50), value);\n        self\n    }\n}\n"
+            "impl HeaderBuilder<'_> {\n    /// The `SenderSubID` (50) field.\n    #[doc(alias = \"SenderSubID\")]\n    pub fn sender_sub_id<'a>(self, value: impl IntoOption<&'a str>) -> Self {\n        self.0.write_str(Tag(50), value);\n        self\n    }\n\n    /// Copies the fields of `source` that an application gives.\n    pub fn copy_from(self, source: Header<'_>) -> Self {\n        self.0.copy_known(source.raw(), &Header::known_tags().get());\n        self\n    }\n}\n"
         ));
     }
 
@@ -1439,7 +1471,7 @@ mod tests {
             ]
         );
         assert!(header.code.starts_with(
-            "use std::marker::PhantomData;\n\nuse refix_message::{GroupBuilder, MessageBuilder, Tag};\n\nuse super::stages::{NeedsHopCompID, Ready};\n\n"
+            "use std::marker::PhantomData;\n\nuse refix_message::{GroupBuilder, MessageBuilder, Tag};\n\nuse super::super::{Header, HeaderHops};\nuse super::stages::{NeedsHopCompID, Ready};\n\n"
         ));
         assert!(header.code.contains("    pub fn hops(\n        self,\n"));
     }

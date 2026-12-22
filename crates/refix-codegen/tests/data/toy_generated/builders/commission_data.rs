@@ -5,6 +5,7 @@ use std::marker::PhantomData;
 
 use refix_message::{Decimal, IntoOption, MessageBuilder, Tag};
 
+use super::super::CommissionData;
 use super::OrderQtyDataBuilder;
 use super::stages::{NeedsCommission, NeedsOrderQtyData, Ready};
 
@@ -15,6 +16,14 @@ pub struct CommissionDataBuilder<'a, Stage = Ready>(
     pub(super) &'a mut MessageBuilder,
     pub(super) PhantomData<Stage>,
 );
+
+impl<'a, Stage> CommissionDataBuilder<'a, Stage> {
+    /// Copies the fields of `source`.
+    pub fn copy_from(self, source: CommissionData<'_>) -> CommissionDataBuilder<'a> {
+        self.0.copy_known(source.raw(), &CommissionData::known_tags().get());
+        CommissionDataBuilder(self.0, PhantomData)
+    }
+}
 
 impl<'a> CommissionDataBuilder<'a, NeedsCommission> {
     /// The `Commission` (12) field.

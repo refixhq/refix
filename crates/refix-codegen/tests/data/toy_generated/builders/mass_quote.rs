@@ -5,7 +5,7 @@ use std::marker::PhantomData;
 
 use refix_message::{GroupBuilder, IntoOption, MessageBuilder, Tag, WriteError};
 
-use super::super::MassQuote;
+use super::super::{MassQuote, MassQuoteQuoteSets, MassQuoteQuoteSetsQuoteEntries};
 use super::{HeaderBuilder, InstrumentBuilder};
 use super::stages::{NeedsQuoteEntryID, NeedsQuoteID, NeedsQuoteSetID, NeedsQuoteSets, Ready};
 
@@ -104,6 +104,14 @@ pub struct MassQuoteQuoteSetsBuilder<'a, Stage = Ready>(
     pub(super) PhantomData<Stage>,
 );
 
+impl<'a, Stage> MassQuoteQuoteSetsBuilder<'a, Stage> {
+    /// Copies the fields of `source`.
+    pub fn copy_from(self, source: MassQuoteQuoteSets<'_>) -> MassQuoteQuoteSetsBuilder<'a> {
+        self.0.copy_known(source.raw(), &MassQuoteQuoteSets::known_tags().get());
+        MassQuoteQuoteSetsBuilder(self.0, PhantomData)
+    }
+}
+
 impl<'a> MassQuoteQuoteSetsBuilder<'a, NeedsQuoteSetID> {
     /// The `QuoteSetID` (302) field.
     #[doc(alias = "QuoteSetID")]
@@ -166,6 +174,14 @@ pub struct MassQuoteQuoteSetsQuoteEntriesBuilder<'a, Stage = Ready>(
     pub(super) &'a mut MessageBuilder,
     pub(super) PhantomData<Stage>,
 );
+
+impl<'a, Stage> MassQuoteQuoteSetsQuoteEntriesBuilder<'a, Stage> {
+    /// Copies the fields of `source`.
+    pub fn copy_from(self, source: MassQuoteQuoteSetsQuoteEntries<'_>) -> MassQuoteQuoteSetsQuoteEntriesBuilder<'a> {
+        self.0.copy_known(source.raw(), &MassQuoteQuoteSetsQuoteEntries::known_tags().get());
+        MassQuoteQuoteSetsQuoteEntriesBuilder(self.0, PhantomData)
+    }
+}
 
 impl<'a> MassQuoteQuoteSetsQuoteEntriesBuilder<'a, NeedsQuoteEntryID> {
     /// The `QuoteEntryID` (299) field.
