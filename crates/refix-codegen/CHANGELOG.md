@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0](https://github.com/refixhq/refix/compare/refix-codegen-v0.11.1...refix-codegen-v0.12.0) - 2026-12-22
+
+### Added
+
+- *(codegen)* [**breaking**] take an integer where a decimal is given ([#280](https://github.com/refixhq/refix/pull/280))
+- *(codegen)* copy a component into a message being built ([#278](https://github.com/refixhq/refix/pull/278))
+
 ## [0.11.1](https://github.com/refixhq/refix/compare/refix-codegen-v0.11.0...refix-codegen-v0.11.1) - 2026-12-22
 
 ### Added

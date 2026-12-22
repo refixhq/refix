@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.0](https://github.com/refixhq/refix/compare/python-v0.18.0...python-v0.19.0) - 2026-12-22
+
+### Added
+
+- *(message)* [**breaking**] return an error for a date or time that does not exist ([#279](https://github.com/refixhq/refix/pull/279))
+
 ## [0.18.0](https://github.com/refixhq/refix/compare/python-v0.17.0...python-v0.18.0) - 2026-12-22
 
 ### Added
