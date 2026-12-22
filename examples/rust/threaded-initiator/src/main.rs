@@ -1,6 +1,6 @@
 use refix_driver_threaded::Driver;
-use refix_fix44::{ExecutionReport, Message, NewOrderSingle};
-use refix_message::{Decimal, FieldWriter, Required, Tag, TimePrecision, UtcTimestamp};
+use refix_fix44::{ExecutionReport, Message, NewOrderSingle, OrdType, Side};
+use refix_message::{Decimal, Required, TimePrecision, UtcTimestamp, WriteError};
 use refix_session::{Event, RejectReason, SessionConfig};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -10,7 +10,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     loop {
         match driver.next_event() {
-            Event::LoggedOn => driver.send(new_order_single())?,
+            Event::LoggedOn => driver.send(new_order_single()?)?,
             Event::Message(message) => match Message::from_raw(message) {
                 Message::ExecutionReport(report) => {
                     if let Err(reason) = print_execution(&report) {
@@ -25,20 +25,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 /// A NewOrderSingle (35=D) to buy 100 EUR/USD at the market.
-fn new_order_single() -> NewOrderSingle {
+fn new_order_single() -> Result<NewOrderSingle, WriteError> {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .expect("the system clock is set after 1970");
     let transact_time = UtcTimestamp::new(now.as_nanos() as i64, TimePrecision::MILLIS);
 
-    let mut body = FieldWriter::new();
-    body.write_str(Tag(11), "ORDER-1").expect("a valid ClOrdID");
-    body.write_str(Tag(55), "EUR/USD").expect("a valid Symbol");
-    body.write_str(Tag(54), "1").expect("a valid Side");
-    body.write_utc_timestamp(Tag(60), transact_time);
-    body.write_decimal(Tag(38), Decimal::new(100, 0));
-    body.write_str(Tag(40), "1").expect("a valid OrdType");
-    NewOrderSingle::from_raw(body.finish())
+    NewOrderSingle::builder()
+        .cl_ord_id("ORDER-1")
+        .instrument(|instrument| instrument.symbol("EUR/USD"))
+        .side(Side::Buy)
+        .transact_time(transact_time)
+        .order_qty_data(|quantity| quantity.order_qty(Decimal::new(100, 0)))
+        .ord_type(OrdType::Market)
+        .build()
 }
 
 /// Prints what an ExecutionReport (35=8) says about the order and who took part.

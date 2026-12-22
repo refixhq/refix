@@ -20,7 +20,7 @@ from a FIX dictionary.
 - Fields that the dictionary keeps in a component, such as Instrument, are read through that component.
 - A repeating group is read as a sequence of instances.
 - Messages and values that the dictionary does not list are kept, not rejected.
-- In Python, a message is [built](#build-a-message) from the same names.
+- A message is [built](#build-a-message) from the same names.
 
 ## Choose a dictionary
 
@@ -406,6 +406,14 @@ order above.
 		11=ORDER-1|55=ACME|54=1|60=20261103-09:30:36.250|38=100|40=2|44=101.25
 		```
 
+		You can put additional header fields, such as OnBehalfOfCompID, in `header`:
+
+		```python
+		from refix_fix44 import Header
+
+		header=Header(on_behalf_of_comp_id="CLIENT-7")
+		```
+
 		To send it, frame it with the session's fields:
 
 		```python
@@ -424,7 +432,80 @@ order above.
 		`message.bytes` holds the bytes to send.
 	</TabItem>
 	<TabItem label="Rust">
-		Typed messages are not built in Rust yet. Write the fields by tag with the
-		[field writer](/guides/raw-messages/#write-a-message).
+		```rust
+		use refix::message::{Decimal, TimePrecision, UtcTimestamp};
+		use refix_fix44::{NewOrderSingle, OrdType, Side};
+
+		let now = UtcTimestamp::new(1_793_698_236_250_000_000, TimePrecision::MILLIS);
+
+		let order = NewOrderSingle::builder()
+		    .cl_ord_id("ORDER-1")
+		    .instrument(|instrument| instrument.symbol("ACME"))
+		    .side(Side::Buy)
+		    .transact_time(now)
+		    .order_qty_data(|quantity| quantity.order_qty(Decimal::new(100, 0)))
+		    .ord_type(OrdType::Limit)
+		    .price(Decimal::new(10125, -2))
+		    .build()?;
+		```
+
+		The fields and components that the dictionary requires come first, in the dictionary's order. The compiler
+		refuses a message that lacks one. The optional ones follow in any order, and are written in the order of the
+		calls.
+
+		An optional setter also takes an `Option`, and `None` writes nothing. A component is built in a closure.
+
+		A value that cannot be written, such as empty text, is a `WriteError` from `build`, which names the tag.
+
+		A group takes its instances, one by one with `instance` or from any iterator with `instances`:
+
+		```rust
+		use refix_fix44::PartyRole;
+
+		let parties = [
+		    ("DESK-4", PartyRole::OrderOriginationTrader),
+		    ("ACC-7731", PartyRole::ClientId),
+		];
+
+		// before `build`
+		.party_ids(|group| {
+		    group.instances(parties, |party, (id, role)| party.party_id(id).party_role(role))
+		})
+		```
+
+		A built message is read like a received one, so `order.price()` is `Ok(Some(Decimal::new(10125, -2)))`. It
+		holds the body alone:
+
+		```text
+		11=ORDER-1|55=ACME|54=1|60=20261103-09:30:36.250|38=100|40=2|44=101.25
+		```
+
+		You can put additional header fields, such as OnBehalfOfCompID, in `header`, before any other field:
+
+		```rust
+		NewOrderSingle::builder()
+		    .header(|header| header.on_behalf_of_comp_id("CLIENT-7"))
+		    .cl_ord_id("ORDER-1")
+		    // and the rest of the order
+		```
+
+		To send it, frame it with the session's fields:
+
+		```rust
+		use refix::message::{SessionFields, frame};
+
+		let session_fields = SessionFields {
+		    sender_comp_id: "BUYSIDE",
+		    target_comp_id: "VENUE",
+		    msg_seq_num: 3,
+		    sending_time: now,
+		    orig_sending_time: None,
+		    last_msg_seq_num_processed: None,
+		};
+
+		let message = frame("FIX.4.4", &session_fields, order)?;
+		```
+
+		`message.bytes()` holds the bytes to send.
 	</TabItem>
 </Tabs>
