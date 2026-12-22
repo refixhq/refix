@@ -1,6 +1,6 @@
 use crate::{
-    Date, Decimal, FieldWriter, IntoOption, MonthYear, RawMessage, Tag, Time, UtcTimestamp,
-    WriteError,
+    Date, Decimal, FieldWriter, IntoOption, KnownTags, MonthYear, RawMessage, Scope, Tag, Time,
+    UtcTimestamp, WriteError,
 };
 
 /// Writes the fields of a message for a generated builder.
@@ -115,6 +115,17 @@ impl MessageBuilder {
             let values = values.iter().copied().map(text);
             let written = self.writer.write_multiple_values(tag, values);
             self.keep(written);
+        }
+    }
+
+    /// Copies the fields whose tags are in `known`, except those that framing or a session writes.
+    pub fn copy_known(&mut self, fields: Scope<'_>, known: &KnownTags<'_>) {
+        for field in fields.fields() {
+            let tag = field.tag();
+            if known.contains(tag) && !tag.is_framing() && !tag.is_session() {
+                let written = self.writer.copy_field(field);
+                self.keep(written);
+            }
         }
     }
 
@@ -294,6 +305,42 @@ mod tests {
         let message = builder.finish().unwrap();
 
         assert_eq!(message.to_string(), "11=ORDER-1|111=50");
+    }
+
+    /// A received message with fields that framing and a session wrote.
+    fn received() -> RawMessage {
+        let mut writer = FieldWriter::new();
+        writer.write_str(Tag(35), "8").unwrap();
+        writer.write_str(Tag(49), "VENUE").unwrap();
+        writer.write_str(Tag(115), "CLIENT-7").unwrap();
+        writer.write_str(Tag(55), "ACME").unwrap();
+        writer.write_data(Tag(354), Tag(355), b"a\x01b").unwrap();
+        writer.finish()
+    }
+
+    #[test]
+    fn copies_the_known_fields_that_an_application_gives() {
+        let received = received();
+        let known = KnownTags::new(&[Tag(35), Tag(49), Tag(115)]);
+        let mut builder = MessageBuilder::new();
+        builder.write_str(Tag(11), "ORDER-1");
+        builder.copy_known(received.scope(), &known);
+
+        let message = builder.finish().unwrap();
+
+        assert_eq!(message.to_string(), "11=ORDER-1|115=CLIENT-7");
+    }
+
+    #[test]
+    fn copies_a_data_field_with_its_length() {
+        let received = received();
+        let known = KnownTags::new(&[Tag(354), Tag(355)]);
+        let mut builder = MessageBuilder::new();
+        builder.copy_known(received.scope(), &known);
+
+        let message = builder.finish().unwrap();
+
+        assert_eq!(message.to_string(), r"354=3|355=a\x01b");
     }
 
     #[test]
