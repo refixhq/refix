@@ -406,7 +406,7 @@ order above.
 		11=ORDER-1|55=ACME|54=1|60=20261103-09:30:36.250|38=100|40=2|44=101.25
 		```
 
-        You can put additional header fields, such as OnBehalfOfCompID, in `header`:
+		You can put additional header fields, such as OnBehalfOfCompID, in `header`:
 
 		```python
 		from refix_fix44 import Header
@@ -480,7 +480,7 @@ order above.
 		11=ORDER-1|55=ACME|54=1|60=20261103-09:30:36.250|38=100|40=2|44=101.25
 		```
 
-		Header fields that are yours to give, such as OnBehalfOfCompID, go in `header`, before any other field:
+		You can put additional header fields, such as OnBehalfOfCompID, in `header`, before any other field:
 
 		```rust
 		NewOrderSingle::builder()
