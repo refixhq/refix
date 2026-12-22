@@ -23,7 +23,7 @@ enum State {
     },
     Connecting,
     /// Holds the connection for as long as it lasts.
-    Connected(Connection),
+    Connected(Box<Connection>),
 }
 
 impl Session {
@@ -78,7 +78,8 @@ impl Session {
 
     /// Handles the connection being opened.
     pub fn handle_connected(&mut self, now: Now) -> Effects {
-        self.state = State::Connected(Connection::initiate(self.config.clone(), now));
+        let connection = Connection::initiate(self.config.clone(), now);
+        self.state = State::Connected(Box::new(connection));
         Effects::new()
     }
 
