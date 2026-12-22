@@ -1,4 +1,4 @@
-use super::number;
+use super::{OutOfRange, number};
 
 /// A FIX date, as in a UTCDateOnly or LocalMktDate field.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -10,15 +10,15 @@ pub struct Date {
 
 impl Date {
     /// The date `year`-`month`-`day`, if it exists and the year fits FIX's four digits.
-    pub const fn new(year: u16, month: u8, day: u8) -> Option<Self> {
+    pub const fn new(year: u16, month: u8, day: u8) -> Result<Self, OutOfRange> {
         let valid = year <= 9999
             && matches!(month, 1..=12)
             && day >= 1
             && day <= days_in_month(year, month);
         if valid {
-            Some(Self { year, month, day })
+            Ok(Self { year, month, day })
         } else {
-            None
+            Err(OutOfRange)
         }
     }
 
@@ -45,7 +45,7 @@ impl Date {
         let year = u16::try_from(number(&text[0..4])?).ok()?;
         let month = u8::try_from(number(&text[4..6])?).ok()?;
         let day = u8::try_from(number(&text[6..8])?).ok()?;
-        Self::new(year, month, day)
+        Self::new(year, month, day).ok()
     }
 
     /// Days from 1970-01-01, by Howard Hinnant's `days_from_civil`.
@@ -88,6 +88,7 @@ impl Date {
             u8::try_from(month).ok()?,
             u8::try_from(day).ok()?,
         )
+        .ok()
     }
 }
 
@@ -128,10 +129,10 @@ mod tests {
 
         #[test]
         fn accepts_february_29_only_in_leap_years() {
-            assert!(Date::new(2024, 2, 29).is_some());
-            assert!(Date::new(2000, 2, 29).is_some());
-            assert_eq!(Date::new(2023, 2, 29), None);
-            assert_eq!(Date::new(1900, 2, 29), None);
+            assert!(Date::new(2024, 2, 29).is_ok());
+            assert!(Date::new(2000, 2, 29).is_ok());
+            assert_eq!(Date::new(2023, 2, 29), Err(OutOfRange));
+            assert_eq!(Date::new(1900, 2, 29), Err(OutOfRange));
         }
 
         #[test]
@@ -143,15 +144,19 @@ mod tests {
                 (2026, 10, 32),
                 (2026, 4, 31),
             ] {
-                assert_eq!(Date::new(year, month, day), None, "{year}-{month}-{day}");
+                assert_eq!(
+                    Date::new(year, month, day),
+                    Err(OutOfRange),
+                    "{year}-{month}-{day}"
+                );
             }
         }
 
         #[test]
         fn takes_the_years_fix_can_write() {
-            assert!(Date::new(0, 1, 1).is_some());
-            assert!(Date::new(9999, 12, 31).is_some());
-            assert_eq!(Date::new(10000, 1, 1), None);
+            assert!(Date::new(0, 1, 1).is_ok());
+            assert!(Date::new(9999, 12, 31).is_ok());
+            assert_eq!(Date::new(10000, 1, 1), Err(OutOfRange));
         }
     }
 

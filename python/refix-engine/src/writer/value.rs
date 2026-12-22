@@ -83,7 +83,7 @@ pub(crate) fn date(value: &Bound<'_, PyAny>) -> Result<Date, Refused> {
     part(value, intern!(py, "year"))
         .zip(part(value, intern!(py, "month")))
         .zip(part(value, intern!(py, "day")))
-        .and_then(|((year, month), day)| Date::new(year, month, day))
+        .and_then(|((year, month), day)| Date::new(year, month, day).ok())
         .ok_or_else(|| Refused::unwritable(value))
 }
 
@@ -105,7 +105,7 @@ pub(crate) fn time(value: &Bound<'_, PyAny>, precision: u8) -> Result<Time, Refu
         .zip(part::<i64>(value, intern!(py, "microsecond")))
         .map(|(seconds, microsecond)| seconds * NANOS_PER_SECOND + microsecond * 1_000);
     nanos
-        .and_then(|nanos| Time::new(nanos, precision))
+        .and_then(|nanos| Time::new(nanos, precision).ok())
         .ok_or_else(|| Refused::unwritable(value))
 }
 
@@ -135,9 +135,9 @@ pub(crate) fn month_year(value: &Bound<'_, PyAny>) -> Result<MonthYear, Refused>
         .zip(part(value, intern!(py, "month")))
         .zip(day.zip(week))
         .and_then(|((year, month), day_and_week)| match day_and_week {
-            (None, None) => MonthYear::new(year, month),
-            (Some(day), None) => MonthYear::with_day(year, month, day),
-            (None, Some(week)) => MonthYear::with_week(year, month, week),
+            (None, None) => MonthYear::new(year, month).ok(),
+            (Some(day), None) => MonthYear::with_day(year, month, day).ok(),
+            (None, Some(week)) => MonthYear::with_week(year, month, week).ok(),
             (Some(_), Some(_)) => None,
         })
         .ok_or_else(|| Refused::unwritable(value))

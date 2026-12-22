@@ -98,7 +98,7 @@ impl Time {
         let precision = value::time_precision(precision)?;
         CoreTime::new(ns, precision)
             .map(Self)
-            .ok_or_else(|| PyValueError::new_err(format!("{ns} ns is not a time of day")))
+            .map_err(|_| PyValueError::new_err(format!("{ns} ns is not a time of day")))
     }
 
     /// Nanoseconds since midnight.

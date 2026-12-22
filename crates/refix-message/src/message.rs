@@ -627,7 +627,7 @@ mod tests {
     #[test]
     fn get_date_parses_a_trade_date() {
         let message = message_of(&[(75, "20261030")]);
-        assert_eq!(message.get_date(Tag(75)), Ok(Date::new(2026, 10, 30)));
+        assert_eq!(message.get_date(Tag(75)), Ok(Date::new(2026, 10, 30).ok()));
     }
 
     #[test]
@@ -650,7 +650,7 @@ mod tests {
         let message = message_of(&[(273, "14:29:51.123")]);
         assert_eq!(
             message.get_time(Tag(273)),
-            Ok(Time::new(52_191_123_000_000, TimePrecision::MILLIS))
+            Ok(Time::new(52_191_123_000_000, TimePrecision::MILLIS).ok())
         );
     }
 
@@ -674,7 +674,7 @@ mod tests {
         let message = message_of(&[(200, "202612")]);
         assert_eq!(
             message.get_month_year(Tag(200)),
-            Ok(MonthYear::new(2026, 12))
+            Ok(MonthYear::new(2026, 12).ok())
         );
     }
 
