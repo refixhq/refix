@@ -1,4 +1,4 @@
-use refix_message::{FieldWriter, Tag, TimePrecision, WriteError};
+use refix_message::{FieldWriter, RawMessage, Tag, TimePrecision, WriteError};
 use std::time::Duration;
 
 /// What a session knows about itself and its counterparty.
@@ -14,6 +14,8 @@ pub struct SessionConfig {
     pub(crate) logon_timeout: Duration,
     pub(crate) reconnect_interval: Duration,
     pub(crate) sending_time_precision: TimePrecision,
+    /// The fields that [`SessionConfig::with_header_field`] added.
+    pub(crate) header_fields: RawMessage,
 }
 
 impl SessionConfig {
@@ -38,6 +40,7 @@ impl SessionConfig {
             logon_timeout: Duration::from_secs(10),
             reconnect_interval: Duration::from_secs(30),
             sending_time_precision: TimePrecision::MILLIS,
+            header_fields: FieldWriter::new().finish(),
         })
     }
 
@@ -80,11 +83,35 @@ impl SessionConfig {
             ..self
         }
     }
+
+    /// Adds a header field that every message of the session holds, such as SenderSubID (50).
+    pub fn with_header_field(self, tag: Tag, value: &str) -> Result<Self, WriteError> {
+        if tag.is_framing() {
+            return Err(WriteError::ReservedTag { tag });
+        }
+        if tag.is_session() {
+            return Err(WriteError::SessionTag { tag });
+        }
+        let mut header_fields = FieldWriter::new();
+        header_fields.copy_fields(self.header_fields.scope())?;
+        header_fields.write_str(tag, value)?;
+        Ok(Self {
+            header_fields: header_fields.finish(),
+            ..self
+        })
+    }
+
+    /// Whether `tag` is one of the header fields that every message of the session holds.
+    pub(crate) fn has_header_field(&self, tag: Tag) -> bool {
+        let mut header_fields = self.header_fields.scope().fields();
+        header_fields.any(|field| field.tag() == tag)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_utils::config;
 
     #[test]
     fn refuses_a_value_that_cannot_be_written() {
@@ -110,5 +137,28 @@ mod tests {
                 tag: Tag::BEGIN_STRING
             }
         );
+    }
+
+    #[test]
+    fn refuses_a_header_field_that_framing_or_a_session_writes() {
+        let with = |tag| config().with_header_field(tag, "1").unwrap_err();
+
+        assert_eq!(
+            with(Tag::MSG_TYPE),
+            WriteError::ReservedTag { tag: Tag::MSG_TYPE }
+        );
+        assert_eq!(
+            with(Tag::MSG_SEQ_NUM),
+            WriteError::SessionTag {
+                tag: Tag::MSG_SEQ_NUM
+            }
+        );
+    }
+
+    #[test]
+    fn refuses_an_empty_header_field() {
+        let refused = config().with_header_field(Tag(50), "").unwrap_err();
+
+        assert_eq!(refused, WriteError::EmptyValue { tag: Tag(50) });
     }
 }

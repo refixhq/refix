@@ -141,6 +141,10 @@ impl Connection {
         let Phase::LoggedOn = self.phase else {
             return Err(SendError::NotLoggedOn);
         };
+        let mut tags = body.scope().fields().map(|field| field.tag());
+        if let Some(tag) = tags.find(|tag| self.config.has_header_field(*tag)) {
+            return Err(WriteError::SessionTag { tag }.into());
+        }
         let mut effects = Effects::new();
         self.send(msg_type, body, now, &mut effects)?;
 
@@ -218,11 +222,31 @@ impl Connection {
             orig_sending_time: None,
             last_msg_seq_num_processed: None,
         };
+        self.frame_with_header_fields(&session_fields, msg_type, body)
+    }
+
+    /// Frames `body` after `session_fields` and the header fields of the configuration.
+    fn frame_with_header_fields(
+        &self,
+        session_fields: &SessionFields<'_>,
+        msg_type: &str,
+        body: &RawMessage,
+    ) -> Result<RawMessage, WriteError> {
+        let header_fields = self.config.header_fields.scope();
+        let has_header_fields = header_fields.fields().next().is_some();
+        let fields = if has_header_fields {
+            let mut fields = FieldWriter::new();
+            fields.copy_fields(header_fields)?;
+            fields.copy_fields(body.scope())?;
+            Cow::Owned(fields.finish())
+        } else {
+            Cow::Borrowed(body)
+        };
         let message = RawOutbound {
             msg_type,
-            fields: body,
+            fields: &fields,
         };
-        frame(&self.config.begin_string, &session_fields, message)
+        frame(&self.config.begin_string, session_fields, message)
     }
 
     /// Answers `request` from the messages this connection sent.
@@ -315,11 +339,7 @@ impl Connection {
             last_msg_seq_num_processed: None,
         };
         let gap_fill = GapFill { new_seq_no }.body();
-        let message = RawOutbound {
-            msg_type: GapFill::MSG_TYPE,
-            fields: &gap_fill,
-        };
-        frame(&self.config.begin_string, &session_fields, message)
+        self.frame_with_header_fields(&session_fields, GapFill::MSG_TYPE, &gap_fill)
     }
 }
 
@@ -466,6 +486,49 @@ mod tests {
             "8=FIX.4.4|9=62|35=D|49=BUY|56=VENUE|34=2|52=20261202-09:30:01.250|11=ORDER-1|10=201|"
         );
         assert_eq!(bytes, sent);
+    }
+
+    #[test]
+    fn writes_the_header_fields_of_the_configuration_in_every_message() {
+        let config = config().with_header_field(Tag(50), "DESK-1").unwrap();
+        let config = config.with_header_field(Tag(57), "EQUITY").unwrap();
+        let mut connection = Connection::initiate(config, at(0));
+
+        let wire = |effects: Effects| -> Vec<String> {
+            let sent = effects.into_iter().filter_map(|effect| match effect {
+                Effect::Transmit(bytes) => Some(bytes),
+                _ => None,
+            });
+            sent.map(|bytes| String::from_utf8_lossy(&bytes).replace('\x01', "|"))
+                .collect()
+        };
+
+        let logon = wire(connection.handle_deadline(at(0)));
+        let _ = connection.handle_message(inbound("A"), at(0));
+        let order = wire(connection.send_application("D", &order(), at(1)).unwrap());
+        let resent = wire(connection.handle_message(resend_request(1, 0), at(5)));
+
+        let after_session_fields = |message: &str| {
+            let (_, rest) = message.split_once("|50=").unwrap();
+            let (fields, _) = rest.rsplit_once("|10=").unwrap();
+            format!("50={fields}")
+        };
+        assert_eq!(
+            after_session_fields(&logon[0]),
+            "50=DESK-1|57=EQUITY|98=0|108=30"
+        );
+        assert_eq!(
+            after_session_fields(&order[0]),
+            "50=DESK-1|57=EQUITY|11=ORDER-1"
+        );
+        assert_eq!(
+            after_session_fields(&resent[0]),
+            "50=DESK-1|57=EQUITY|123=Y|36=2"
+        );
+        assert_eq!(
+            after_session_fields(&resent[1]),
+            "50=DESK-1|57=EQUITY|11=ORDER-1"
+        );
     }
 
     #[test]
