@@ -949,8 +949,7 @@ fn a_component_builds_the_components_it_holds() {
 fn a_component_asks_for_its_required_members_once_it_is_given() {
     let request = cancel_request()
         .commission_data(|commission: CommissionDataBuilder<'_, NeedsCommission>| {
-            let second: CommissionDataBuilder<'_, NeedsOrderQtyData> =
-                commission.commission(Decimal::new(5, 0));
+            let second: CommissionDataBuilder<'_, NeedsOrderQtyData> = commission.commission(5);
             let ready: CommissionDataBuilder<'_> =
                 second.order_qty_data(|quantity| quantity.order_qty(100));
             ready.comm_type("3")

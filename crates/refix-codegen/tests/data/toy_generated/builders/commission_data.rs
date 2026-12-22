@@ -28,8 +28,8 @@ impl<'a, Stage> CommissionDataBuilder<'a, Stage> {
 impl<'a> CommissionDataBuilder<'a, NeedsCommission> {
     /// The `Commission` (12) field.
     #[doc(alias = "Commission")]
-    pub fn commission(self, value: Decimal) -> CommissionDataBuilder<'a, NeedsOrderQtyData> {
-        self.0.write_decimal(Tag(12), value);
+    pub fn commission(self, value: impl Into<Decimal>) -> CommissionDataBuilder<'a, NeedsOrderQtyData> {
+        self.0.write_decimal(Tag(12), value.into());
         CommissionDataBuilder(self.0, PhantomData)
     }
 }
