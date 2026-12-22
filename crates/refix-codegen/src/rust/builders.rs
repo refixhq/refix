@@ -724,78 +724,71 @@ fn emit_setters(
 /// The lifetime an optional setter names for a value that borrows.
 const BORROWED: &str = "'a";
 
-/// How the value of a setter borrows.
-enum Borrow {
-    /// It is a reference.
+/// The form that the type of a setter's parameter has in its signature.
+enum ParameterType {
+    /// The type itself, such as `i64`.
+    Plain,
+    /// A reference to the type, such as `&'a str`.
     Reference,
-    /// Its type has a lifetime.
-    Parameter,
+    /// Anything that converts to the type, as in `impl Into<Decimal>`.
+    Into,
+    /// An enum of integers, which has no lifetime.
+    IntEnum,
+    /// An enum of texts, which has one, such as `Side<'a>`.
+    TextEnum,
 }
 
 /// What a setter takes, and how the builder writes it.
 struct Value {
     /// The type of a value, without what it borrows for.
     type_name: String,
-    /// How the type borrows, when it does.
-    borrow: Option<Borrow>,
+    parameter_type: ParameterType,
     /// Whether the setter takes a slice of values, as that of a multiple-value field does.
     is_multiple: bool,
     /// The method of `MessageBuilder` that writes the value.
     method: &'static str,
     /// The tags that the method takes.
     tags: String,
-    /// Whether the type is an enum, which is written as its value.
-    is_enum: bool,
 }
 
 impl Value {
     /// What the setter of `field` takes, with its type imported.
     fn of(field: &Field, names: &Names, imports: &mut Imports) -> Self {
+        use ParameterType::{IntEnum, Into, Plain, Reference, TextEnum};
         let conversion = Conversion::of(field);
-        let plain = |type_name: &str, method| (type_name.to_owned(), None, method, false);
-        let (type_name, borrow, method, is_enum) = match conversion {
-            Conversion::Str => (
-                "str".to_owned(),
-                Some(Borrow::Reference),
-                "write_str",
-                false,
+        let (parameter_type, type_name, method) = match conversion {
+            Conversion::Str => (Reference, "str", "write_str"),
+            Conversion::Int => (Plain, "i64", "write_int"),
+            Conversion::Uint => (Plain, "u64", "write_uint"),
+            Conversion::Bool => (Plain, "bool", "write_bool"),
+            Conversion::Decimal => (Into, runtime_type("Decimal", imports), "write_decimal"),
+            Conversion::Date => (Plain, runtime_type("Date", imports), "write_date"),
+            Conversion::MonthYear => (
+                Plain,
+                runtime_type("MonthYear", imports),
+                "write_month_year",
             ),
-            Conversion::Int => plain("i64", "write_int"),
-            Conversion::Uint => plain("u64", "write_uint"),
-            Conversion::Bool => plain("bool", "write_bool"),
-            Conversion::Decimal => plain(runtime_type("Decimal", imports), "write_decimal"),
-            Conversion::Date => plain(runtime_type("Date", imports), "write_date"),
-            Conversion::MonthYear => plain(runtime_type("MonthYear", imports), "write_month_year"),
-            Conversion::Time => plain(runtime_type("Time", imports), "write_time"),
-            Conversion::UtcTimestamp => {
-                plain(runtime_type("UtcTimestamp", imports), "write_utc_timestamp")
-            }
-            Conversion::StrEnum => (
-                enum_type(field, names, imports),
-                Some(Borrow::Parameter),
-                "write_str",
-                true,
+            Conversion::Time => (Plain, runtime_type("Time", imports), "write_time"),
+            Conversion::UtcTimestamp => (
+                Plain,
+                runtime_type("UtcTimestamp", imports),
+                "write_utc_timestamp",
             ),
-            Conversion::IntEnum => (enum_type(field, names, imports), None, "write_int", true),
+            Conversion::StrEnum => (TextEnum, enum_type(field, names, imports), "write_str"),
+            Conversion::IntEnum => (IntEnum, enum_type(field, names, imports), "write_int"),
             Conversion::Bytes | Conversion::Raw => {
                 let method = match field.length_tag {
                     Some(_) => "write_data",
                     None => "write",
                 };
-                ("[u8]".to_owned(), Some(Borrow::Reference), method, false)
+                (Reference, "[u8]", method)
             }
             Conversion::MultipleValues => (
+                TextEnum,
                 enum_type(field, names, imports),
-                Some(Borrow::Parameter),
                 "write_multiple_values",
-                true,
             ),
-            Conversion::MultipleStr => (
-                "str".to_owned(),
-                Some(Borrow::Reference),
-                "write_multiple_values",
-                false,
-            ),
+            Conversion::MultipleStr => (Reference, "str", "write_multiple_values"),
         };
         imports.runtime.insert("Tag");
         let tag = field.tag;
@@ -804,38 +797,49 @@ impl Value {
             None => format!("Tag({tag})"),
         };
         Self {
-            type_name,
-            borrow,
+            type_name: type_name.to_owned(),
+            parameter_type,
             is_multiple: matches!(
                 conversion,
                 Conversion::MultipleValues | Conversion::MultipleStr
             ),
             method,
             tags,
-            is_enum,
         }
     }
 
     /// The type the setter takes, borrowing for `lifetime` when it borrows.
     fn typed(&self, lifetime: Option<&str>) -> String {
         let name = &self.type_name;
-        let one = match (&self.borrow, lifetime) {
-            (None, _) => name.clone(),
-            (Some(Borrow::Reference), None) => format!("&{name}"),
-            (Some(Borrow::Reference), Some(lifetime)) => format!("&{lifetime} {name}"),
-            (Some(Borrow::Parameter), None) => format!("{name}<'_>"),
-            (Some(Borrow::Parameter), Some(lifetime)) => format!("{name}<{lifetime}>"),
+        let reference = lifetime.map_or_else(|| "&".to_owned(), |lifetime| format!("&{lifetime} "));
+        let one = match self.parameter_type {
+            ParameterType::Plain | ParameterType::Into | ParameterType::IntEnum => name.clone(),
+            ParameterType::Reference => format!("{reference}{name}"),
+            ParameterType::TextEnum => format!("{name}<{}>", lifetime.unwrap_or("'_")),
         };
-        match (self.is_multiple, lifetime) {
-            (false, _) => one,
-            (true, None) => format!("&[{one}]"),
-            (true, Some(lifetime)) => format!("&{lifetime} [{one}]"),
+        if self.is_multiple {
+            format!("{reference}[{one}]")
+        } else {
+            one
+        }
+    }
+
+    /// The type that the setter of a required member takes.
+    fn required_type(&self) -> String {
+        let typed = self.typed(None);
+        match self.parameter_type {
+            ParameterType::Into => format!("impl Into<{typed}>"),
+            _ => typed,
         }
     }
 
     /// Whether the type the setter takes borrows.
     fn borrows(&self) -> bool {
-        self.is_multiple || self.borrow.is_some()
+        self.is_multiple
+            || matches!(
+                self.parameter_type,
+                ParameterType::Reference | ParameterType::TextEnum
+            )
     }
 
     /// The name of the setter's parameter.
@@ -844,16 +848,22 @@ impl Value {
     }
 
     /// What the setter hands to the method that writes, from a parameter that `is_optional`.
-    ///
-    /// An enum is written as its value.
-    fn written(&self, is_optional: bool) -> String {
+    fn argument(&self, is_optional: bool) -> String {
         let name = &self.type_name;
-        match (self.is_multiple, self.is_enum, is_optional) {
-            (true, true, _) => format!("values, {name}::value"),
-            (true, false, _) => "values, |value| value".to_owned(),
-            (false, true, true) => format!("value.into_option().map({name}::value)"),
-            (false, true, false) => "value.value()".to_owned(),
-            (false, false, _) => "value".to_owned(),
+        let is_enum = matches!(
+            self.parameter_type,
+            ParameterType::IntEnum | ParameterType::TextEnum
+        );
+        match (self.is_multiple, is_optional) {
+            (true, _) if is_enum => format!("values, {name}::value"),
+            (true, _) => "values, |value| value".to_owned(),
+            (false, true) if is_enum => format!("value.into_option().map({name}::value)"),
+            (false, true) => "value".to_owned(),
+            (false, false) => match self.parameter_type {
+                ParameterType::Plain | ParameterType::Reference => "value".to_owned(),
+                ParameterType::Into => "value.into()".to_owned(),
+                ParameterType::IntEnum | ParameterType::TextEnum => "value.value()".to_owned(),
+            },
         }
     }
 }
@@ -886,7 +896,7 @@ fn emit_setter(
             let name = names.accessor(field);
             let value = Value::of(field, names, imports);
             let (lifetime, taken) = match next {
-                Some(_) => (String::new(), value.typed(None)),
+                Some(_) => (String::new(), value.required_type()),
                 None => {
                     imports.runtime.insert("IntoOption");
                     let lifetime = if value.borrows() {
@@ -899,14 +909,14 @@ fn emit_setter(
                 }
             };
             let parameter = value.parameter();
-            let written = value.written(next.is_none());
+            let argument = value.argument(next.is_none());
             let starts = match start {
                 Some(_) => ", which starts a group instance",
                 None => "",
             };
             let summary = format!("The {} ({}) field{starts}.", code(&field.name), field.tag);
             format!(
-                "{}    pub fn {name}{lifetime}({receiver}, {parameter}: {taken}) -> {returns} {{\n        self.0.{}({}, {written});\n        {returned}\n    }}\n",
+                "{}    pub fn {name}{lifetime}({receiver}, {parameter}: {taken}) -> {returns} {{\n        self.0.{}({}, {argument});\n        {returned}\n    }}\n",
                 member_docs(&summary, &field.name, name),
                 value.method,
                 value.tags,
@@ -963,10 +973,10 @@ fn runtime_type(name: &'static str, imports: &mut Imports) -> &'static str {
 }
 
 /// The enum of a field, imported.
-fn enum_type(field: &Field, names: &Names, imports: &mut Imports) -> String {
+fn enum_type<'a>(field: &Field, names: &'a Names, imports: &mut Imports) -> &'a str {
     let name = names.enum_type(field);
     imports.root.insert(name.to_owned());
-    name.to_owned()
+    name
 }
 
 #[cfg(test)]
@@ -1086,7 +1096,7 @@ mod tests {
         let code = code_of("NewOrderSingle");
 
         assert!(code.contains(
-            "    pub fn order_qty(mut self, value: Decimal) -> NewOrderSingleBuilder {\n"
+            "    pub fn order_qty(mut self, value: impl Into<Decimal>) -> NewOrderSingleBuilder {\n"
         ));
         assert!(code.contains(
             "    /// Returns the message, or the first field or group that could not be written.\n    pub fn build(self) -> Result<NewOrderSingle, WriteError> {\n"

@@ -449,7 +449,7 @@ order above.
 		    .instrument(|instrument| instrument.symbol("ACME"))
 		    .side(Side::Buy)
 		    .transact_time(now)
-		    .order_qty_data(|quantity| quantity.order_qty(Decimal::new(100, 0)))
+		    .order_qty_data(|quantity| quantity.order_qty(100))
 		    .ord_type(OrdType::Limit)
 		    .price(Decimal::new(10125, -2))
 		    .build()?;
@@ -459,7 +459,8 @@ order above.
 		refuses a message that lacks one. The optional ones follow in any order, and are written in the order of the
 		calls.
 
-		An optional setter also takes an `Option`, and `None` writes nothing. A component is built in a closure.
+		An optional setter also takes an `Option`, and `None` writes nothing. A decimal takes a whole number as it
+		is. A component is built in a closure.
 
 		A value that cannot be written, such as empty text, is a `WriteError` from `build`, which names the tag.
 
