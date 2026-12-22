@@ -6,6 +6,7 @@ use super::Error;
 use super::constructors::{Annotation, field_annotation};
 use super::names::Names;
 use super::naming::module_name;
+use crate::members::members_given_by_application;
 use crate::namespace::{Namespace, Owner};
 
 /// The subpackage holding the module of every message or of every other
@@ -70,20 +71,18 @@ impl Uses {
         names: &Names,
         has_keywords: bool,
     ) {
+        let members: Vec<dictionary::Member<'a>> = members.collect();
+        if has_keywords {
+            self.collect_annotations(members.iter().copied(), names);
+        }
         for member in members {
             match member {
                 dictionary::Member::Field { field, .. } => {
                     if let Some(class) = names.enum_class_of(field) {
                         self.enums.insert(class.to_owned());
                     }
-                    if has_keywords {
-                        self.annotations.extend(field_annotation(field, names).1);
-                    }
                 }
                 dictionary::Member::Group(group) => {
-                    if has_keywords {
-                        self.annotations.insert(Annotation::Sequence);
-                    }
                     if matches!(group.declared_in(), MemberContext::Component(_)) {
                         self.classes.insert(names.group_class(group).to_owned());
                     } else {
@@ -94,6 +93,25 @@ impl Uses {
                 dictionary::Member::Component(component) => {
                     self.classes.insert(component.name().to_owned());
                 }
+            }
+        }
+    }
+
+    /// Adds the names from other modules that the keyword annotations of `members` use.
+    fn collect_annotations<'a>(
+        &mut self,
+        members: impl Iterator<Item = dictionary::Member<'a>>,
+        names: &Names,
+    ) {
+        for member in members_given_by_application(members) {
+            match member {
+                dictionary::Member::Field { field, .. } => {
+                    self.annotations.extend(field_annotation(field, names).1);
+                }
+                dictionary::Member::Group(_) => {
+                    self.annotations.insert(Annotation::Sequence);
+                }
+                dictionary::Member::Component(_) => {}
             }
         }
     }

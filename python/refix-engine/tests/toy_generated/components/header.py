@@ -5,6 +5,9 @@ from typing import TYPE_CHECKING
 
 from refix import fields
 
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
 
 class Header(fields.Component):
     class Hops(fields.GroupInstance):
@@ -29,4 +32,9 @@ class Header(fields.Component):
     hops = fields.Group(627, Hops)
 
     if TYPE_CHECKING:
-        def __init__(self) -> None: ...
+        def __init__(
+            self,
+            *,
+            on_behalf_of_comp_id: str | None = None,
+            hops: Sequence[Hops] | None = None,
+        ) -> None: ...

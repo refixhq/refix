@@ -1,6 +1,6 @@
 use refix_dictionary::Dictionary;
 
-use super::constructors::emit_empty_constructor;
+use super::constructors::{emit_constructor, emit_empty_constructor};
 use super::declarations::emit_declarations;
 use super::groups::emit_group_class;
 use super::layout::indent;
@@ -21,9 +21,12 @@ pub(super) fn emit_view(section: Section, dictionary: &Dictionary, names: &Names
             _ => None,
         })
         .collect();
-    let listed = section.listed(dictionary).into_iter();
-    items.push(emit_declarations(listed, names));
-    items.push(emit_empty_constructor());
+    let listed = section.listed(dictionary);
+    items.push(emit_declarations(listed.iter().copied(), names));
+    items.push(match section {
+        Section::Header => emit_constructor(listed.into_iter(), names),
+        Section::Trailer => emit_empty_constructor(),
+    });
     format!(
         "class {}(fields.Component):\n{}",
         section.type_name(),

@@ -35,5 +35,6 @@ class Logon(fields.Message):
         def __init__(
             self,
             *,
+            header: Header | None = None,
             msg_types: Sequence[MsgTypes] | None = None,
         ) -> None: ...

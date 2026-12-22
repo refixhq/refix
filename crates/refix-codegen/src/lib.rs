@@ -8,6 +8,7 @@ mod envelope;
 mod flat;
 mod groups;
 mod literal;
+mod members;
 mod namespace;
 mod naming;
 mod package;

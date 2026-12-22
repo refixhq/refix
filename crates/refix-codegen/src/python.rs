@@ -20,8 +20,9 @@ use std::path::{Path, PathBuf};
 use refix_dictionary::Dictionary;
 
 use crate::conversion::{Conversion, unclaimed_types};
-use crate::envelope::Envelope;
+use crate::envelope::{Envelope, Section};
 use crate::groups::instance_context;
+use crate::members::members_given_by_application;
 use crate::namespace::Owner;
 use crate::package::MARKER;
 use crate::{Module, Package};
@@ -56,6 +57,7 @@ pub fn generate(dictionary: &Dictionary, source: &str) -> Result<Package, Error>
         .map(|field| (names.enum_class(field), emit_enum(field, &names)))
         .collect();
     let components = component_classes(dictionary, &envelope, &names);
+    let takes_header = !members_given_by_application(dictionary.header()).is_empty();
     let messages: Vec<Class> = dictionary
         .messages()
         .map(|message| {
@@ -65,7 +67,7 @@ pub fn generate(dictionary: &Dictionary, source: &str) -> Result<Package, Error>
             Class {
                 name: message.name().to_owned(),
                 owner: Owner::Message(message.name().to_owned()),
-                code: emit_message(message, &envelope, &names),
+                code: emit_message(message, &envelope, takes_header, &names),
                 uses,
             }
         })
@@ -187,11 +189,18 @@ fn component_classes(dictionary: &Dictionary, envelope: &Envelope, names: &Names
                 uses: Uses::of(component.members(), names),
             },
         });
-    let views = envelope.sections.iter().map(|section| Class {
-        name: section.type_name().to_owned(),
-        owner: Owner::Generated,
-        code: emit_view(*section, dictionary, names),
-        uses: Uses::of_read_only(section.listed(dictionary).into_iter(), names),
+    let views = envelope.sections.iter().map(|section| {
+        let listed = section.listed(dictionary).into_iter();
+        Class {
+            name: section.type_name().to_owned(),
+            owner: Owner::Generated,
+            code: emit_view(*section, dictionary, names),
+            // The trailer has no keywords, as a message is not built with it.
+            uses: match section {
+                Section::Header => Uses::of(listed, names),
+                Section::Trailer => Uses::of_read_only(listed, names),
+            },
+        }
     });
     shared.chain(views).collect()
 }
@@ -332,9 +341,9 @@ mod tests {
 
 import refix
 
-if tuple(map(int, refix.__version__.split(".")[:2])) < (0, 15):
+if tuple(map(int, refix.__version__.split(".")[:2])) < (0, 17):
     raise ImportError(
-        f"{__name__} needs refix 0.15 or newer, but refix {refix.__version__} is installed"
+        f"{__name__} needs refix 0.17 or newer, but refix {refix.__version__} is installed"
     )
 
 from refix import Codec, Dialect, RawMessage
@@ -724,9 +733,9 @@ class ExecInst(enum.StrEnum):
 
 import refix
 
-if tuple(map(int, refix.__version__.split(".")[:2])) < (0, 15):
+if tuple(map(int, refix.__version__.split(".")[:2])) < (0, 17):
     raise ImportError(
-        f"{__name__} needs refix 0.15 or newer, but refix {refix.__version__} is installed"
+        f"{__name__} needs refix 0.17 or newer, but refix {refix.__version__} is installed"
     )
 
 from refix import Codec, Dialect, RawMessage
@@ -740,9 +749,9 @@ from .messages import Logout as Logout"#
 
 import refix
 
-if tuple(map(int, refix.__version__.split(".")[:2])) < (0, 15):
+if tuple(map(int, refix.__version__.split(".")[:2])) < (0, 17):
     raise ImportError(
-        f"{__name__} needs refix 0.15 or newer, but refix {refix.__version__} is installed"
+        f"{__name__} needs refix 0.17 or newer, but refix {refix.__version__} is installed"
     )
 
 from refix import Dialect"#
@@ -851,9 +860,9 @@ from refix import Dialect"#
 
 import refix
 
-if tuple(map(int, refix.__version__.split(".")[:2])) < (0, 15):
+if tuple(map(int, refix.__version__.split(".")[:2])) < (0, 17):
     raise ImportError(
-        f"{__name__} needs refix 0.15 or newer, but refix {refix.__version__} is installed"
+        f"{__name__} needs refix 0.17 or newer, but refix {refix.__version__} is installed"
     )
 
 from refix import Codec, Dialect, RawMessage
@@ -1241,6 +1250,78 @@ class NewOrderSingle(fields.Message):"
         ) -> None: ...
 "
         ));
+    }
+
+    #[test]
+    fn a_field_that_framing_or_a_session_writes_has_no_keyword() {
+        let generated = generated(
+            vec![message(
+                "News",
+                "B",
+                vec![
+                    required_field_ref(35),
+                    required_field_ref(52),
+                    field_ref(58),
+                ],
+            )],
+            vec![
+                field("MsgType", 35, DataType::String, &[]),
+                field("SendingTime", 52, DataType::UtcTimestamp, &[]),
+                field("Text", 58, DataType::String, &[]),
+            ],
+            vec![],
+        );
+
+        let listing = listing(&generated);
+        assert!(listing.contains(
+            r"            *,
+            text: str | None = None,
+        ) -> None: ...
+"
+        ));
+        assert!(!listing.contains("import datetime"));
+    }
+
+    /// The package of a dictionary whose header lists `header` after a field of the session.
+    fn generated_with_header(header: Vec<Member>) -> Package {
+        let spec = Spec {
+            version: Version {
+                protocol: Protocol::Fix,
+                major: 4,
+                minor: 4,
+                service_pack: 0,
+            },
+            header: [vec![required_field_ref(49)], header].concat(),
+            trailer: vec![],
+            messages: vec![message("News", "B", vec![field_ref(58)])],
+            fields: vec![
+                field("SenderCompID", 49, DataType::String, &[]),
+                field("OnBehalfOfCompID", 115, DataType::String, &[]),
+                field("Text", 58, DataType::String, &[]),
+            ],
+            components: vec![],
+        };
+        generate(&spec.resolve().unwrap().dictionary, "toy.xml").unwrap()
+    }
+
+    #[test]
+    fn a_message_takes_its_header_as_its_first_keyword() {
+        let generated = generated_with_header(vec![field_ref(115)]);
+
+        assert!(listing(&generated).contains(
+            r"            *,
+            header: Header | None = None,
+            text: str | None = None,
+        ) -> None: ...
+"
+        ));
+    }
+
+    #[test]
+    fn a_message_takes_no_header_that_an_application_gives_nothing_of() {
+        let generated = generated_with_header(vec![]);
+
+        assert!(!listing(&generated).contains("header: Header"));
     }
 
     #[test]

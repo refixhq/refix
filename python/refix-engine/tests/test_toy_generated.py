@@ -39,7 +39,7 @@ def order(body: str) -> NewOrderSingle:
 
 
 class TestRuntimeVersion:
-    @pytest.mark.parametrize("version", ["0.14.0", "0.1.0"])
+    @pytest.mark.parametrize("version", ["0.16.0", "0.1.0"])
     def test_an_older_runtime_is_refused(
         self, monkeypatch: pytest.MonkeyPatch, version: str
     ):
@@ -47,11 +47,11 @@ class TestRuntimeVersion:
 
         with pytest.raises(
             ImportError,
-            match=f"toy_generated needs refix 0.15 or newer, but refix {version} is installed",
+            match=f"toy_generated needs refix 0.17 or newer, but refix {version} is installed",
         ):
             importlib.reload(toy_generated)
 
-    @pytest.mark.parametrize("version", ["0.15.0", "0.16.2", "1.0.0"])
+    @pytest.mark.parametrize("version", ["0.17.0", "0.18.2", "1.0.0"])
     def test_the_minimum_and_newer_runtimes_are_accepted(
         self, monkeypatch: pytest.MonkeyPatch, version: str
     ):
@@ -462,6 +462,21 @@ class TestHeader:
         assert new_order.header.sending_time_ns == 1_793_370_591_123_456_789
         assert new_order.trailer.signature == b"SIGN"
         assert new_order.trailer.check_sum is not None
+
+    def test_builds_a_header_from_what_an_application_gives(self):
+        header = Header(
+            on_behalf_of_comp_id="DESK", hops=[Header.Hops(hop_comp_id="HUB")]
+        )
+
+        assert str(header.raw) == "115=DESK|627=1|628=HUB"
+
+    def test_builds_a_message_with_its_header(self):
+        new_order = NewOrderSingle(
+            header=Header(on_behalf_of_comp_id="DESK"), cl_ord_id="ORDER-1"
+        )
+
+        assert str(new_order.raw) == "115=DESK|11=ORDER-1"
+        assert new_order.header.on_behalf_of_comp_id == "DESK"
 
     def test_reads_a_header_without_the_message_type(self):
         header = Header.from_raw(tokenize_body("35=D|49=SENDER|11=ORDER-1|"))
