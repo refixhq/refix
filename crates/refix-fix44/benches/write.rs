@@ -32,7 +32,7 @@ fn write() -> Result<RawMessage, Box<dyn Error>> {
 
 fn execution_report() -> Result<ExecutionReport, Box<dyn Error>> {
     let price = Decimal::new(10925, -4);
-    let quantity = Decimal::new(1_000_000, 0);
+    let quantity = 1_000_000;
     let traded = UtcTimestamp::new(1_785_492_000_120_000_000, TimePrecision::MILLIS);
 
     let report = ExecutionReport::builder()
@@ -42,7 +42,7 @@ fn execution_report() -> Result<ExecutionReport, Box<dyn Error>> {
         .ord_status(OrdStatus::Filled)
         .instrument(|instrument| instrument.symbol("EURUSD"))
         .side(Side::Buy)
-        .leaves_qty(Decimal::new(0, 0))
+        .leaves_qty(0)
         .cum_qty(quantity)
         .avg_px(price)
         .cl_ord_id("CLT0001")

@@ -1,6 +1,6 @@
 use refix_driver_threaded::Driver;
 use refix_fix44::{ExecutionReport, Message, NewOrderSingle, OrdType, Side};
-use refix_message::{Decimal, Required, TimePrecision, UtcTimestamp, WriteError};
+use refix_message::{Required, TimePrecision, UtcTimestamp, WriteError};
 use refix_session::{Event, RejectReason, SessionConfig};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -36,7 +36,7 @@ fn new_order_single() -> Result<NewOrderSingle, WriteError> {
         .instrument(|instrument| instrument.symbol("EUR/USD"))
         .side(Side::Buy)
         .transact_time(transact_time)
-        .order_qty_data(|quantity| quantity.order_qty(Decimal::new(100, 0)))
+        .order_qty_data(|quantity| quantity.order_qty(100))
         .ord_type(OrdType::Market)
         .build()
 }
