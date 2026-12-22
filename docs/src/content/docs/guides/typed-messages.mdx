@@ -459,10 +459,31 @@ order above.
 		refuses a message that lacks one. The optional ones follow in any order, and are written in the order of the
 		calls.
 
-		An optional setter also takes an `Option`, and `None` writes nothing. A decimal takes a whole number as it
-		is. A component is built in a closure.
+		An optional setter also takes an `Option`, and `None` writes nothing.
 
-		A value that cannot be written, such as empty text, is a `WriteError` from `build`, which names the tag.
+		| Setter for                             | Takes                                                     |
+		| -------------------------------------- | --------------------------------------------------------- |
+		| Text                                   | `&str`                                                    |
+		| An integer                             | `i64`                                                     |
+		| A count, a length or a sequence number | `u64`                                                     |
+		| A decimal, such as a price             | `Decimal` or `i64`                                        |
+		| A boolean                              | `bool`                                                    |
+		| A date                                 | `Date`                                                    |
+		| A time                                 | `Time`                                                    |
+		| A timestamp                            | `UtcTimestamp`                                            |
+		| A month and year                       | `MonthYear`                                               |
+		| A field with an enum                   | A value of the enum                                       |
+		| Several values of an enum              | A slice of them                                           |
+		| Data                                   | `&[u8]`. Its length is written with it and has no setter. |
+		| A component                            | A closure that sets its fields                            |
+		| A group                                | A closure that adds its instances                         |
+
+		A value that cannot be written, such as empty text, is a `WriteError` from `build`, which names the tag. A date
+		or time that does not exist is an `OutOfRange` error where it is made:
+
+		```rust
+		.settl_date(Date::new(2026, 11, 5)?)
+		```
 
 		A group takes its instances, one by one with `instance` or from any iterator with `instances`:
 
