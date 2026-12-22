@@ -46,6 +46,7 @@ class Header(fields.Component):
         hop_comp_id = fields.Str(628)
 
     sender_comp_id = fields.Str(49)
+    on_behalf_of_comp_id = fields.Str(115)
     hops = fields.Group(627, Hops)
 
 
@@ -73,8 +74,11 @@ class NewOrderSingle(fields.Message):
     sending_time_ns = fields.UtcTimestampNs(52)
     symbol = fields.Str(55)
     text = fields.Str(58)
+    transact_time = fields.UtcTimestamp(60)
+    transact_time_ns = fields.UtcTimestampNs(60)
     trade_date = fields.Date(75)
     raw_data = fields.Bytes(96)
+    locate_reqd = fields.Bool(114)
     maturity_month_year = fields.MonthYear(200)
     md_entry_time = fields.Time(273)
     md_entry_time_ns = fields.TimeNs(273)
@@ -93,6 +97,7 @@ class ExecutionReport(fields.Message):
     order_id = fields.Str(37, required=True)
     side = fields.Str(54, Side, required=True)
     msg_seq_num = fields.Uint(34)
+    text = fields.Str(58)
     party_ids = fields.Group(453, Parties, required=True)
 
 
@@ -244,7 +249,7 @@ class TestBuild:
 
         assert message.raw.bytes == b""
 
-    @pytest.mark.parametrize("keyword", ["cl_ord_id", "sending_time_ns", "header"])
+    @pytest.mark.parametrize("keyword", ["cl_ord_id", "transact_time_ns", "trailer"])
     def test_a_keyword_the_class_does_not_take_raises(self, keyword: str):
         expected = (
             f"NewOrderSingle\\(\\) got an unexpected keyword argument '{keyword}'"
@@ -330,6 +335,21 @@ class TestBuild:
         )
 
         assert str(message.raw) == "320=R1|55=ACME"
+
+    def test_a_message_holds_its_header_before_its_other_fields(self):
+        header = Header(on_behalf_of_comp_id="DESK")
+
+        message = NewOrderSingle(symbol="ACME", header=header)
+
+        assert str(message.raw) == "115=DESK|55=ACME"
+        assert message.header.on_behalf_of_comp_id == "DESK"
+
+    def test_a_header_read_from_a_message_is_passed_on_without_session_fields(self):
+        received = NewOrderSingle(tokenize_body("35=D|49=AL|115=DESK|55=ACME|"))
+
+        message = NewOrderSingle(symbol="XYZ", header=received.header)
+
+        assert str(message.raw) == "115=DESK|55=XYZ"
 
     def test_a_component_can_be_used_in_two_messages(self):
         instrument = Instrument(symbol="ACME")
@@ -462,9 +482,9 @@ class TestBuild:
                 "a member of PartyRole or an Unrecognized",
             ),
             (fields.Int(38, required=True), "an int"),
-            (fields.Uint(34, required=True), "an int"),
+            (fields.Uint(36, required=True), "an int"),
             (fields.Decimal(44, required=True), "a Decimal or an int"),
-            (fields.Bool(43, required=True), "a bool"),
+            (fields.Bool(114, required=True), "a bool"),
             (fields.Bytes(96, required=True), "bytes"),
             (fields.Date(75, required=True), "a date"),
             (fields.Time(273, required=True), "a time or a values.Time"),
@@ -496,7 +516,7 @@ class TestBuild:
                 "3 required keyword-only arguments: 'order_id', 'side', and 'party_ids'",
             ),
             (
-                {"side": Side.BUY, "msg_seq_num": 7},
+                {"side": Side.BUY, "text": "partial"},
                 "2 required keyword-only arguments: 'order_id' and 'party_ids'",
             ),
             (
@@ -531,6 +551,27 @@ class TestBuild:
             signature = fields.Bytes(89, length=93)
 
         assert str(Signed(signature=b"abc").raw) == "93=3|89=abc"
+
+    @pytest.mark.parametrize("keyword", ["begin_string", "msg_seq_num"])
+    def test_a_field_that_framing_or_a_session_writes_has_no_keyword(
+        self, keyword: str
+    ):
+        class Routed(fields.Message):
+            begin_string = fields.Str(8)
+            msg_seq_num = fields.Uint(34)
+            on_behalf_of_comp_id = fields.Str(115)
+
+        expected = f"Routed\\(\\) got an unexpected keyword argument '{keyword}'"
+
+        with pytest.raises(TypeError, match=expected):
+            Routed(**{keyword: None})
+
+    def test_a_required_field_that_a_session_writes_is_not_missed(self):
+        class Routed(fields.Message):
+            msg_seq_num = fields.Uint(34, required=True)
+            on_behalf_of_comp_id = fields.Str(115)
+
+        assert str(Routed(on_behalf_of_comp_id="DESK").raw) == "115=DESK"
 
     def test_bytes_are_written(self):
         message = NewOrderSingle(raw_data=b"\xff\xfe")
@@ -600,29 +641,29 @@ class TestBuild:
 
     def test_numbers_and_booleans_are_written(self):
         message = NewOrderSingle(
-            order_qty=100, poss_dup_flag=True, price=Decimal("101.50")
+            order_qty=100, locate_reqd=True, price=Decimal("101.50")
         )
 
-        assert str(message.raw) == "38=100|43=Y|44=101.50"
+        assert str(message.raw) == "38=100|44=101.50|114=Y"
         assert str(SequenceReset(new_seq_no=7).raw) == "36=7"
 
     def test_dates_and_times_are_written(self):
         message = NewOrderSingle(
-            sending_time=datetime(2026, 12, 9, 9, 30, 36, 120450, tzinfo=UTC),
+            transact_time=datetime(2026, 12, 9, 9, 30, 36, 120450, tzinfo=UTC),
             trade_date=date(2026, 12, 9),
             maturity_month_year=refix.MonthYear(2026, 12),
             md_entry_time=time(9, 30, 36, 120450),
         )
 
-        expected = "52=20261209-09:30:36.120|75=20261209|200=202612|273=09:30:36.120"
+        expected = "60=20261209-09:30:36.120|75=20261209|200=202612|273=09:30:36.120"
         assert str(message.raw) == expected
 
     @pytest.mark.parametrize(
         ("precision", "expected"),
         [
-            (0, "52=20261209-09:30:36"),
-            (6, "52=20261209-09:30:36.120450"),
-            (9, "52=20261209-09:30:36.120450000"),
+            (0, "60=20261209-09:30:36"),
+            (6, "60=20261209-09:30:36.120450"),
+            (9, "60=20261209-09:30:36.120450000"),
         ],
     )
     def test_a_timestamp_is_written_with_its_precision(
@@ -630,17 +671,17 @@ class TestBuild:
     ):
         now = datetime(2026, 12, 9, 9, 30, 36, 120450, tzinfo=UTC)
 
-        message = NewOrderSingle(sending_time=values.UtcTimestamp(now, precision))
+        message = NewOrderSingle(transact_time=values.UtcTimestamp(now, precision))
 
         assert str(message.raw) == expected
 
     def test_a_timestamp_is_written_from_nanoseconds(self):
         stamp = values.UtcTimestamp.from_ns(1_796_808_636_120_450_789, 9)
 
-        message = NewOrderSingle(sending_time=stamp)
+        message = NewOrderSingle(transact_time=stamp)
 
-        assert str(message.raw) == "52=20261209-09:30:36.120450789"
-        assert message.sending_time_ns == 1_796_808_636_120_450_789
+        assert str(message.raw) == "60=20261209-09:30:36.120450789"
+        assert message.transact_time_ns == 1_796_808_636_120_450_789
 
     def test_a_time_is_written_with_its_precision(self):
         at = values.Time(time(9, 30, 36, 120450), 6)
@@ -661,10 +702,11 @@ class TestBuild:
         naive = datetime(2026, 12, 9, 9, 30)  # noqa: DTZ001
 
         with pytest.raises(WriteError) as excinfo:
-            NewOrderSingle(sending_time=naive)
+            NewOrderSingle(transact_time=naive)
 
-        assert str(excinfo.value) == f"{naive!r} cannot be written to sending_time (52)"
-        assert excinfo.value.tag == 52
+        expected = f"{naive!r} cannot be written to transact_time (60)"
+        assert str(excinfo.value) == expected
+        assert excinfo.value.tag == 60
 
     @pytest.mark.parametrize(
         ("keyword", "value", "expected"),
@@ -697,7 +739,7 @@ class TestBuild:
             ("order_qty", "1", "order_qty takes an int, not str"),
             ("order_qty", True, "order_qty takes an int, not bool"),
             ("price", 1.5, "price takes a Decimal or an int, not float"),
-            ("poss_dup_flag", 1, "poss_dup_flag takes a bool, not int"),
+            ("locate_reqd", 1, "locate_reqd takes a bool, not int"),
             (
                 "trade_date",
                 datetime(2026, 12, 9, tzinfo=UTC),
@@ -709,9 +751,9 @@ class TestBuild:
                 "md_entry_time takes a time or a values.Time, not str",
             ),
             (
-                "sending_time",
+                "transact_time",
                 date(2026, 12, 9),
-                "sending_time takes a datetime or a values.UtcTimestamp, not date",
+                "transact_time takes a datetime or a values.UtcTimestamp, not date",
             ),
             (
                 "maturity_month_year",

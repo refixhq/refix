@@ -85,9 +85,11 @@ impl DeclaredKeywords {
             }
         }
 
-        // The length of a data field is written with the data, so it has no keyword of its own.
+        // A field that is written elsewhere has no keyword.
         let lengths: Vec<Tag> = keywords.iter().filter_map(Keyword::length).collect();
-        keywords.retain(|keyword| keyword.tag().is_none_or(|tag| !lengths.contains(&tag)));
+        let is_written_elsewhere =
+            |tag: Tag| lengths.contains(&tag) || tag.is_framing() || tag.is_session();
+        keywords.retain(|keyword| !keyword.tag().is_some_and(is_written_elsewhere));
 
         let places = PyDict::new(py);
         for (place, keyword) in keywords.iter().enumerate() {
@@ -168,8 +170,8 @@ fn declaration_of(
     let Ok(view) = declared.cast::<View>() else {
         return Ok(None);
     };
-    // The header and the trailer of a message are not built with it.
-    if matches!(name.to_str()?, "header" | "trailer") {
+    // The trailer of a message is not built with it.
+    if name.to_str()? == "trailer" {
         return Ok(None);
     }
     let component = view.get().component().clone_ref(declared.py());
@@ -459,10 +461,11 @@ fn copy_component(
         return Ok(writer.copy_fields(scope)?);
     }
     // A component read from a message sees every field of its owner, so only the fields its
-    // class declares are copied.
+    // class declares are copied. A field that framing or a session writes is left out.
     let declared = DeclaredTags::of(&value.get_type())?;
     for field in scope.fields() {
-        if declared.get().contains(field.tag()) {
+        let tag = field.tag();
+        if declared.get().contains(tag) && !tag.is_framing() && !tag.is_session() {
             writer.copy_field(field)?;
         }
     }
