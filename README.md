@@ -17,9 +17,9 @@
 </div>
 
 > [!WARNING]
-> ReFIX is in early development. Currently, it supports reading TagValue FIX messages, writing them by tag, code
-> generation for typed messages and building them in Python. Building typed messages in Rust, the network and
-> session layers are not implemented yet, and APIs change between 0.x releases.
+> ReFIX is in early development. Currently, it supports reading and writing TagValue FIX messages, by tag or as typed
+> messages generated from a dictionary. The network and session layers are not implemented yet, and APIs change
+> between 0.x releases.
 
 ## Quick start
 
@@ -52,10 +52,9 @@ than simplefix. Writing one is 8 to 10 times faster than simplefix. See the [ben
 
 ## Near-term goals
 
-Reading and typing messages works in both languages, and Python builds typed messages. Planned next:
+Reading and building typed messages works in both languages. Planned next:
 
 - stock packages for more FIX versions
-- building typed messages in Rust
 - the session layer
 
 ## License
