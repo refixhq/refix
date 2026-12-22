@@ -100,6 +100,12 @@ impl SessionConfig {
             ..self
         })
     }
+
+    /// Whether `tag` is one of the header fields that every message of the session holds.
+    pub(crate) fn has_header_field(&self, tag: Tag) -> bool {
+        let mut header_fields = self.header_fields.scope().fields();
+        header_fields.any(|field| field.tag() == tag)
+    }
 }
 
 #[cfg(test)]

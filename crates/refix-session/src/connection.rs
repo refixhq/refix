@@ -141,6 +141,10 @@ impl Connection {
         let Phase::LoggedOn = self.phase else {
             return Err(SendError::NotLoggedOn);
         };
+        let mut tags = body.scope().fields().map(|field| field.tag());
+        if let Some(tag) = tags.find(|tag| self.config.has_header_field(*tag)) {
+            return Err(WriteError::SessionTag { tag }.into());
+        }
         let mut effects = Effects::new();
         self.send(msg_type, body, now, &mut effects)?;
 

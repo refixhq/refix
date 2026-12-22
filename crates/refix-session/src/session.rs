@@ -119,9 +119,8 @@ impl Session {
 
     /// Sends a message from the application.
     ///
-    /// The session writes its own fields, such as MsgSeqNum (34) and SendingTime (52). A message
-    /// built to be sent must not hold one of them: that is an error. A received message can be
-    /// sent as it is, and the session replaces those fields with its own.
+    /// It is an error for `message` to hold a field that the session writes. In a received message,
+    /// the session replaces those fields.
     pub fn send<'a>(&mut self, message: impl Outbound<'a>, now: Now) -> Result<Effects, SendError> {
         let State::Connected(connection) = &mut self.state else {
             return Err(SendError::NotLoggedOn);
@@ -129,7 +128,7 @@ impl Session {
         let msg_type = message.msg_type();
         let fields = message.fields();
         if was_read(&fields) {
-            let own = own_fields(&fields)?;
+            let own = own_fields(&fields, &self.config)?;
             return connection.send_application(msg_type, &own, now);
         }
 
@@ -138,7 +137,7 @@ impl Session {
 
     /// Sends a message of `msg_type` with `fields` from the application.
     ///
-    /// It is an error for `fields` to hold a field that framing or a session writes.
+    /// It is an error for `fields` to hold a field that framing or the session writes.
     pub fn send_raw(
         &mut self,
         msg_type: &str,
@@ -181,11 +180,12 @@ fn was_read(message: &RawMessage) -> bool {
     first.is_some_and(|field| field.tag() == Tag::BEGIN_STRING)
 }
 
-/// The fields of `message` that neither framing nor a session writes.
-fn own_fields(message: &RawMessage) -> Result<RawMessage, WriteError> {
+/// The fields of `message` that neither framing nor a session with `config` writes.
+fn own_fields(message: &RawMessage, config: &SessionConfig) -> Result<RawMessage, WriteError> {
     let mut fields = FieldWriter::new();
     for field in message.scope().fields() {
-        if !field.tag().is_framing() && !field.tag().is_session() {
+        let tag = field.tag();
+        if !tag.is_framing() && !tag.is_session() && !config.has_header_field(tag) {
             fields.copy_field(field)?;
         }
     }
@@ -346,6 +346,27 @@ mod tests {
     }
 
     #[test]
+    fn refuses_a_header_field_of_the_configuration_in_a_message() {
+        let mut session = logged_on_with(config().with_header_field(Tag(50), "DESK-1").unwrap());
+
+        let refused = session.send_raw("D", sender_sub_id("DESK-2"), at(3));
+
+        let session_tag = WriteError::SessionTag { tag: Tag(50) };
+        assert_eq!(refused.unwrap_err(), SendError::Write(session_tag));
+    }
+
+    #[test]
+    fn replaces_a_header_field_of_the_configuration_in_a_message_that_was_read() {
+        let mut session = logged_on_with(config().with_header_field(Tag(50), "DESK-1").unwrap());
+        let read = Typed("D", inbound_with("D", &sender_sub_id("DESK-2")));
+
+        let sent = transmitted(session.send(&read, at(3)));
+
+        assert!(sent.contains("|50=DESK-1|10="), "{sent}");
+        assert!(!sent.contains("DESK-2"), "{sent}");
+    }
+
+    #[test]
     fn refuses_the_fields_of_a_message_that_was_read_as_raw_fields() {
         let mut session = logged_on();
 
@@ -382,13 +403,28 @@ mod tests {
     }
 
     fn connecting() -> Session {
-        let mut session = Session::initiator(config(), at(0));
+        connecting_with(config())
+    }
+
+    fn connecting_with(config: SessionConfig) -> Session {
+        let mut session = Session::initiator(config, at(0));
         let _ = session.handle_deadline(at(0));
         session
     }
 
+    /// The fields of a message that holds only SenderSubID (50).
+    fn sender_sub_id(value: &str) -> RawMessage {
+        let mut fields = FieldWriter::new();
+        fields.write_str(Tag(50), value).unwrap();
+        fields.finish()
+    }
+
     fn logged_on() -> Session {
-        let mut session = connecting();
+        logged_on_with(config())
+    }
+
+    fn logged_on_with(config: SessionConfig) -> Session {
+        let mut session = connecting_with(config);
         let _ = session.handle_connected(at(1));
         let _ = session.handle_deadline(at(1));
         let _ = session.handle_message(inbound("A"), at(2));
