@@ -341,9 +341,9 @@ mod tests {
 
 import refix
 
-if tuple(map(int, refix.__version__.split(".")[:2])) < (0, 15):
+if tuple(map(int, refix.__version__.split(".")[:2])) < (0, 17):
     raise ImportError(
-        f"{__name__} needs refix 0.15 or newer, but refix {refix.__version__} is installed"
+        f"{__name__} needs refix 0.17 or newer, but refix {refix.__version__} is installed"
     )
 
 from refix import Codec, Dialect, RawMessage
@@ -733,9 +733,9 @@ class ExecInst(enum.StrEnum):
 
 import refix
 
-if tuple(map(int, refix.__version__.split(".")[:2])) < (0, 15):
+if tuple(map(int, refix.__version__.split(".")[:2])) < (0, 17):
     raise ImportError(
-        f"{__name__} needs refix 0.15 or newer, but refix {refix.__version__} is installed"
+        f"{__name__} needs refix 0.17 or newer, but refix {refix.__version__} is installed"
     )
 
 from refix import Codec, Dialect, RawMessage
@@ -749,9 +749,9 @@ from .messages import Logout as Logout"#
 
 import refix
 
-if tuple(map(int, refix.__version__.split(".")[:2])) < (0, 15):
+if tuple(map(int, refix.__version__.split(".")[:2])) < (0, 17):
     raise ImportError(
-        f"{__name__} needs refix 0.15 or newer, but refix {refix.__version__} is installed"
+        f"{__name__} needs refix 0.17 or newer, but refix {refix.__version__} is installed"
     )
 
 from refix import Dialect"#
@@ -860,9 +860,9 @@ from refix import Dialect"#
 
 import refix
 
-if tuple(map(int, refix.__version__.split(".")[:2])) < (0, 15):
+if tuple(map(int, refix.__version__.split(".")[:2])) < (0, 17):
     raise ImportError(
-        f"{__name__} needs refix 0.15 or newer, but refix {refix.__version__} is installed"
+        f"{__name__} needs refix 0.17 or newer, but refix {refix.__version__} is installed"
     )
 
 from refix import Codec, Dialect, RawMessage
