@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.0](https://github.com/refixhq/refix/compare/refix-fix44-v0.15.0...refix-fix44-v0.16.0) - 2026-12-22
+
+### Added
+
+- *(codegen)* give a built message its header fields ([#271](https://github.com/refixhq/refix/pull/271))
+- *(codegen)* [**breaking**] build groups ([#270](https://github.com/refixhq/refix/pull/270))
+- *(codegen)* [**breaking**] build a message with a staged builder ([#268](https://github.com/refixhq/refix/pull/268))
+- *(message)* [**breaking**] frame a typed message ([#266](https://github.com/refixhq/refix/pull/266))
+- *(session)* [**breaking**] send a typed message ([#265](https://github.com/refixhq/refix/pull/265))
+
+### Fixed
+
+- *(dictionary)* [**breaking**] keep a component's fields as declared ([#269](https://github.com/refixhq/refix/pull/269))
+
 ## [0.15.0](https://github.com/refixhq/refix/compare/refix-fix44-v0.14.0...refix-fix44-v0.15.0) - 2026-12-11
 
 ### Added

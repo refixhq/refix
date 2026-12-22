@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.0](https://github.com/refixhq/refix/compare/python-v0.16.0...python-v0.17.0) - 2026-12-22
+
+### Added
+
+- *(python)* [**breaking**] give a message its header fields ([#272](https://github.com/refixhq/refix/pull/272))
+- *(codegen)* give a built message its header fields ([#271](https://github.com/refixhq/refix/pull/271))
+- *(codegen)* [**breaking**] build groups ([#270](https://github.com/refixhq/refix/pull/270))
+- *(codegen)* [**breaking**] build a message with a staged builder ([#268](https://github.com/refixhq/refix/pull/268))
+- *(message)* [**breaking**] give the session's fields a type ([#267](https://github.com/refixhq/refix/pull/267))
+- *(message)* [**breaking**] frame a typed message ([#266](https://github.com/refixhq/refix/pull/266))
+
 ## [0.16.0](https://github.com/refixhq/refix/compare/python-v0.15.0...python-v0.16.0) - 2026-12-11
 
 ### Added
