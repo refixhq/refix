@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0](https://github.com/refixhq/refix/compare/refix-dictionary-v0.8.1...refix-dictionary-v0.9.0) - 2026-12-22
+
+### Fixed
+
+- *(dictionary)* [**breaking**] keep a component's fields as declared ([#269](https://github.com/refixhq/refix/pull/269))
+
 ## [0.8.1](https://github.com/refixhq/refix/compare/refix-dictionary-v0.8.0...refix-dictionary-v0.8.1) - 2026-12-10
 
 ### Other
