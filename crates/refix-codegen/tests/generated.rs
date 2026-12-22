@@ -1150,3 +1150,72 @@ fn build_returns_the_first_value_that_could_not_be_written() {
     let tag = Tag(41);
     assert_eq!(built.err(), Some(WriteError::EmptyValue { tag }));
 }
+
+/// The order in the frame around the `|`-delimited `body`.
+fn received_order(body: &str) -> NewOrderSingle {
+    let raw = Tokenizer::default().tokenize(frame(body)).unwrap();
+    NewOrderSingle::from_raw(raw)
+}
+
+#[test]
+fn a_component_is_copied_from_a_message_that_was_read() {
+    let received = received_order(
+        "35=D|49=ALPHA|56=BRAVO|34=2|52=20261112-09:30:00.000|11=ORDER-1|55=ACME|454=1|455=ALT|38=100|",
+    );
+
+    let request = OrderCancelRequest::builder()
+        .orig_cl_ord_id("ORDER-1")
+        .cl_ord_id("ORDER-2")
+        .instrument(|instrument| instrument.copy_from(received.instrument()))
+        .ord_type(OrdType::Limit)
+        .order_qty_data(|quantity| quantity.copy_from(received.order_qty_data()))
+        .build()
+        .unwrap();
+
+    assert_eq!(
+        request.to_string(),
+        "41=ORDER-1|11=ORDER-2|55=ACME|454=1|455=ALT|40=2|38=100"
+    );
+}
+
+#[test]
+fn the_instances_of_a_group_are_copied() {
+    let first = NewOrderSingle::builder()
+        .cl_ord_id("ORDER-1")
+        .party_ids(|parties| {
+            parties.instances(["FIRM-A", "FIRM-B"], |party, id| {
+                party
+                    .party_id(id)
+                    .party_sub_ids(|sub_ids| sub_ids.instance(|sub_id| sub_id.party_sub_id("DESK")))
+            })
+        })
+        .build()
+        .unwrap();
+    let parties = first.party_ids().unwrap();
+
+    let second = NewOrderSingle::builder()
+        .cl_ord_id("ORDER-2")
+        .party_ids(|group| group.instances(&parties, |party, read| party.copy_from(read)))
+        .build()
+        .unwrap();
+
+    assert_eq!(
+        second.to_string(),
+        "11=ORDER-2|453=2|448=FIRM-A|802=1|523=DESK|448=FIRM-B|802=1|523=DESK"
+    );
+}
+
+#[test]
+fn a_copied_header_leaves_out_what_framing_and_a_session_write() {
+    let received = received_order(
+        "35=D|49=ALPHA|56=BRAVO|115=CLIENT-7|34=2|52=20261112-09:30:00.000|11=ORDER-1|",
+    );
+
+    let order = NewOrderSingle::builder()
+        .header(|header| header.copy_from(received.header()))
+        .cl_ord_id("ORDER-2")
+        .build()
+        .unwrap();
+
+    assert_eq!(order.to_string(), "115=CLIENT-7|11=ORDER-2");
+}

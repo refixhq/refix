@@ -5,6 +5,7 @@ use std::marker::PhantomData;
 
 use refix_message::{IntoOption, MessageBuilder, Tag};
 
+use super::super::OrderQtyData;
 use super::stages::Ready;
 
 /// Writes the `OrderQtyData` component into the message being built.
@@ -14,6 +15,14 @@ pub struct OrderQtyDataBuilder<'a, Stage = Ready>(
     pub(super) &'a mut MessageBuilder,
     pub(super) PhantomData<Stage>,
 );
+
+impl<'a, Stage> OrderQtyDataBuilder<'a, Stage> {
+    /// Copies the fields of `source`.
+    pub fn copy_from(self, source: OrderQtyData<'_>) -> OrderQtyDataBuilder<'a> {
+        self.0.copy_known(source.raw(), &OrderQtyData::known_tags().get());
+        OrderQtyDataBuilder(self.0, PhantomData)
+    }
+}
 
 impl OrderQtyDataBuilder<'_> {
     /// The `OrderQty` (38) field.

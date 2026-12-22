@@ -5,6 +5,7 @@ use std::marker::PhantomData;
 
 use refix_message::{GroupBuilder, MessageBuilder, Tag};
 
+use super::super::SecAltIDGrp;
 use super::stages::{NeedsSecurityAltID, Ready};
 
 /// Adds the instances of the `NoSecurityAltID` (454) group to the message being built.
@@ -48,6 +49,14 @@ pub struct SecAltIDGrpBuilder<'a, Stage = Ready>(
     pub(super) &'a mut MessageBuilder,
     pub(super) PhantomData<Stage>,
 );
+
+impl<'a, Stage> SecAltIDGrpBuilder<'a, Stage> {
+    /// Copies the fields of `source`.
+    pub fn copy_from(self, source: SecAltIDGrp<'_>) -> SecAltIDGrpBuilder<'a> {
+        self.0.copy_known(source.raw(), &SecAltIDGrp::known_tags().get());
+        SecAltIDGrpBuilder(self.0, PhantomData)
+    }
+}
 
 impl<'a> SecAltIDGrpBuilder<'a, NeedsSecurityAltID> {
     /// The `SecurityAltID` (455) field.

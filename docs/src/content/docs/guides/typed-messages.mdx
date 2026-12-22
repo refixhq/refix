@@ -400,6 +400,12 @@ order above.
 		]
 		```
 
+		A component of a received message can be given as it is:
+
+		```python
+		instrument=report.instrument
+		```
+
 		A built message is read like a received one, so `order.price` is `Decimal('101.25')`. It holds the body alone:
 
 		```text
@@ -471,6 +477,12 @@ order above.
 		.party_ids(|group| {
 		    group.instances(parties, |party, (id, role)| party.party_id(id).party_role(role))
 		})
+		```
+
+		A component or an instance of a received message is copied with `copy_from`:
+
+		```rust
+		.instrument(|instrument| instrument.copy_from(report.instrument()))
 		```
 
 		A built message is read like a received one, so `order.price()` is `Ok(Some(Decimal::new(10125, -2)))`. It
