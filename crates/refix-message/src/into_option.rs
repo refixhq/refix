@@ -1,8 +1,10 @@
+use crate::Decimal;
+
 /// A value for an optional member of a builder: the value, or an `Option` of it.
 ///
 /// A setter that takes `impl IntoOption<T>` writes nothing when it is given `None`. Text may also
 /// be borrowed from a `String` or an `Option<String>`, and a slice from a `Vec`, an `Option<Vec>`
-/// or an array.
+/// or an array. A decimal may also be given as an `i64`.
 pub trait IntoOption<T> {
     /// Returns the value, or `None` when there is nothing to write.
     fn into_option(self) -> Option<T>;
@@ -17,6 +19,12 @@ impl<T> IntoOption<T> for T {
 impl<T> IntoOption<T> for Option<T> {
     fn into_option(self) -> Option<T> {
         self
+    }
+}
+
+impl IntoOption<Decimal> for i64 {
+    fn into_option(self) -> Option<Decimal> {
+        Some(self.into())
     }
 }
 
@@ -81,6 +89,16 @@ mod tests {
         assert_eq!(number(Some(7)), Some(7));
         assert_eq!(number(None), None);
         assert_eq!(text(None), None);
+    }
+
+    #[test]
+    fn a_decimal_is_given_as_an_integer() {
+        fn decimal(value: impl IntoOption<Decimal>) -> Option<Decimal> {
+            value.into_option()
+        }
+
+        assert_eq!(decimal(100), Some(Decimal::new(100, 0)));
+        assert_eq!(decimal(None), None);
     }
 
     #[test]
