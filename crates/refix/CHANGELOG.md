@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.5](https://github.com/refixhq/refix/compare/refix-v0.4.4...refix-v0.4.5) - 2026-12-22
+
+### Other
+
+- updated the following local packages: refix-message
+
 ## [0.4.4](https://github.com/refixhq/refix/compare/refix-v0.4.3...refix-v0.4.4) - 2026-12-22
 
 ### Other

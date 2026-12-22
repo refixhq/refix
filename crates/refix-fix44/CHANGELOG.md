@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.0](https://github.com/refixhq/refix/compare/refix-fix44-v0.17.0...refix-fix44-v0.18.0) - 2026-12-22
+
+### Added
+
+- *(codegen)* [**breaking**] take an integer where a decimal is given ([#280](https://github.com/refixhq/refix/pull/280))
+- *(message)* [**breaking**] return an error for a date or time that does not exist ([#279](https://github.com/refixhq/refix/pull/279))
+- *(codegen)* copy a component into a message being built ([#278](https://github.com/refixhq/refix/pull/278))
+
 ## [0.17.0](https://github.com/refixhq/refix/compare/refix-fix44-v0.16.0...refix-fix44-v0.17.0) - 2026-12-22
 
 ### Added
