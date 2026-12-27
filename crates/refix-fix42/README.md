@@ -37,6 +37,31 @@ assert_eq!(
 `Message::from_raw` reads each message as the type its MsgType names, and any
 other as `Message::Unrecognized`.
 
+A message is built from the same names. The compiler refuses one that lacks a
+required member.
+
+```rust
+use refix::message::{Decimal, TimePrecision, UtcTimestamp};
+use refix_fix42::{HandlInst, NewOrderSingle, OrdType, Side};
+
+let order = NewOrderSingle::builder()
+    .cl_ord_id("ORDER-2")
+    .handl_inst(HandlInst::AutomatedExecutionNoIntervention)
+    .symbol("ACME")
+    .side(Side::Sell)
+    .transact_time(UtcTimestamp::new(1_791_451_801_000_000_000, TimePrecision::MILLIS))
+    .ord_type(OrdType::Limit)
+    .order_qty(100)
+    .price(Decimal::new(10125, -2))
+    .build()
+    .unwrap();
+
+assert_eq!(
+    order.to_string(),
+    "11=ORDER-2|21=1|55=ACME|54=2|60=20261008-09:30:01.000|40=2|38=100|44=101.25"
+);
+```
+
 ## License
 
 Licensed under either of
