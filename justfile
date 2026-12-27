@@ -119,6 +119,10 @@ lint:
     uv run --project {{ py }} ruff format --check
     uv run --project {{ py }} ruff check
 
+# Check the versions of a release against those at a git revision
+check-release-versions base:
+    python3 .github/scripts/check_release_versions.py {{ base }}
+
 # Type-check the Python layer
 typecheck:
     cd {{ py }} && uv run pyright

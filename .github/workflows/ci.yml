@@ -129,6 +129,20 @@ jobs:
       - name: Check the examples
         run: just check-examples
 
+  release-versions:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # The merge commit and its parents, the first of which is the base.
+          fetch-depth: 2
+      - name: Install just
+        uses: taiki-e/install-action@just
+      - name: Check that re-exported breaking changes are released as breaking
+        run: just check-release-versions HEAD^1
+
   minimum-rust:
     runs-on: ubuntu-latest
     steps:
