@@ -3,9 +3,9 @@
 FIX message processing for Python, powered by Rust. These are the Python bindings
 of [ReFIX](https://refix.dev). Requires Python 3.12 or later.
 
-> ReFIX is in early development. It reads FIX messages, writes them by tag, and
-> reads and builds typed ones through generated code. The session layer is not
-> implemented yet, and APIs change between 0.x releases.
+ReFIX reads and writes FIX messages today, by tag or as typed messages. Running
+sessions is planned next: see the [roadmap](https://refix.dev/roadmap/). APIs
+still change between 0.x releases, so pin the version you use.
 
 ```python
 import refix

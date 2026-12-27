@@ -16,10 +16,8 @@
 
 </div>
 
-> [!WARNING]
-> ReFIX is in early development. Currently, it supports reading and writing TagValue FIX messages, by tag or as typed
-> messages generated from a dictionary. The network and session layers are not implemented yet, and APIs change
-> between 0.x releases.
+ReFIX reads and writes FIX messages today, by tag or as typed messages. Running sessions is planned next: see the
+[roadmap](https://refix.dev/roadmap/). APIs still change between 0.x releases, so pin the version you use.
 
 ## Quick start
 
@@ -51,8 +49,6 @@ Reading a message from Python is 7 to 9 times faster than the QuickFIX Python bi
 than simplefix. Writing one is 8 to 10 times faster than simplefix. See the [benchmarks].
 
 ## Near-term goals
-
-Reading and building typed messages works in both languages. Planned next:
 
 - stock packages for more FIX versions
 - the session layer

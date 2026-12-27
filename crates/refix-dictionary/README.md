@@ -3,7 +3,7 @@
 The FIX dictionary model for [ReFIX](https://refix.dev), and a parser for QuickFIX XML dictionaries.
 A `Dictionary` is resolved, so every reference in it is valid.
 
-> ReFIX is in early development, and APIs change between 0.x releases.
+APIs still change between 0.x releases, so pin the version you use.
 
 ```rust
 use refix_dictionary::dictionary::Member;

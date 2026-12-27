@@ -3,7 +3,7 @@
 Framing, log reading, tokenising and raw FIX messages for [ReFIX](https://refix.dev). A `RawMessage`
 indexes a frame's fields and reads them on demand, without copying.
 
-> ReFIX is in early development, and APIs change between 0.x releases.
+APIs still change between 0.x releases, so pin the version you use.
 
 ```rust
 use refix_message::{LogReader, Tag};
