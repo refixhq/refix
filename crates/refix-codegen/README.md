@@ -3,7 +3,7 @@
 Generates typed FIX messages for [ReFIX](https://refix.dev), in Rust and Python, from a `Dictionary` read
 by `refix-dictionary`.
 
-> ReFIX is in early development, and APIs change between 0.x releases.
+APIs still change between 0.x releases, so pin the version you use.
 
 ```rust
 use refix_codegen::rust;

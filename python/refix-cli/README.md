@@ -3,7 +3,7 @@
 The `refix` command-line tool for [ReFIX](https://refix.dev). It generates typed Rust and Python messages
 from a QuickFIX-format dictionary.
 
-> ReFIX is in early development, and APIs change between 0.x releases.
+APIs still change between 0.x releases, so pin the version you use.
 
 ```sh
 uv tool install refix-cli
