@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.0](https://github.com/refixhq/refix/compare/refix-fix44-v0.18.0...refix-fix44-v0.19.0) - 2026-12-27
+
+### Other
+
+- say what works today instead of warning about it ([#284](https://github.com/refixhq/refix/pull/284))
+- describe building typed messages in Rust everywhere ([#281](https://github.com/refixhq/refix/pull/281))
+
 ## [0.18.0](https://github.com/refixhq/refix/compare/refix-fix44-v0.17.0...refix-fix44-v0.18.0) - 2026-12-22
 
 ### Added
