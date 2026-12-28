@@ -239,7 +239,8 @@ jobs:
   cli-wheels-macos:
     needs: release
     if: needs.release.outputs.cli == 'true'
-    runs-on: macos-latest
+    # The Apple silicon runners are often not available, and an Intel one builds for both.
+    runs-on: macos-15-intel
     strategy:
       matrix:
         target: [x86_64, aarch64]
