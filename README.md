@@ -50,8 +50,8 @@ than simplefix. Writing one is 8 to 10 times faster than simplefix. See the [ben
 
 ## Near-term goals
 
-- stock packages for more FIX versions
-- the session layer
+The session layer, first for a session that connects to a counterparty. See the
+[roadmap](https://refix.dev/roadmap/).
 
 ## License
 
