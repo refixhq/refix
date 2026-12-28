@@ -484,7 +484,7 @@ fn emit_message_builder(
         items.push(emit_header_setter(&builder, &first, imports));
     }
     let build = format!(
-        "    /// Returns the message, or the first field or group that could not be written.\n    pub fn build(self) -> Result<{name}, WriteError> {{\n        self.0.finish().map({name}::from_raw)\n    }}\n"
+        "    /// Returns the message, or the first field or group that could not be written.\n    pub fn build(self) -> Result<{name}, WriteError> {{\n        self.0.finish().map({name})\n    }}\n"
     );
     items.extend(emit_setters(
         &builder,

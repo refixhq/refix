@@ -12,7 +12,7 @@ use super::super::components::{
 use super::super::enums::{ExecInst, OrdType};
 
 /// The `NewOrderSingle` (35=D) message.
-pub struct NewOrderSingle(RawMessage);
+pub struct NewOrderSingle(pub(in super::super) RawMessage);
 
 impl NewOrderSingle {
     pub const MSG_TYPE: &str = "D";
@@ -30,10 +30,6 @@ impl NewOrderSingle {
             ],
         );
         &TAGS
-    }
-
-    pub fn from_raw(raw: RawMessage) -> Self {
-        Self(raw)
     }
 
     pub fn raw(&self) -> &RawMessage {

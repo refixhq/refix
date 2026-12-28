@@ -346,7 +346,7 @@ pub enum Message {
 impl Message {
     pub fn from_raw(raw: RawMessage) -> Self {
         match raw.get_str(Tag::MSG_TYPE) {
-            Ok(Some(NewOrderSingle::MSG_TYPE)) => Self::NewOrderSingle(NewOrderSingle::from_raw(raw)),
+            Ok(Some(NewOrderSingle::MSG_TYPE)) => Self::NewOrderSingle(NewOrderSingle(raw)),
             _ => Self::Unrecognized(raw),
         }
     }
@@ -404,14 +404,10 @@ use refix_message::{Invalid, RawMessage, ReadError, Tag};
 use super::super::enums::OrdType;
 
 /// The `NewOrderSingle` (35=D) message.
-pub struct NewOrderSingle(RawMessage);
+pub struct NewOrderSingle(pub(in super::super) RawMessage);
 
 impl NewOrderSingle {
     pub const MSG_TYPE: &str = "D";
-
-    pub fn from_raw(raw: RawMessage) -> Self {
-        Self(raw)
-    }
 
     pub fn raw(&self) -> &RawMessage {
         &self.0
@@ -588,7 +584,7 @@ impl NewOrderSingleBuilder {
 
     /// Returns the message, or the first field or group that could not be written.
     pub fn build(self) -> Result<NewOrderSingle, WriteError> {
-        self.0.finish().map(NewOrderSingle::from_raw)
+        self.0.finish().map(NewOrderSingle)
     }
 }
 === builders/stages.rs
@@ -832,7 +828,10 @@ pub const DIALECT: Dialect<'static> = Dialect::new();
         let generated = package_of(spec);
 
         assert!(listing(&generated).contains("pub enum SecurityStatusEnum<'a> {"));
-        assert!(listing(&generated).contains("pub struct SecurityStatus(RawMessage);"));
+        assert!(
+            listing(&generated)
+                .contains("pub struct SecurityStatus(pub(in super::super) RawMessage);")
+        );
         assert!(
             listing(&generated).contains("Result<Option<SecurityStatusEnum<'_>>, Invalid<965>>")
         );
@@ -966,7 +965,7 @@ pub enum Message {
 impl Message {
     pub fn from_raw(raw: RawMessage) -> Self {
         match raw.get_str(Tag::MSG_TYPE) {
-            Ok(Some(NewOrderSingle::MSG_TYPE)) => Self::NewOrderSingle(NewOrderSingle::from_raw(raw)),
+            Ok(Some(NewOrderSingle::MSG_TYPE)) => Self::NewOrderSingle(NewOrderSingle(raw)),
             _ => Self::Unrecognized(raw),
         }
     }
@@ -1156,7 +1155,7 @@ use refix_message::{Instances, Invalid, LazyKnownTags, RawMessage, Tag};
 use super::super::components::Parties;
 
 /// The `NewOrderSingle` (35=D) message.
-pub struct NewOrderSingle(RawMessage);
+pub struct NewOrderSingle(pub(in super::super) RawMessage);
 
 impl NewOrderSingle {
     pub const MSG_TYPE: &str = "D";
@@ -1164,10 +1163,6 @@ impl NewOrderSingle {
     pub(in super::super) const fn known_tags() -> &'static LazyKnownTags {
         static TAGS: LazyKnownTags = LazyKnownTags::new(&[Tag(453)], &[Parties::known_tags()]);
         &TAGS
-    }
-
-    pub fn from_raw(raw: RawMessage) -> Self {
-        Self(raw)
     }
 
     pub fn raw(&self) -> &RawMessage {
@@ -1419,7 +1414,7 @@ impl NewOrderSingleBuilder {
 
     /// Returns the message, or the first field or group that could not be written.
     pub fn build(self) -> Result<NewOrderSingle, WriteError> {
-        self.0.finish().map(NewOrderSingle::from_raw)
+        self.0.finish().map(NewOrderSingle)
     }
 }
 === builders/stages.rs
@@ -1471,7 +1466,7 @@ pub struct NeedsPartySubID;
             let package = package_of(spec);
 
             let code = file(&package, "messages/logon.rs");
-            assert!(code.contains("pub struct Logon(RawMessage);"));
+            assert!(code.contains("pub struct Logon(pub(in super::super) RawMessage);"));
             assert!(code.contains("pub struct LogonMsgTypes<'a>"));
             assert!(
                 code.contains("self.0.get_group(&LogonMsgTypes::TABLE, &Self::known_tags().get())")

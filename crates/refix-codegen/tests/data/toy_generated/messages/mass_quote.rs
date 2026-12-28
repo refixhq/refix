@@ -6,7 +6,7 @@ use refix_message::{GroupTable, Instances, Invalid, LazyKnownTags, RawMessage, R
 use super::super::components::{Header, Instrument, SecAltIDGrp, Trailer};
 
 /// The `MassQuote` (35=i) message.
-pub struct MassQuote(RawMessage);
+pub struct MassQuote(pub(in super::super) RawMessage);
 
 impl MassQuote {
     pub const MSG_TYPE: &str = "i";
@@ -17,10 +17,6 @@ impl MassQuote {
             &[Header::known_tags(), Trailer::known_tags(), MassQuoteQuoteSets::known_tags()],
         );
         &TAGS
-    }
-
-    pub fn from_raw(raw: RawMessage) -> Self {
-        Self(raw)
     }
 
     pub fn raw(&self) -> &RawMessage {

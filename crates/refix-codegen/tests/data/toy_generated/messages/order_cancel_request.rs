@@ -7,7 +7,7 @@ use super::super::components::{CommissionData, Header, Instrument, OrderQtyData,
 use super::super::enums::OrdType;
 
 /// The `OrderCancelRequest` (35=F) message.
-pub struct OrderCancelRequest(RawMessage);
+pub struct OrderCancelRequest(pub(in super::super) RawMessage);
 
 impl OrderCancelRequest {
     pub const MSG_TYPE: &str = "F";
@@ -21,10 +21,6 @@ impl OrderCancelRequest {
             ],
         );
         &TAGS
-    }
-
-    pub fn from_raw(raw: RawMessage) -> Self {
-        Self(raw)
     }
 
     pub fn raw(&self) -> &RawMessage {
