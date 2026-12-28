@@ -53,7 +53,7 @@ pub struct SecAltIDGrpBuilder<'a, Stage = Ready>(
 impl<'a, Stage> SecAltIDGrpBuilder<'a, Stage> {
     /// Copies the fields of `source`.
     pub fn copy_from(self, source: SecAltIDGrp<'_>) -> SecAltIDGrpBuilder<'a> {
-        self.0.copy_known(source.raw(), &SecAltIDGrp::known_tags().get());
+        self.0.copy_known(source.raw(), &SecAltIDGrp::known_tags().get(), &[]);
         SecAltIDGrpBuilder(self.0, PhantomData)
     }
 }

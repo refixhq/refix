@@ -96,7 +96,7 @@ pub struct LogonMsgTypesBuilder<'a, Stage = Ready>(
 impl<'a, Stage> LogonMsgTypesBuilder<'a, Stage> {
     /// Copies the fields of `source`.
     pub fn copy_from(self, source: LogonMsgTypes<'_>) -> LogonMsgTypesBuilder<'a> {
-        self.0.copy_known(source.raw(), &LogonMsgTypes::known_tags().get());
+        self.0.copy_known(source.raw(), &LogonMsgTypes::known_tags().get(), &[]);
         LogonMsgTypesBuilder(self.0, PhantomData)
     }
 }

@@ -14,6 +14,7 @@ use super::views::section_groups;
 use crate::components::components;
 use crate::conversion::Conversion;
 use crate::envelope::Section;
+use crate::flat;
 use crate::groups::{declared_groups, instance_context, member_tags};
 use crate::members::members_given_by_application;
 use crate::namespace::Owner;
@@ -532,7 +533,13 @@ fn emit_component_builder(
         code(name),
         builder.name,
     )];
-    items.push(emit_copy(&builder, name, imports));
+    items.push(emit_copy(
+        &builder,
+        name,
+        component.members(),
+        names,
+        imports,
+    ));
     if starts_instance {
         items.extend(emit_instance_start(
             component, &builder, &required, names, imports,
@@ -592,7 +599,7 @@ fn emit_header_builder(
         &builder,
         &[],
         members,
-        Some(emit_header_copy(imports)),
+        Some(emit_header_copy(dictionary, names, imports)),
         None,
         names,
         imports,
@@ -651,7 +658,7 @@ fn emit_group_builders(
             "/// Writes an instance of {group_docs} into the message being built.\n///\n/// `Stage` is the required member it takes next.\npub struct {}<{BORROWED}, Stage = {READY}>(\n    pub(super) &{BORROWED} mut MessageBuilder,\n    pub(super) PhantomData<Stage>,\n);\n",
             builder.name,
         ),
-        emit_copy(&builder, instance, imports),
+        emit_copy(&builder, instance, group.members(), names, imports),
     ];
     items.extend(emit_setters(
         &builder, &required, &optional, None, start, names, imports,
@@ -663,22 +670,48 @@ fn emit_group_builders(
 /// The impl that copies the component or group instance named `part`, at every stage.
 ///
 /// The stage that the builder of a component starts at depends on what holds the component.
-fn emit_copy(builder: &Builder, part: &str, imports: &mut Imports) -> String {
-    imports.root.insert(part.to_owned());
+fn emit_copy<'a>(
+    builder: &Builder,
+    part: &str,
+    members: impl Iterator<Item = dictionary::Member<'a>>,
+    names: &Names,
+    imports: &mut Imports,
+) -> String {
     let name = &builder.name;
     let ready = builder.at(READY, BORROWED);
+    let copy = emit_copy_call(part, members, names, imports);
     format!(
-        "impl<{BORROWED}, Stage> {name}<{BORROWED}, Stage> {{\n    /// Copies the fields of `source`.\n    pub fn copy_from(self, source: {part}<'_>) -> {ready} {{\n        self.0.copy_known(source.raw(), &{part}::known_tags().get());\n        {name}(self.0, PhantomData)\n    }}\n}}\n"
+        "impl<{BORROWED}, Stage> {name}<{BORROWED}, Stage> {{\n    /// Copies the fields of `source`.\n    pub fn copy_from(self, source: {part}<'_>) -> {ready} {{\n{copy}        {name}(self.0, PhantomData)\n    }}\n}}\n"
     )
 }
 
 /// The method that copies the header.
-fn emit_header_copy(imports: &mut Imports) -> String {
+fn emit_header_copy(dictionary: &Dictionary, names: &Names, imports: &mut Imports) -> String {
     let header = Section::Header.type_name();
-    imports.root.insert(header.to_owned());
+    let copy = emit_copy_call(header, dictionary.header(), names, imports);
     format!(
-        "    /// Copies the fields of `source` that an application gives.\n    pub fn copy_from(self, source: {header}<'_>) -> Self {{\n        self.0.copy_known(source.raw(), &{header}::known_tags().get());\n        self\n    }}\n"
+        "    /// Copies the fields of `source` that an application gives.\n    pub fn copy_from(self, source: {header}<'_>) -> Self {{\n{copy}        self\n    }}\n"
     )
+}
+
+/// The call that copies the part named `part`, whose members are `members`.
+fn emit_copy_call<'a>(
+    part: &str,
+    members: impl Iterator<Item = dictionary::Member<'a>>,
+    names: &Names,
+    imports: &mut Imports,
+) -> String {
+    imports.root.insert(part.to_owned());
+    let mut group_tables = Vec::new();
+    for member in flat::members(members) {
+        if let flat::Member::Group(group) = member {
+            let group_type = names.group_type(group);
+            imports.root.insert(group_type.to_owned());
+            group_tables.push(format!("{group_type}::TABLE"));
+        }
+    }
+    let head = format!("self.0.copy_known(source.raw(), &{part}::known_tags().get(), ");
+    indent(&slice(&head, &group_tables, ");", MAX_WIDTH - 8), 2)
 }
 
 /// The impls of a builder's setters: that of a `required` member at each stage, then those of
@@ -1278,7 +1311,7 @@ mod tests {
         let code = code_with_components("Instrument");
 
         assert!(code.contains(
-            "impl<'a, Stage> InstrumentBuilder<'a, Stage> {\n    /// Copies the fields of `source`.\n    pub fn copy_from(self, source: Instrument<'_>) -> InstrumentBuilder<'a> {\n        self.0.copy_known(source.raw(), &Instrument::known_tags().get());\n        InstrumentBuilder(self.0, PhantomData)\n    }\n}\n"
+            "impl<'a, Stage> InstrumentBuilder<'a, Stage> {\n    /// Copies the fields of `source`.\n    pub fn copy_from(self, source: Instrument<'_>) -> InstrumentBuilder<'a> {\n        self.0.copy_known(source.raw(), &Instrument::known_tags().get(), &[SecAltIDGrp::TABLE]);\n        InstrumentBuilder(self.0, PhantomData)\n    }\n}\n"
         ));
     }
 
@@ -1463,7 +1496,7 @@ mod tests {
             "use refix_message::{IntoOption, MessageBuilder, Tag};\n\nuse super::super::Header;\n\n/// Writes the header fields"
         ));
         assert!(header.code.contains(
-            "impl HeaderBuilder<'_> {\n    /// The `SenderSubID` (50) field.\n    #[doc(alias = \"SenderSubID\")]\n    pub fn sender_sub_id<'a>(self, value: impl IntoOption<&'a str>) -> Self {\n        self.0.write_str(Tag(50), value);\n        self\n    }\n\n    /// Copies the fields of `source` that an application gives.\n    pub fn copy_from(self, source: Header<'_>) -> Self {\n        self.0.copy_known(source.raw(), &Header::known_tags().get());\n        self\n    }\n}\n"
+            "impl HeaderBuilder<'_> {\n    /// The `SenderSubID` (50) field.\n    #[doc(alias = \"SenderSubID\")]\n    pub fn sender_sub_id<'a>(self, value: impl IntoOption<&'a str>) -> Self {\n        self.0.write_str(Tag(50), value);\n        self\n    }\n\n    /// Copies the fields of `source` that an application gives.\n    pub fn copy_from(self, source: Header<'_>) -> Self {\n        self.0.copy_known(source.raw(), &Header::known_tags().get(), &[]);\n        self\n    }\n}\n"
         ));
     }
 

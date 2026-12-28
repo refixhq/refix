@@ -5,7 +5,7 @@ use std::marker::PhantomData;
 
 use refix_message::{GroupBuilder, IntoOption, MessageBuilder, Tag};
 
-use super::super::{Parties, PartyRole};
+use super::super::{Parties, PartyRole, PtysSubGrp};
 use super::PtysSubGrpInstancesBuilder;
 use super::stages::{NeedsPartyID, Ready};
 
@@ -54,7 +54,7 @@ pub struct PartiesBuilder<'a, Stage = Ready>(
 impl<'a, Stage> PartiesBuilder<'a, Stage> {
     /// Copies the fields of `source`.
     pub fn copy_from(self, source: Parties<'_>) -> PartiesBuilder<'a> {
-        self.0.copy_known(source.raw(), &Parties::known_tags().get());
+        self.0.copy_known(source.raw(), &Parties::known_tags().get(), &[PtysSubGrp::TABLE]);
         PartiesBuilder(self.0, PhantomData)
     }
 }

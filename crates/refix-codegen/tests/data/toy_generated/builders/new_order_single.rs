@@ -194,7 +194,7 @@ pub struct NewOrderSingleUnderlyingsBuilder<'a, Stage = Ready>(
 impl<'a, Stage> NewOrderSingleUnderlyingsBuilder<'a, Stage> {
     /// Copies the fields of `source`.
     pub fn copy_from(self, source: NewOrderSingleUnderlyings<'_>) -> NewOrderSingleUnderlyingsBuilder<'a> {
-        self.0.copy_known(source.raw(), &NewOrderSingleUnderlyings::known_tags().get());
+        self.0.copy_known(source.raw(), &NewOrderSingleUnderlyings::known_tags().get(), &[]);
         NewOrderSingleUnderlyingsBuilder(self.0, PhantomData)
     }
 }

@@ -33,7 +33,7 @@ impl HeaderBuilder<'_> {
 
     /// Copies the fields of `source` that an application gives.
     pub fn copy_from(self, source: Header<'_>) -> Self {
-        self.0.copy_known(source.raw(), &Header::known_tags().get());
+        self.0.copy_known(source.raw(), &Header::known_tags().get(), &[HeaderHops::TABLE]);
         self
     }
 }
@@ -83,7 +83,7 @@ pub struct HeaderHopsBuilder<'a, Stage = Ready>(
 impl<'a, Stage> HeaderHopsBuilder<'a, Stage> {
     /// Copies the fields of `source`.
     pub fn copy_from(self, source: HeaderHops<'_>) -> HeaderHopsBuilder<'a> {
-        self.0.copy_known(source.raw(), &HeaderHops::known_tags().get());
+        self.0.copy_known(source.raw(), &HeaderHops::known_tags().get(), &[]);
         HeaderHopsBuilder(self.0, PhantomData)
     }
 }

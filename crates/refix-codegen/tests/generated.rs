@@ -1081,7 +1081,7 @@ fn an_instance_that_is_given_its_first_field_twice_is_refused() {
 
     assert_eq!(
         built.err(),
-        Some(WriteError::RepeatedDelimiter { tag: Tag(311) })
+        Some(WriteError::RepeatedField { tag: Tag(311) })
     );
 }
 
@@ -1195,6 +1195,35 @@ fn a_component_is_copied_from_a_message_that_was_read() {
     assert_eq!(
         request.to_string(),
         "41=ORDER-1|11=ORDER-2|55=ACME|454=1|455=ALT|40=2|38=100"
+    );
+}
+
+#[test]
+fn a_member_set_twice_is_refused() {
+    let built = NewOrderSingle::builder()
+        .cl_ord_id("ORDER-1")
+        .price(100)
+        .price(200)
+        .build();
+
+    assert_eq!(
+        built.err(),
+        Some(WriteError::RepeatedField { tag: Tag(44) })
+    );
+}
+
+#[test]
+fn a_member_set_after_its_component_was_copied_is_refused() {
+    let received = received_order("35=D|11=ORDER-1|55=ACME|454=2|455=ALT-1|455=ALT-2|");
+
+    let built = NewOrderSingle::builder()
+        .cl_ord_id("ORDER-2")
+        .instrument(|instrument| instrument.copy_from(received.instrument()).symbol("INIT"))
+        .build();
+
+    assert_eq!(
+        built.err(),
+        Some(WriteError::RepeatedField { tag: Tag(55) })
     );
 }
 

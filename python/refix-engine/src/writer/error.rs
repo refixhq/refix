@@ -112,7 +112,7 @@ pub(crate) fn to_py_err(error: CoreWriteError) -> PyErr {
     | CoreWriteError::ReservedTag { tag }
     | CoreWriteError::SessionTag { tag }
     | CoreWriteError::MissingDelimiter { tag }
-    | CoreWriteError::RepeatedDelimiter { tag }
+    | CoreWriteError::RepeatedField { tag }
     | CoreWriteError::EmptyGroup { tag }) = error;
     WriteError::new_err((tag.0, error.to_string()))
 }

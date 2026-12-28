@@ -19,7 +19,7 @@ pub struct SecurityXMLBuilder<'a, Stage = Ready>(
 impl<'a, Stage> SecurityXMLBuilder<'a, Stage> {
     /// Copies the fields of `source`.
     pub fn copy_from(self, source: SecurityXML<'_>) -> SecurityXMLBuilder<'a> {
-        self.0.copy_known(source.raw(), &SecurityXML::known_tags().get());
+        self.0.copy_known(source.raw(), &SecurityXML::known_tags().get(), &[]);
         SecurityXMLBuilder(self.0, PhantomData)
     }
 }

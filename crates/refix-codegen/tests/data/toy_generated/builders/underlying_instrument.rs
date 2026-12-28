@@ -19,7 +19,7 @@ pub struct UnderlyingInstrumentBuilder<'a, Stage = Ready>(
 impl<'a, Stage> UnderlyingInstrumentBuilder<'a, Stage> {
     /// Copies the fields of `source`.
     pub fn copy_from(self, source: UnderlyingInstrument<'_>) -> UnderlyingInstrumentBuilder<'a> {
-        self.0.copy_known(source.raw(), &UnderlyingInstrument::known_tags().get());
+        self.0.copy_known(source.raw(), &UnderlyingInstrument::known_tags().get(), &[]);
         UnderlyingInstrumentBuilder(self.0, PhantomData)
     }
 }
