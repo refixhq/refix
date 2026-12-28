@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0](https://github.com/refixhq/refix/compare/refix-message-v0.8.1...refix-message-v0.9.0) - 2026-12-28
+
+### Added
+
+- *(message)* [**breaking**] refuse a field that is set twice ([#288](https://github.com/refixhq/refix/pull/288))
+
 ## [0.8.1](https://github.com/refixhq/refix/compare/refix-message-v0.8.0...refix-message-v0.8.1) - 2026-12-27
 
 ### Other

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.2](https://github.com/refixhq/refix/compare/refix-v0.5.1...refix-v0.5.2) - 2026-12-28
+
+### Other
+
+- take FIX 5.0 packages off the roadmap ([#285](https://github.com/refixhq/refix/pull/285))
+
 ## [0.5.1](https://github.com/refixhq/refix/compare/refix-v0.5.0...refix-v0.5.1) - 2026-12-27
 
 ### Other

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.0](https://github.com/refixhq/refix/compare/python-v0.19.1...python-v0.20.0) - 2026-12-28
+
+### Added
+
+- *(message)* [**breaking**] refuse a field that is set twice ([#288](https://github.com/refixhq/refix/pull/288))
+
 ## [0.19.1](https://github.com/refixhq/refix/compare/python-v0.19.0...python-v0.19.1) - 2026-12-27
 
 ### Other
