@@ -145,7 +145,7 @@ impl NewOrderSingleBuilder {
 
     /// Returns the message, or the first field or group that could not be written.
     pub fn build(self) -> Result<NewOrderSingle, WriteError> {
-        self.0.finish().map(NewOrderSingle::from_raw)
+        self.0.finish().map(NewOrderSingle)
     }
 }
 

@@ -17,9 +17,7 @@ pub(super) fn emit_dispatch(dictionary: &Dictionary) -> Option<String> {
     let arms: String = names
         .iter()
         .map(|name| {
-            format!(
-                "            Ok(Some({name}::MSG_TYPE)) => Self::{name}({name}::from_raw(raw)),\n"
-            )
+            format!("            Ok(Some({name}::MSG_TYPE)) => Self::{name}({name}(raw)),\n")
         })
         .collect();
     let printing_arms = |printer: &str| -> String {

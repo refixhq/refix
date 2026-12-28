@@ -80,6 +80,27 @@ fn frame(body: &str) -> Bytes {
     Bytes::from(bytes)
 }
 
+fn read_order(raw: RawMessage) -> NewOrderSingle {
+    let Message::NewOrderSingle(order) = Message::from_raw(raw) else {
+        panic!("expected a NewOrderSingle");
+    };
+    order
+}
+
+fn read_quote(raw: RawMessage) -> MassQuote {
+    let Message::MassQuote(quote) = Message::from_raw(raw) else {
+        panic!("expected a MassQuote");
+    };
+    quote
+}
+
+fn read_logon(raw: RawMessage) -> Logon {
+    let Message::Logon(logon) = Message::from_raw(raw) else {
+        panic!("expected a Logon");
+    };
+    logon
+}
+
 #[test]
 fn typed_reads_over_a_tokenized_frame() {
     let raw = Tokenizer::default()
@@ -88,7 +109,7 @@ fn typed_reads_over_a_tokenized_frame() {
         ))
         .unwrap();
 
-    let order = NewOrderSingle::from_raw(raw);
+    let order = read_order(raw);
 
     assert_eq!(NewOrderSingle::MSG_TYPE, "D");
     assert_eq!(order.raw().get(Tag(35)), Some(b"D".as_slice()));
@@ -145,7 +166,7 @@ fn a_message_prints_its_name_and_wire_form() {
         .tokenize(frame("35=D|11=ORDER-1|"))
         .unwrap();
     let wire = raw.to_string();
-    let order = NewOrderSingle::from_raw(raw);
+    let order = read_order(raw);
 
     assert_eq!(order.to_string(), wire);
     assert_eq!(format!("{order:?}"), format!("NewOrderSingle({wire})"));
@@ -188,7 +209,7 @@ fn a_message_lends_its_fields_by_reference_and_gives_them_by_value() {
         .tokenize(frame("35=D|11=ORDER-1|"))
         .unwrap();
     let wire = raw.to_string();
-    let order = NewOrderSingle::from_raw(raw);
+    let order = read_order(raw);
 
     let (msg_type, fields) = outbound(&order);
     assert_eq!(msg_type, "D");
@@ -229,7 +250,7 @@ fn an_absent_field_reads_as_none() {
         .tokenize(frame("35=D|11=ORDER-1|"))
         .unwrap();
 
-    let order = NewOrderSingle::from_raw(raw);
+    let order = read_order(raw);
 
     assert_eq!(order.order_qty_data().order_qty(), Ok(None));
     assert_eq!(order.price(), Ok(None));
@@ -246,7 +267,7 @@ fn an_optional_field_can_be_required() {
         .tokenize(frame("35=D|44=101.25|"))
         .unwrap();
 
-    let order = NewOrderSingle::from_raw(raw);
+    let order = read_order(raw);
 
     assert_eq!(order.price().required(), Ok(Decimal::new(10125, -2)));
     assert_eq!(
@@ -259,7 +280,7 @@ fn an_optional_field_can_be_required() {
 fn an_absent_required_field_reads_as_missing() {
     let raw = Tokenizer::default().tokenize(frame("35=D|40=1|")).unwrap();
 
-    let order = NewOrderSingle::from_raw(raw);
+    let order = read_order(raw);
 
     assert_eq!(order.cl_ord_id(), Err(ReadError::Missing { tag: Tag(11) }));
 }
@@ -268,7 +289,7 @@ fn an_absent_required_field_reads_as_missing() {
 fn a_negative_sequence_number_reads_as_an_error() {
     let raw = Tokenizer::default().tokenize(frame("35=D|34=-7|")).unwrap();
 
-    let order = NewOrderSingle::from_raw(raw);
+    let order = read_order(raw);
 
     assert_eq!(
         order.header().msg_seq_num(),
@@ -280,7 +301,7 @@ fn a_negative_sequence_number_reads_as_an_error() {
 fn an_unrecognized_enum_value_is_representable() {
     let raw = Tokenizer::default().tokenize(frame("35=D|40=X|")).unwrap();
 
-    let order = NewOrderSingle::from_raw(raw);
+    let order = read_order(raw);
 
     assert_eq!(order.ord_type(), Ok(Some(OrdType::Unrecognized("X"))));
 }
@@ -291,7 +312,7 @@ fn a_malformed_value_reads_as_an_error() {
         .tokenize(frame("35=D|38=12x3|"))
         .unwrap();
 
-    let order = NewOrderSingle::from_raw(raw);
+    let order = read_order(raw);
 
     assert_eq!(order.order_qty_data().order_qty(), Err(Invalid));
 }
@@ -304,7 +325,7 @@ fn typed_reads_over_groups() {
         ))
         .unwrap();
 
-    let order = NewOrderSingle::from_raw(raw);
+    let order = read_order(raw);
     let parties = order.party_ids().unwrap();
 
     let ids: Vec<&str> = parties
@@ -327,7 +348,7 @@ fn an_absent_group_reads_as_empty() {
         .tokenize(frame("35=D|11=ORDER-1|"))
         .unwrap();
 
-    let order = NewOrderSingle::from_raw(raw);
+    let order = read_order(raw);
 
     assert!(order.party_ids().unwrap().is_empty());
 }
@@ -341,8 +362,8 @@ fn an_optional_group_can_be_required() {
         .tokenize(frame("35=D|453=1|448=AL|"))
         .unwrap();
 
-    let absent = NewOrderSingle::from_raw(absent);
-    let present = NewOrderSingle::from_raw(present);
+    let absent = read_order(absent);
+    let present = read_order(present);
 
     assert_eq!(
         absent.party_ids().required().err(),
@@ -357,7 +378,7 @@ fn an_absent_required_group_reads_as_missing() {
         .tokenize(frame("35=i|117=Q1|"))
         .unwrap();
 
-    let quote = MassQuote::from_raw(raw);
+    let quote = read_quote(raw);
 
     assert_eq!(
         quote.quote_sets().err(),
@@ -371,7 +392,7 @@ fn a_required_group_with_a_count_of_zero_reads_as_empty() {
         .tokenize(frame("35=i|117=Q1|296=0|"))
         .unwrap();
 
-    let quote = MassQuote::from_raw(raw);
+    let quote = read_quote(raw);
 
     assert!(quote.quote_sets().unwrap().is_empty());
 }
@@ -382,7 +403,7 @@ fn a_malformed_group_reads_as_an_error() {
         .tokenize(frame("35=D|453=2|448=AL|38=200|"))
         .unwrap();
 
-    let order = NewOrderSingle::from_raw(raw);
+    let order = read_order(raw);
 
     assert_eq!(order.party_ids().unwrap_err(), Invalid);
 }
@@ -393,7 +414,7 @@ fn a_header_field_after_a_group_ends_it() {
         .tokenize(frame("35=A|384=1|372=D|49=SENDER|"))
         .unwrap();
 
-    let logon = Logon::from_raw(raw);
+    let logon = read_logon(raw);
 
     let msg_types = logon.msg_types().unwrap();
     assert_eq!(msg_types.get(0).unwrap().raw().get(Tag(49)), None);
@@ -407,7 +428,7 @@ fn reads_the_header_and_trailer() {
         ))
         .unwrap();
 
-    let order = NewOrderSingle::from_raw(raw);
+    let order = read_order(raw);
 
     assert_eq!(order.header().begin_string(), Ok("FIX.4.4"));
     assert_eq!(order.header().msg_seq_num(), Ok(7));
@@ -442,7 +463,7 @@ fn a_message_header_ends_its_groups_where_the_body_starts() {
         .tokenize(frame("35=A|627=2|628=HOP-1|628=HOP-2|384=1|372=D|"))
         .unwrap();
 
-    let logon = Logon::from_raw(raw);
+    let logon = read_logon(raw);
 
     let hops = logon.header().hops().unwrap();
     let hop_ids: Vec<&str> = hops.iter().map(|hop| hop.hop_comp_id().unwrap()).collect();
@@ -469,7 +490,7 @@ fn reads_a_group_declared_in_its_message() {
         .tokenize(frame("35=A|384=2|372=D|372=8|"))
         .unwrap();
 
-    let logon = Logon::from_raw(raw);
+    let logon = read_logon(raw);
 
     let msg_types: Vec<&str> = logon
         .msg_types()
@@ -488,7 +509,7 @@ fn reads_a_group_declared_in_a_group_instance() {
         ))
         .unwrap();
 
-    let quote = MassQuote::from_raw(raw);
+    let quote = read_quote(raw);
 
     let mut entries = Vec::new();
     for set in &quote.quote_sets().unwrap() {
@@ -508,7 +529,7 @@ fn an_absent_group_in_a_group_instance_reads_as_empty() {
         .tokenize(frame("35=i|117=Q1|296=1|302=SET-1|"))
         .unwrap();
 
-    let quote = MassQuote::from_raw(raw);
+    let quote = read_quote(raw);
     let sets = quote.quote_sets().unwrap();
 
     assert!(sets.get(0).unwrap().quote_entries().unwrap().is_empty());
@@ -520,7 +541,7 @@ fn a_group_type_is_named_after_what_declares_it() {
         .tokenize(frame("35=i|117=Q1|296=1|302=SET-1|295=1|299=E1|"))
         .unwrap();
 
-    let quote = MassQuote::from_raw(raw);
+    let quote = read_quote(raw);
     let sets = quote.quote_sets().unwrap();
     let set: toy::MassQuoteQuoteSets<'_> = sets.get(0).unwrap();
     let entries = set.quote_entries().unwrap();
@@ -535,7 +556,7 @@ fn reads_a_component_through_its_view() {
         .tokenize(frame("35=D|11=ORDER-1|55=ACME|1186=schema.xsd|38=200|"))
         .unwrap();
 
-    let order = NewOrderSingle::from_raw(raw);
+    let order = read_order(raw);
 
     assert_eq!(order.instrument().symbol(), Ok(Some("ACME")));
     assert_eq!(order.order_qty_data().order_qty(), Ok(Some(200)));
@@ -554,7 +575,7 @@ fn a_value_outlives_the_view_it_was_read_through() {
         .tokenize(frame("35=D|11=ORDER-1|55=ACME|"))
         .unwrap();
 
-    let order = NewOrderSingle::from_raw(raw);
+    let order = read_order(raw);
 
     assert_eq!(symbol_of(order.instrument()), Some("ACME"));
 }
@@ -567,7 +588,7 @@ fn a_view_reads_the_groups_of_its_component() {
         ))
         .unwrap();
 
-    let order = NewOrderSingle::from_raw(raw);
+    let order = read_order(raw);
     let alt_ids: Vec<&str> = order
         .instrument()
         .security_alt_id()
@@ -588,7 +609,7 @@ fn a_group_instance_reaches_a_component_through_its_view() {
         ))
         .unwrap();
 
-    let quote = MassQuote::from_raw(raw);
+    let quote = read_quote(raw);
     let sets = quote.quote_sets().unwrap();
     let entries = sets.get(0).unwrap().quote_entries().unwrap();
     let symbols: Vec<Option<&str>> = entries
@@ -609,7 +630,7 @@ fn a_group_instance_and_its_view_read_a_field_they_both_list() {
         .tokenize(frame("35=i|117=Q1|296=1|302=SET-1|295=1|299=E1|55=ACME|"))
         .unwrap();
 
-    let quote = MassQuote::from_raw(raw);
+    let quote = read_quote(raw);
     let sets = quote.quote_sets().unwrap();
     let entries = sets.get(0).unwrap().quote_entries().unwrap();
     let entry = entries.get(0).unwrap();
@@ -626,7 +647,7 @@ fn a_view_prints_the_fields_of_its_component() {
         ))
         .unwrap();
 
-    let order = NewOrderSingle::from_raw(raw);
+    let order = read_order(raw);
 
     assert_eq!(
         format!("{:?}", order.instrument()),
@@ -650,7 +671,7 @@ fn a_view_in_a_group_instance_prints_that_instance_alone() {
         ))
         .unwrap();
 
-    let quote = MassQuote::from_raw(raw);
+    let quote = read_quote(raw);
     let sets = quote.quote_sets().unwrap();
     let entries = sets.get(0).unwrap().quote_entries().unwrap();
 
@@ -681,7 +702,7 @@ fn a_group_reads_the_same_after_a_warm_up() {
         .tokenize(frame("35=D|453=2|448=AL|448=BOB|"))
         .unwrap();
 
-    let order = NewOrderSingle::from_raw(raw);
+    let order = read_order(raw);
 
     assert_eq!(order.party_ids().unwrap().len(), 2);
 }
@@ -692,7 +713,7 @@ fn a_group_instance_prints_its_own_fields() {
         .tokenize(frame("35=D|453=2|448=AL|802=1|523=S1|448=BOB|"))
         .unwrap();
 
-    let order = NewOrderSingle::from_raw(raw);
+    let order = read_order(raw);
     let parties = order.party_ids().unwrap();
     let first = parties.get(0).unwrap();
     let sub_ids = first.party_sub_ids().unwrap();
@@ -711,7 +732,7 @@ fn a_header_and_a_trailer_print_their_own_fields() {
         .tokenize(frame("35=D|49=SENDER|627=1|628=HOP-1|11=ORDER-1|"))
         .unwrap();
 
-    let order = NewOrderSingle::from_raw(raw);
+    let order = read_order(raw);
 
     assert_eq!(
         format!("{:?}", order.header()),
@@ -728,7 +749,7 @@ fn an_int_coded_enum_reads_by_value() {
         ))
         .unwrap();
 
-    let order = NewOrderSingle::from_raw(raw);
+    let order = read_order(raw);
 
     let roles: Vec<Option<PartyRole>> = order
         .party_ids()
@@ -753,7 +774,7 @@ fn a_non_integer_int_coded_enum_is_an_error() {
         .tokenize(frame("35=D|453=1|448=AL|452=X|"))
         .unwrap();
 
-    let order = NewOrderSingle::from_raw(raw);
+    let order = read_order(raw);
     let parties = order.party_ids().unwrap();
 
     assert_eq!(parties.get(0).unwrap().party_role(), Err(Invalid));
@@ -765,7 +786,7 @@ fn a_multiple_value_field_reads_every_value() {
         .tokenize(frame("35=D|18=1 6 Z|"))
         .unwrap();
 
-    let order = NewOrderSingle::from_raw(raw);
+    let order = read_order(raw);
     let exec_inst = order.exec_inst().unwrap().unwrap();
 
     let values: Vec<ExecInst<'_>> = exec_inst.iter().collect();
@@ -786,7 +807,7 @@ fn a_multiple_value_field_without_listed_values_reads_text() {
         .tokenize(frame("35=D|1035=ADD AON|"))
         .unwrap();
 
-    let order = NewOrderSingle::from_raw(raw);
+    let order = read_order(raw);
     let values: Vec<&str> = order
         .desk_order_handling_inst()
         .unwrap()
@@ -803,7 +824,7 @@ fn badly_spaced_multiple_values_are_an_error() {
         .tokenize(frame("35=D|18=1  6|"))
         .unwrap();
 
-    let order = NewOrderSingle::from_raw(raw);
+    let order = read_order(raw);
 
     assert_eq!(order.exec_inst().unwrap_err(), Invalid);
 }
@@ -1153,7 +1174,7 @@ fn build_returns_the_first_value_that_could_not_be_written() {
 /// The order in the frame around the `|`-delimited `body`.
 fn received_order(body: &str) -> NewOrderSingle {
     let raw = Tokenizer::default().tokenize(frame(body)).unwrap();
-    NewOrderSingle::from_raw(raw)
+    read_order(raw)
 }
 
 #[test]

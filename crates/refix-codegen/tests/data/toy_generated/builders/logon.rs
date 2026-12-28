@@ -47,7 +47,7 @@ impl LogonBuilder {
 
     /// Returns the message, or the first field or group that could not be written.
     pub fn build(self) -> Result<Logon, WriteError> {
-        self.0.finish().map(Logon::from_raw)
+        self.0.finish().map(Logon)
     }
 }
 

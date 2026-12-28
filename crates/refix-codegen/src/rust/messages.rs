@@ -5,6 +5,7 @@ use super::components::emit_component_accessor;
 use super::docs::{code, member_docs, plain};
 use super::groups::{KNOWN_TAGS, emit_group, emit_group_accessor, emit_known_tags};
 use super::layout::indent;
+use super::modules::SHARED;
 use super::names::Names;
 use super::views::emit_view_accessor;
 use crate::conversion::Conversion;
@@ -38,7 +39,7 @@ pub(super) fn walks_groups(message: dictionary::Message<'_>, envelope: &Envelope
 
 fn emit_message_struct(message: dictionary::Message<'_>) -> String {
     format!(
-        "/// The {} (35={}) message.\npub struct {}(RawMessage);\n",
+        "/// The {} (35={}) message.\npub struct {}({SHARED} RawMessage);\n",
         code(message.name()),
         plain(message.msg_type()),
         message.name()
@@ -60,10 +61,7 @@ fn emit_message_impl(
             1,
         ));
     }
-    members.extend([
-        "    pub fn from_raw(raw: RawMessage) -> Self {\n        Self(raw)\n    }\n".to_owned(),
-        "    pub fn raw(&self) -> &RawMessage {\n        &self.0\n    }\n".to_owned(),
-    ]);
+    members.push("    pub fn raw(&self) -> &RawMessage {\n        &self.0\n    }\n".to_owned());
     for section in &envelope.sections {
         members.push(emit_view_accessor(*section, envelope));
     }

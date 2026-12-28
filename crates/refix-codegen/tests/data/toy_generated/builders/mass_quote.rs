@@ -58,7 +58,7 @@ impl MassQuoteBuilder<NeedsQuoteSets> {
 impl MassQuoteBuilder {
     /// Returns the message, or the first field or group that could not be written.
     pub fn build(self) -> Result<MassQuote, WriteError> {
-        self.0.finish().map(MassQuote::from_raw)
+        self.0.finish().map(MassQuote)
     }
 }
 

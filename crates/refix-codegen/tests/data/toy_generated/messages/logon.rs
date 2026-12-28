@@ -6,7 +6,7 @@ use refix_message::{GroupTable, Instances, Invalid, LazyKnownTags, RawMessage, R
 use super::super::components::{Header, Trailer};
 
 /// The `Logon` (35=A) message.
-pub struct Logon(RawMessage);
+pub struct Logon(pub(in super::super) RawMessage);
 
 impl Logon {
     pub const MSG_TYPE: &str = "A";
@@ -17,10 +17,6 @@ impl Logon {
             &[Header::known_tags(), Trailer::known_tags(), LogonMsgTypes::known_tags()],
         );
         &TAGS
-    }
-
-    pub fn from_raw(raw: RawMessage) -> Self {
-        Self(raw)
     }
 
     pub fn raw(&self) -> &RawMessage {
