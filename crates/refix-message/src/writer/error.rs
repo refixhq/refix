@@ -16,8 +16,8 @@ pub enum WriteError {
     SessionTag { tag: Tag },
     /// An instance of a group does not start with its delimiter.
     MissingDelimiter { tag: Tag },
-    /// An instance of a group holds its delimiter twice.
-    RepeatedDelimiter { tag: Tag },
+    /// The field is given twice, not counting the instances of a group.
+    RepeatedField { tag: Tag },
     /// A required group has no instances.
     EmptyGroup { tag: Tag },
 }
@@ -35,12 +35,7 @@ impl fmt::Display for WriteError {
             WriteError::MissingDelimiter { tag } => {
                 write!(f, "a group instance does not start with field {tag}")
             }
-            WriteError::RepeatedDelimiter { tag } => {
-                write!(
-                    f,
-                    "a group instance holds field {tag}, which starts it, twice"
-                )
-            }
+            WriteError::RepeatedField { tag } => write!(f, "field {tag} is given twice"),
             WriteError::EmptyGroup { tag } => write!(f, "group {tag} has no instances"),
         }
     }
@@ -80,8 +75,8 @@ mod tests {
                 "a group instance does not start with field 448",
             ),
             (
-                WriteError::RepeatedDelimiter { tag: Tag(448) },
-                "a group instance holds field 448, which starts it, twice",
+                WriteError::RepeatedField { tag: Tag(44) },
+                "field 44 is given twice",
             ),
             (
                 WriteError::EmptyGroup { tag: Tag(146) },

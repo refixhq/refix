@@ -19,7 +19,7 @@ pub struct OrderQtyDataBuilder<'a, Stage = Ready>(
 impl<'a, Stage> OrderQtyDataBuilder<'a, Stage> {
     /// Copies the fields of `source`.
     pub fn copy_from(self, source: OrderQtyData<'_>) -> OrderQtyDataBuilder<'a> {
-        self.0.copy_known(source.raw(), &OrderQtyData::known_tags().get());
+        self.0.copy_known(source.raw(), &OrderQtyData::known_tags().get(), &[]);
         OrderQtyDataBuilder(self.0, PhantomData)
     }
 }

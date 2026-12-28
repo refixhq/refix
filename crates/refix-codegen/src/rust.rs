@@ -1234,7 +1234,7 @@ use std::marker::PhantomData;
 
 use refix_message::{GroupBuilder, MessageBuilder, Tag};
 
-use super::super::Parties;
+use super::super::{Parties, PtysSubGrp};
 use super::PtysSubGrpInstancesBuilder;
 use super::stages::{NeedsPartyID, Ready};
 
@@ -1283,7 +1283,7 @@ pub struct PartiesBuilder<'a, Stage = Ready>(
 impl<'a, Stage> PartiesBuilder<'a, Stage> {
     /// Copies the fields of `source`.
     pub fn copy_from(self, source: Parties<'_>) -> PartiesBuilder<'a> {
-        self.0.copy_known(source.raw(), &Parties::known_tags().get());
+        self.0.copy_known(source.raw(), &Parties::known_tags().get(), &[PtysSubGrp::TABLE]);
         PartiesBuilder(self.0, PhantomData)
     }
 }
@@ -1364,7 +1364,7 @@ pub struct PtysSubGrpBuilder<'a, Stage = Ready>(
 impl<'a, Stage> PtysSubGrpBuilder<'a, Stage> {
     /// Copies the fields of `source`.
     pub fn copy_from(self, source: PtysSubGrp<'_>) -> PtysSubGrpBuilder<'a> {
-        self.0.copy_known(source.raw(), &PtysSubGrp::known_tags().get());
+        self.0.copy_known(source.raw(), &PtysSubGrp::known_tags().get(), &[]);
         PtysSubGrpBuilder(self.0, PhantomData)
     }
 }

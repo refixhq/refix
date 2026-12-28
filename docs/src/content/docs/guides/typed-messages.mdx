@@ -478,8 +478,8 @@ order above.
 		| A component                            | A closure that sets its fields                            |
 		| A group                                | A closure that adds its instances                         |
 
-		A value that cannot be written, such as empty text, is a `WriteError` from `build`, which names the tag. A date
-		or time that does not exist is an `OutOfRange` error where it is made:
+		A value that cannot be written, such as empty text, is a `WriteError` from `build`, which names the tag. So is a
+		field that is set twice. A date or time that does not exist is an `OutOfRange` error where it is made:
 
 		```rust
 		.settl_date(Date::new(2026, 11, 5)?)

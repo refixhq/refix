@@ -20,7 +20,7 @@ pub struct CommissionDataBuilder<'a, Stage = Ready>(
 impl<'a, Stage> CommissionDataBuilder<'a, Stage> {
     /// Copies the fields of `source`.
     pub fn copy_from(self, source: CommissionData<'_>) -> CommissionDataBuilder<'a> {
-        self.0.copy_known(source.raw(), &CommissionData::known_tags().get());
+        self.0.copy_known(source.raw(), &CommissionData::known_tags().get(), &[]);
         CommissionDataBuilder(self.0, PhantomData)
     }
 }

@@ -58,6 +58,11 @@ impl<'a> GroupTable<'a> {
             nested,
         }
     }
+
+    /// Whether `tag` is that of the count field.
+    pub(crate) fn is_counted_by(&self, tag: Tag) -> bool {
+        self.count_tag == tag
+    }
 }
 
 /// A group table the walker can follow, a [`GroupTable`] or an
@@ -408,6 +413,16 @@ impl<'a> Scope<'a> {
     pub fn walk_group(&self, table: &impl GroupLayout, known: &KnownTags<'_>) -> Option<Walk<'a>> {
         let (count_slot, _) = self.find(table.count_tag(), self.start())?;
         Some(walk(self, count_slot, table, known).0)
+    }
+
+    /// The slot after the group `table` describes, whose count field is at `count_slot`.
+    pub(crate) fn group_end(
+        &self,
+        count_slot: Slot,
+        table: &impl GroupLayout,
+        known: &KnownTags<'_>,
+    ) -> Slot {
+        walk(self, count_slot, table, known).1
     }
 
     /// The group `table` describes, or `Ok(None)` if its count field is

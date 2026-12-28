@@ -53,7 +53,7 @@ pub struct PtysSubGrpBuilder<'a, Stage = Ready>(
 impl<'a, Stage> PtysSubGrpBuilder<'a, Stage> {
     /// Copies the fields of `source`.
     pub fn copy_from(self, source: PtysSubGrp<'_>) -> PtysSubGrpBuilder<'a> {
-        self.0.copy_known(source.raw(), &PtysSubGrp::known_tags().get());
+        self.0.copy_known(source.raw(), &PtysSubGrp::known_tags().get(), &[]);
         PtysSubGrpBuilder(self.0, PhantomData)
     }
 }
