@@ -6,6 +6,17 @@ pub(crate) fn is_application(msg_type: &[u8]) -> bool {
     !matches!(msg_type, b"0" | b"1" | b"2" | b"3" | b"4" | b"5" | b"A")
 }
 
+/// The Heartbeat (35=0) message.
+pub(crate) struct Heartbeat;
+
+impl Heartbeat {
+    pub(crate) const MSG_TYPE: &str = "0";
+
+    pub(crate) fn body(&self) -> RawMessage {
+        FieldWriter::new().finish()
+    }
+}
+
 /// The Logon (35=A) message.
 pub(crate) struct Logon {
     pub(crate) heartbeat_seconds: u32,

@@ -278,7 +278,8 @@ mod tests {
         let reported = effects(session.handle_message(inbound("A"), at(2)));
 
         assert!(matches!(reported[..], [Effect::Report(Event::LoggedOn)]));
-        assert_eq!(session.deadline(), MonotonicTime::LAST);
+        // The next thing due is a heartbeat, 30 seconds after the logon was sent.
+        assert_eq!(session.deadline(), at(31).monotonic);
     }
 
     #[test]
