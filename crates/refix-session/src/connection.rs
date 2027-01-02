@@ -1,5 +1,5 @@
 use crate::header::Header;
-use crate::messages::{self, GapFill, Heartbeat, Logon, Reject, ResendRequest};
+use crate::messages::{self, GapFill, Heartbeat, Logon, Reject, ResendRequest, TestRequest};
 use crate::{
     Effect, Effects, Event, MonotonicTime, Now, RejectError, RejectReason, SendError, SessionConfig,
 };
@@ -87,7 +87,8 @@ impl Connection {
                 self.phase = Phase::Ended;
             }
             Phase::LoggedOn if now.monotonic >= self.heartbeat_due_at() => {
-                self.send(Heartbeat::MSG_TYPE, &Heartbeat.body(), now, &mut effects)
+                let heartbeat = Heartbeat { test_req_id: None };
+                self.send(Heartbeat::MSG_TYPE, &heartbeat.body(), now, &mut effects)
                     .expect("the configuration was checked and the heartbeat has no field");
             }
             Phase::LoggedOn | Phase::Ended => {}
@@ -120,6 +121,7 @@ impl Connection {
         };
         let is_logon = header.msg_type == Logon::MSG_TYPE.as_bytes();
         let is_resend_request = header.msg_type == ResendRequest::MSG_TYPE.as_bytes();
+        let is_test_request = header.msg_type == TestRequest::MSG_TYPE.as_bytes();
         let is_application = messages::is_application(header.msg_type);
 
         match self.phase {
@@ -140,6 +142,24 @@ impl Connection {
                     self.phase = Phase::Ended;
                 }
             },
+            Phase::LoggedOn if is_test_request => {
+                let (msg_type, body) = match TestRequest::read(&message) {
+                    Some(request) => {
+                        let test_req_id = Some(request.test_req_id);
+                        (Heartbeat::MSG_TYPE, Heartbeat { test_req_id }.body())
+                    }
+                    None => {
+                        let reject = Reject {
+                            ref_seq_num: header.sequence,
+                            ref_msg_type: header.msg_type,
+                            reason: RejectReason::RequiredTagMissing(Tag::TEST_REQ_ID),
+                        };
+                        (Reject::MSG_TYPE, reject.body())
+                    }
+                };
+                self.send(msg_type, &body, now, &mut effects)
+                    .expect("the configuration was checked and the answer writes no framing field");
+            }
             Phase::LoggedOn if is_application => {
                 effects.push(Effect::Report(Event::Message(message)));
             }
@@ -504,6 +524,28 @@ mod tests {
         let _ = connection.handle_message(inbound("A"), at(1));
 
         assert_eq!(connection.deadline(), MonotonicTime::LAST);
+    }
+
+    #[test]
+    fn answers_a_test_request_with_a_heartbeat_that_holds_its_id() {
+        let mut connection = logged_on();
+        let mut request = FieldWriter::new();
+        request
+            .write_str(Tag::TEST_REQ_ID, "ARE-YOU-THERE")
+            .unwrap();
+
+        let effects = connection.handle_message(inbound_with("1", &request.finish()), at(5));
+
+        assert_eq!(sent(effects), "35=0|34=2|112=ARE-YOU-THERE");
+    }
+
+    #[test]
+    fn rejects_a_test_request_that_has_no_id() {
+        let mut connection = logged_on();
+
+        let effects = connection.handle_message(inbound("1"), at(5));
+
+        assert_eq!(sent(effects), "35=3|34=2|45=1|371=112|372=1|373=1");
     }
 
     #[test]
@@ -878,6 +920,24 @@ mod tests {
                 other => panic!("{other:?}"),
             })
             .collect()
+    }
+
+    /// The type, sequence number and body of the one message that `effects` store and transmit.
+    fn sent(effects: Effects) -> String {
+        let effects: Vec<Effect> = effects.into_iter().collect();
+        let [Effect::Journal { .. }, Effect::Transmit(bytes)] = &effects[..] else {
+            panic!("{effects:?}");
+        };
+        let message = String::from_utf8_lossy(bytes).replace('\x01', "|");
+        let is_shown = |field: &&str| {
+            let tag = field.split('=').next().unwrap_or_default();
+            !["8", "9", "49", "56", "52", "10", ""].contains(&tag)
+        };
+        message
+            .split('|')
+            .filter(is_shown)
+            .collect::<Vec<_>>()
+            .join("|")
     }
 
     /// The MsgType, MsgSeqNum and NewSeqNo of a message written with pipes.

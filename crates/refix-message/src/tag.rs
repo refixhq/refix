@@ -63,6 +63,9 @@ impl Tag {
     /// HeartBtInt (108).
     pub const HEART_BT_INT: Tag = Tag(108);
 
+    /// TestReqID (112).
+    pub const TEST_REQ_ID: Tag = Tag(112);
+
     /// GapFillFlag (123).
     pub const GAP_FILL_FLAG: Tag = Tag(123);
 

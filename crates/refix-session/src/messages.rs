@@ -7,13 +7,36 @@ pub(crate) fn is_application(msg_type: &[u8]) -> bool {
 }
 
 /// The Heartbeat (35=0) message.
-pub(crate) struct Heartbeat;
+pub(crate) struct Heartbeat<'a> {
+    /// The TestReqID (112) of the TestRequest (35=1) that it answers.
+    pub(crate) test_req_id: Option<&'a [u8]>,
+}
 
-impl Heartbeat {
-    pub(crate) const MSG_TYPE: &str = "0";
+impl Heartbeat<'_> {
+    pub(crate) const MSG_TYPE: &'static str = "0";
 
     pub(crate) fn body(&self) -> RawMessage {
-        FieldWriter::new().finish()
+        let mut body = FieldWriter::new();
+        if let Some(test_req_id) = self.test_req_id {
+            body.write(Tag::TEST_REQ_ID, test_req_id)
+                .expect("a TestReqID that was read with a value has no separator in it");
+        }
+        body.finish()
+    }
+}
+
+/// The TestRequest (35=1) message.
+pub(crate) struct TestRequest<'a> {
+    pub(crate) test_req_id: &'a [u8],
+}
+
+impl<'a> TestRequest<'a> {
+    pub(crate) const MSG_TYPE: &'static str = "1";
+
+    /// Reads the request from `message`, or `None` when it has no TestReqID (112).
+    pub(crate) fn read(message: &'a RawMessage) -> Option<Self> {
+        let test_req_id = message.get(Tag::TEST_REQ_ID)?;
+        Some(Self { test_req_id }).filter(|request| !request.test_req_id.is_empty())
     }
 }
 
