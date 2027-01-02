@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.1](https://github.com/refixhq/refix/compare/refix-message-v0.9.0...refix-message-v0.9.1) - 2027-01-02
+
+### Added
+
+- *(session)* send heartbeats ([#290](https://github.com/refixhq/refix/pull/290))
+
 ## [0.9.0](https://github.com/refixhq/refix/compare/refix-message-v0.8.1...refix-message-v0.9.0) - 2026-12-28
 
 ### Added
