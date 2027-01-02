@@ -5,7 +5,7 @@ use refix_session::{Event, RejectReason, SessionConfig};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let config = SessionConfig::new("FIX.4.4", "BUY", "VENUE")?.with_heartbeat_seconds(0);
+    let config = SessionConfig::new("FIX.4.4", "BUY", "VENUE")?;
     let mut driver = Driver::initiator("127.0.0.1:9876", config);
 
     loop {

@@ -1,12 +1,14 @@
 use crate::header::Header;
-use crate::messages::{self, GapFill, Logon, Reject, ResendRequest};
+use crate::messages::{self, GapFill, Heartbeat, Logon, Reject, ResendRequest, TestRequest};
 use crate::{
     Effect, Effects, Event, MonotonicTime, Now, RejectError, RejectReason, SendError, SessionConfig,
 };
+use bytes::Bytes;
 use refix_message::{
     FieldWriter, Outbound, RawMessage, SessionFields, Tag, WriteError, frame, frame_raw,
 };
 use std::borrow::Cow;
+use std::time::Duration;
 
 /// One connection of a FIX session, from logon to logout.
 ///
@@ -17,6 +19,8 @@ pub struct Connection {
     config: SessionConfig,
     next_outbound: u64,
     phase: Phase,
+    /// When this side last gave the driver a message to send.
+    last_sent_at: MonotonicTime,
     /// Every message sent, in order: the message with sequence number 1 is first.
     // TODO: belongs with the sequence numbers once they outlive a connection
     sent: Vec<RawMessage>,
@@ -44,6 +48,7 @@ impl Connection {
                 logon_sent: false,
                 deadline: now.monotonic,
             },
+            last_sent_at: now.monotonic,
             sent: Vec::new(),
         }
     }
@@ -52,8 +57,7 @@ impl Connection {
     pub fn deadline(&self) -> MonotonicTime {
         match self.phase {
             Phase::LoggingOn { deadline, .. } => deadline,
-            // TODO: nothing is due once logged on until the session keeps itself alive
-            Phase::LoggedOn => MonotonicTime::LAST,
+            Phase::LoggedOn => self.heartbeat_due_at(),
             Phase::Ended => MonotonicTime::LAST,
         }
     }
@@ -82,10 +86,26 @@ impl Connection {
                 effects.push(Effect::Disconnect);
                 self.phase = Phase::Ended;
             }
+            Phase::LoggedOn if now.monotonic >= self.heartbeat_due_at() => {
+                let heartbeat = Heartbeat { test_req_id: None };
+                self.send(Heartbeat::MSG_TYPE, &heartbeat.body(), now, &mut effects)
+                    .expect("the configuration was checked and the heartbeat has no field");
+            }
             Phase::LoggedOn | Phase::Ended => {}
         }
 
         effects
+    }
+
+    /// When the next heartbeat is due.
+    ///
+    /// It is due when this side has sent nothing for the heartbeat interval, and never when the
+    /// interval is zero.
+    fn heartbeat_due_at(&self) -> MonotonicTime {
+        match self.config.heartbeat_seconds {
+            0 => MonotonicTime::LAST,
+            seconds => self.last_sent_at + Duration::from_secs(u64::from(seconds)),
+        }
     }
 
     /// Handles a message from the counterparty.
@@ -101,6 +121,7 @@ impl Connection {
         };
         let is_logon = header.msg_type == Logon::MSG_TYPE.as_bytes();
         let is_resend_request = header.msg_type == ResendRequest::MSG_TYPE.as_bytes();
+        let is_test_request = header.msg_type == TestRequest::MSG_TYPE.as_bytes();
         let is_application = messages::is_application(header.msg_type);
 
         match self.phase {
@@ -121,6 +142,24 @@ impl Connection {
                     self.phase = Phase::Ended;
                 }
             },
+            Phase::LoggedOn if is_test_request => {
+                let (msg_type, body) = match TestRequest::read(&message) {
+                    Some(request) => {
+                        let test_req_id = Some(request.test_req_id);
+                        (Heartbeat::MSG_TYPE, Heartbeat { test_req_id }.body())
+                    }
+                    None => {
+                        let reject = Reject {
+                            ref_seq_num: header.sequence,
+                            ref_msg_type: header.msg_type,
+                            reason: RejectReason::RequiredTagMissing(Tag::TEST_REQ_ID),
+                        };
+                        (Reject::MSG_TYPE, reject.body())
+                    }
+                };
+                self.send(msg_type, &body, now, &mut effects)
+                    .expect("the configuration was checked and the answer writes no framing field");
+            }
             Phase::LoggedOn if is_application => {
                 effects.push(Effect::Report(Event::Message(message)));
             }
@@ -200,11 +239,17 @@ impl Connection {
             sequence,
             bytes: bytes.clone(),
         });
-        effects.push(Effect::Transmit(bytes));
+        self.transmit(bytes, now, effects);
         self.sent.push(message);
         self.next_outbound += 1;
 
         Ok(())
+    }
+
+    /// Adds the effect that writes `bytes` to the connection, and notes the time.
+    fn transmit(&mut self, bytes: Bytes, now: Now, effects: &mut Effects) {
+        effects.push(Effect::Transmit(bytes));
+        self.last_sent_at = now.monotonic;
     }
 
     fn framed(
@@ -252,7 +297,7 @@ impl Connection {
     /// Answers `request` from the messages this connection sent.
     ///
     /// An application message is sent again. Any other message is skipped with a gap fill.
-    fn resend(&self, request: &ResendRequest, now: Now, effects: &mut Effects) {
+    fn resend(&mut self, request: &ResendRequest, now: Now, effects: &mut Effects) {
         let last = self.sent.len() as u64;
         let begin = request.begin_seq_no.max(1);
         let end = match request.end_seq_no {
@@ -267,7 +312,7 @@ impl Connection {
                     if let Some(from) = gap_from.take() {
                         self.fill_gap(from, sequence, now, effects);
                     }
-                    effects.push(Effect::Transmit(message.bytes().clone()));
+                    self.transmit(message.bytes().clone(), now, effects);
                 }
                 None => {
                     gap_from.get_or_insert(sequence);
@@ -315,11 +360,11 @@ impl Connection {
     }
 
     /// Tells the counterparty to skip the sequence numbers from `from` up to `new_seq_no`.
-    fn fill_gap(&self, from: u64, new_seq_no: u64, now: Now, effects: &mut Effects) {
+    fn fill_gap(&mut self, from: u64, new_seq_no: u64, now: Now, effects: &mut Effects) {
         let message = self
             .build_gap_fill(from, new_seq_no, now)
             .expect("the configuration was checked and the gap fill writes no framing field");
-        effects.push(Effect::Transmit(message.bytes().clone()));
+        self.transmit(message.bytes().clone(), now, effects);
     }
 
     /// Builds a gap fill, which takes the sequence number `from` that was used before.
@@ -435,6 +480,72 @@ mod tests {
                 .next()
                 .is_none()
         );
+    }
+
+    #[test]
+    fn sends_a_heartbeat_when_it_sent_nothing_for_the_interval() {
+        let mut connection = logged_on();
+        let _ = connection.send_application("D", &order(), at(5)).unwrap();
+
+        assert_eq!(connection.deadline(), at(35).monotonic);
+        assert!(
+            connection
+                .handle_deadline(at(34))
+                .into_iter()
+                .next()
+                .is_none()
+        );
+        let effects: Vec<Effect> = connection.handle_deadline(at(35)).into_iter().collect();
+
+        let [Effect::Journal { sequence: 3, .. }, Effect::Transmit(sent)] = &effects[..] else {
+            panic!("{effects:?}");
+        };
+        assert_eq!(
+            String::from_utf8_lossy(sent).replace('\x01', "|"),
+            "8=FIX.4.4|9=51|35=0|49=BUY|56=VENUE|34=3|52=20261202-09:30:35.250|10=065|"
+        );
+        assert_eq!(connection.deadline(), at(65).monotonic);
+    }
+
+    #[test]
+    fn a_message_sent_again_puts_off_the_heartbeat() {
+        let mut connection = logged_on();
+        let _ = connection.send_application("D", &order(), at(5)).unwrap();
+
+        let _ = connection.handle_message(resend_request(2, 2), at(20));
+
+        assert_eq!(connection.deadline(), at(50).monotonic);
+    }
+
+    #[test]
+    fn sends_no_heartbeat_when_the_interval_is_zero() {
+        let mut connection = Connection::initiate(config().with_heartbeat_seconds(0), at(0));
+        let _ = connection.handle_deadline(at(0));
+        let _ = connection.handle_message(inbound("A"), at(1));
+
+        assert_eq!(connection.deadline(), MonotonicTime::LAST);
+    }
+
+    #[test]
+    fn answers_a_test_request_with_a_heartbeat_that_holds_its_id() {
+        let mut connection = logged_on();
+        let mut request = FieldWriter::new();
+        request
+            .write_str(Tag::TEST_REQ_ID, "ARE-YOU-THERE")
+            .unwrap();
+
+        let effects = connection.handle_message(inbound_with("1", &request.finish()), at(5));
+
+        assert_eq!(sent(effects), "35=0|34=2|112=ARE-YOU-THERE");
+    }
+
+    #[test]
+    fn rejects_a_test_request_that_has_no_id() {
+        let mut connection = logged_on();
+
+        let effects = connection.handle_message(inbound("1"), at(5));
+
+        assert_eq!(sent(effects), "35=3|34=2|45=1|371=112|372=1|373=1");
     }
 
     #[test]
@@ -809,6 +920,24 @@ mod tests {
                 other => panic!("{other:?}"),
             })
             .collect()
+    }
+
+    /// The type, sequence number and body of the one message that `effects` store and transmit.
+    fn sent(effects: Effects) -> String {
+        let effects: Vec<Effect> = effects.into_iter().collect();
+        let [Effect::Journal { .. }, Effect::Transmit(bytes)] = &effects[..] else {
+            panic!("{effects:?}");
+        };
+        let message = String::from_utf8_lossy(bytes).replace('\x01', "|");
+        let is_shown = |field: &&str| {
+            let tag = field.split('=').next().unwrap_or_default();
+            !["8", "9", "49", "56", "52", "10", ""].contains(&tag)
+        };
+        message
+            .split('|')
+            .filter(is_shown)
+            .collect::<Vec<_>>()
+            .join("|")
     }
 
     /// The MsgType, MsgSeqNum and NewSeqNo of a message written with pipes.
