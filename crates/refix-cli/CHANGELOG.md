@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0](https://github.com/refixhq/refix/compare/refix-cli-v0.3.6...refix-cli-v0.4.0) - 2026-12-28
+
+### Added
+
+- *(codegen)* [**breaking**] remove from_raw from the message types ([#287](https://github.com/refixhq/refix/pull/287))
+
 ## [0.3.6](https://github.com/refixhq/refix/compare/refix-cli-v0.3.5...refix-cli-v0.3.6) - 2026-12-27
 
 ### Other
